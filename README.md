@@ -55,6 +55,8 @@ To pin a release, run `export VERSION=v2.0.0` on macOS or Linux, or `$env:VERSIO
 
 For a manual installation, choose the file starting with `openlynx-` for your platform and verify it against `SHA256SUMS.txt`. Each binary includes the console. [Release downloads](https://github.com/lemconn/openlynx/releases)
 
+Once installed, run `openlynx upgrade` (or `openlynx upgrade --check` / `openlynx upgrade --version X.Y.Z`) to download, SHA-256 verify and replace the binary in place; if a background gateway is running, it restarts onto the new binary automatically.
+
 To build this checkout with Rust, Node.js and pnpm installed, run the following from the repository root.
 
 ```sh

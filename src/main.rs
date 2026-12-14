@@ -6,14 +6,36 @@ mod gateway;
 mod http;
 mod personal;
 mod serve;
+mod upgrade;
 
 use clap::{CommandFactory, Parser, Subcommand};
-use std::ffi::OsString;
+use std::{ffi::OsString, sync::OnceLock};
+
+pub(crate) fn cli_version() -> &'static str {
+    static VERSION: OnceLock<String> = OnceLock::new();
+    VERSION.get_or_init(|| {
+        let musl = if cfg!(all(target_os = "linux", target_env = "musl")) {
+            "-musl"
+        } else {
+            ""
+        };
+        format!(
+            "{} ({}/{}{musl})",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        )
+    })
+}
+
+fn formatted_version_line() -> String {
+    format!("{} {}", env!("CARGO_BIN_NAME"), cli_version())
+}
 
 #[derive(Parser)]
 #[command(
-    name = env!("CARGO_BIN_NAME"), version, about,
-    override_usage = "openlynx [serve] [OPTIONS]\n       openlynx <start|stop|status|restart> [OPTIONS]\n       openlynx console [COMMAND]",
+    name = env!("CARGO_BIN_NAME"), version = cli_version(), about,
+    override_usage = "openlynx [serve] [OPTIONS]\n       openlynx <start|stop|status|restart> [OPTIONS]\n       openlynx upgrade [OPTIONS]\n       openlynx version\n       openlynx console [COMMAND]",
     after_help = "Run 'openlynx' to start the personal SQLite gateway in the foreground, or 'openlynx start' to run it in the background. See 'openlynx serve --help' for database, YAML and single-model options."
 )]
 struct Cli {
@@ -69,6 +91,11 @@ enum Command {
     Status,
     /// Restart the background personal SQLite gateway.
     Restart(daemon::RestartOptions),
+    /// Upgrade the openlynx binary from GitHub Releases.
+    #[command(alias = "update")]
+    Upgrade(upgrade::Options),
+    /// Print the openlynx version and target platform.
+    Version,
     /// Run offline maintenance for the personal console.
     Console(console::Options),
     #[command(name = "__daemon-worker", hide = true)]
@@ -110,6 +137,11 @@ async fn main() -> anyhow::Result<()> {
         Command::Stop => daemon::stop().await,
         Command::Status => daemon::status().await,
         Command::Restart(options) => daemon::restart(options).await,
+        Command::Upgrade(options) => upgrade::run(options).await,
+        Command::Version => {
+            println!("{}", formatted_version_line());
+            Ok(())
+        }
         Command::Console(options) => console::run(options).await,
         Command::DaemonWorker(options) => daemon::run_worker(options).await,
     }
@@ -179,5 +211,21 @@ mod console_cli_tests {
             .to_string();
         assert!(help.contains("console"));
         assert!(help.contains("maintenance"));
+    }
+
+    #[test]
+    fn version_subcommand_matches_version_flags_with_platform() {
+        assert!(matches!(
+            Cli::from_args(["openlynx", "version"]).unwrap().command,
+            Command::Version
+        ));
+        let expected = formatted_version_line();
+        assert!(expected.starts_with(concat!("openlynx ", env!("CARGO_PKG_VERSION"), " (")));
+        assert!(expected.ends_with(')'));
+        for flag in ["--version", "-V"] {
+            let error = Cli::from_args(["openlynx", flag]).err().unwrap();
+            assert_eq!(error.kind(), clap::error::ErrorKind::DisplayVersion);
+            assert_eq!(error.to_string().trim(), expected);
+        }
     }
 }

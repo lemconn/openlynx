@@ -55,6 +55,8 @@ irm https://get.lemconn.com/openlynx.ps1 | iex
 
 手动安装时，选择以 `openlynx-` 开头、与当前平台匹配的文件，并对照同版本的 `SHA256SUMS.txt` 校验。每个二进制文件都内嵌控制台。[发布下载页](https://github.com/lemconn/openlynx/releases)
 
+安装后可直接运行 `openlynx upgrade`（或 `openlynx upgrade --check` / `openlynx upgrade --version X.Y.Z`）下载、校验 SHA-256 并就地升级二进制；如果后台网关正在运行，升级后会自动重启切换到新版本。
+
 使用源码构建时，安装 Rust、Node.js 和 pnpm，然后在仓库根目录执行以下命令。
 
 ```sh

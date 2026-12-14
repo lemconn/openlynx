@@ -109,6 +109,23 @@ pub(crate) fn running_background_hint() -> Option<String> {
     }
 }
 
+pub(crate) fn active_runtime_state() -> anyhow::Result<Option<RuntimeState>> {
+    match inspect_state()? {
+        DaemonStatus::Running(state) => Ok(Some(state)),
+        DaemonStatus::Stopped => Ok(None),
+        DaemonStatus::LockedWithoutState => {
+            anyhow::bail!(
+                "OpenLynx background gateway is currently starting or stopping; wait a moment and retry."
+            )
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) async fn stop_for_upgrade() -> anyhow::Result<Option<RuntimeState>> {
+    stop_if_running().await
+}
+
 pub(crate) async fn start(options: StartOptions) -> anyhow::Result<()> {
     let database = match options.database {
         Some(path) => resolve_user_path(&path)?,
