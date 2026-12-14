@@ -35,8 +35,8 @@ fn formatted_version_line() -> String {
 #[derive(Parser)]
 #[command(
     name = env!("CARGO_BIN_NAME"), version = cli_version(), about,
-    override_usage = "openlynx [serve] [OPTIONS]\n       openlynx <start|stop|status|restart> [OPTIONS]\n       openlynx upgrade [OPTIONS]\n       openlynx version\n       openlynx console [COMMAND]",
-    after_help = "Run 'openlynx' to start the personal SQLite gateway in the foreground, or 'openlynx start' to run it in the background. See 'openlynx serve --help' for database, YAML and single-model options."
+    override_usage = "openlynx [serve] [OPTIONS]\n       openlynx <COMMAND> [OPTIONS]",
+    after_help = "See 'openlynx serve --help' for --config, --model, --database and --listen options."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -211,6 +211,8 @@ mod console_cli_tests {
             .to_string();
         assert!(help.contains("console"));
         assert!(help.contains("maintenance"));
+        assert!(help.contains("openlynx <COMMAND> [OPTIONS]"));
+        assert!(help.contains("See 'openlynx serve --help'"));
     }
 
     #[test]
