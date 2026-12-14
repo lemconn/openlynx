@@ -8,12 +8,12 @@ The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 
 | Table | Other columns | Stored values |
 |---|---|---|
-| `providers` | `api_key TEXT NOT NULL`, `api_base TEXT`, `auth TEXT`, `name TEXT` | Literal upstream key, complete custom endpoint, optional authentication override and optional custom display name |
-| `models` | `api_base TEXT`, `api_key TEXT`, `alias TEXT` | Nullable complete endpoint and upstream key for a custom model, and optional public client model alias |
+| `providers` | `api_key TEXT NOT NULL`, `api_base TEXT`, `name TEXT`, `apis TEXT` | Literal upstream key, complete custom primary endpoint, optional custom display name and optional JSON array of enabled wire APIs |
+| `models` | `api_base TEXT`, `api_key TEXT`, `alias TEXT`, `type TEXT` | Nullable complete endpoint and upstream key for a custom model, optional public client model alias and optional explicit model type (`chat` or `embedding`) |
 | `mcps` | `url TEXT NOT NULL`, `api_key TEXT`, `allowed_tools TEXT NOT NULL` | Streamable HTTP endpoint, optional bearer token and a JSON array of permitted tool names |
 | `keys` | `secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)` | Client key value, available for copying in the local console |
 
-Built-in providers store NULL in `api_base`, `auth` and `name`. A custom provider uses its protocol's default authentication when `auth` is NULL. An explicit override stores JSON such as `{"type":"bearer"}` or `{"type":"header","name":"x-api-key"}` and reads the credential from `api_key`. Models reference `providers.id`, so changing `providers.name` preserves their bindings.
+Built-in providers store NULL in `api_base`, `apis` and `name`. Custom providers authenticate using each selected protocol's standard credential header (`Authorization: Bearer` for OpenAI-compatible protocols, `x-api-key` for Messages, and `x-goog-api-key` for Generate Content), and may store a JSON array of wire API identifiers in `apis` (such as `["chat-completions","embeddings"]`) when multiple protocols share the same base URL. Models reference `providers.id`, so changing `providers.name` preserves their bindings.
 
 The first transaction creates the schema and saves the generated default client key. The database and its backups contain both client keys and upstream credentials in plaintext. Restrict access to these files to the gateway owner. The gateway compiles client keys into an in-memory authentication index when it activates the configuration. [Local resource API](../standalone/rust-serve.md#managing-resources)
 
@@ -32,5 +32,3 @@ The first transaction creates the schema and saves the generated default client 
 `logs_timestamp` indexes expiry by `timestamp_ms`. `logs_kind_id` indexes `(kind, id)` for filtered pages. The summary aggregates retained rows directly. `settings` stores one row with `id INTEGER PRIMARY KEY CHECK (id = 1)`. Its `log_retention_days INTEGER NOT NULL DEFAULT 7` holds a positive number of days. Saving the retention period prunes expired logs in the same transaction. [Request history and settings](../standalone/rust-serve.md#request-history-and-settings)
 
 `settings.console_password_hash TEXT` is either NULL (local passwordless access) or a salted Argon2id hash. The gateway keeps browser sessions in memory. Password changes use a dedicated operation, and the settings API exposes only the retention period. [Console password](../standalone/rust-serve.md#console-password)
-
-`settings.provider_catalog TEXT` holds the last validated model suggestions as a JSON array of built-in provider IDs, display names, documentation links, environment variable hints and model capability objects. A manual refresh replaces this value in one transaction. A NULL or unusable cache selects the bundled suggestions. [Provider catalog](../standalone/rust-serve.md#model-suggestions)

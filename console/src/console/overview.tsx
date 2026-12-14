@@ -8,6 +8,7 @@ import type { Locale } from "../lib/messages";
 import { getActivity, getResources } from "./api";
 import { count, type Copy } from "./copy";
 import { LlmSnippetBox } from "./llm-snippet";
+import { protocols } from "./provider-endpoints";
 import { LogTable, QueryError } from "./request-logs";
 import { useToast } from "./toast-context";
 
@@ -82,8 +83,8 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
           </div>
 
           <div className="proto-chips">
-            {["OpenAI Chat", "OpenAI Responses", "Anthropic Messages", "Gemini", "Embeddings"].map(p => (
-              <span key={p} className="chip">{p}</span>
+            {protocols.map(p => (
+              <span key={p.id} className="chip">{p.name}</span>
             ))}
           </div>
 

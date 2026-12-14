@@ -300,7 +300,7 @@ impl Runtime {
                 .providers
                 .get(&backend.provider)
                 .ok_or_else(Failure::upstream)?
-                .select(downstream)
+                .select(downstream, &backend.apis)
             else {
                 continue;
             };
@@ -448,7 +448,7 @@ impl Runtime {
                     model.backends.iter().any(|backend| {
                         backend.weight > 0
                             && self.providers[&backend.provider]
-                                .select(endpoint.api)
+                                .select(endpoint.api, &backend.apis)
                                 .is_some_and(|driver| {
                                     driver.native_chat && driver.api == endpoint.api
                                 })
@@ -510,7 +510,7 @@ impl Runtime {
             Failure::new(StatusCode::NOT_FOUND, "model_not_found", "Unknown model")
         })?;
         exchange.observation.model = public_model.clone();
-        if !model.workloads.contains(&workload) {
+        if model.workload != workload {
             return Err(Failure::invalid("Model does not support this workload"));
         }
         let identity = if identity.is_some() || model.allow_anonymous {

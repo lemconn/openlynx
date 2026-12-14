@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useIsFetching, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ChevronRight, Copy as CopyIcon, Database, FileText, Grid2X2, House, KeyRound, LogOut,
   Menu, Moon, PanelLeft, RefreshCw, Search, Settings2, Sun,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "../lib/messages";
-import { catalogKey, getVersion, refreshCatalog, signOut, type ResourceKind, type Session } from "./api";
+import { getVersion, signOut, type ResourceKind, type Session } from "./api";
 import { OpenLynxWordmark } from "./brand-logo";
 import { CommandPalette } from "./command-palette";
 import { copy, type Copy } from "./copy";
@@ -106,14 +106,6 @@ function Workspace({
     queryKey: ["console", "version"],
     queryFn: ({ signal }) => getVersion(signal),
     staleTime: Infinity,
-  });
-  const catalogRefresh = useMutation({
-    mutationFn: refreshCatalog,
-    networkMode: "always",
-    onSuccess: async catalog => {
-      await client.cancelQueries({ queryKey: catalogKey });
-      client.setQueryData(catalogKey, catalog);
-    },
   });
 
   const origin = import.meta.env.DEV ? import.meta.env.DEV_GATEWAY_ORIGIN : window.location.origin;
@@ -335,7 +327,7 @@ function Workspace({
               <Route
                 key={path}
                 path={path}
-                element={<Resources kind={kind} c={c} catalogRefresh={catalogRefresh} />}
+                element={<Resources kind={kind} c={c} />}
               />
             ))}
             <Route path="logs" element={<Logs c={c} locale={locale} />} />

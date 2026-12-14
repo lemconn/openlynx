@@ -60,7 +60,6 @@ struct Managed {
 pub(crate) struct Console {
     state: Mutex<Managed>,
     sessions: Mutex<session::Sessions>,
-    catalog_refresh: Mutex<()>,
     database: Arc<Database>,
     application: Arc<bootstrap::Application>,
     host: Arc<Host<GatewayRuntime>>,
@@ -84,7 +83,6 @@ impl Console {
         }
         Ok(Arc::new(Self {
             sessions: Mutex::new(sessions),
-            catalog_refresh: Mutex::new(()),
             state: Mutex::new(Managed {
                 writable: true,
                 config,

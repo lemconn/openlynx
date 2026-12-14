@@ -16,7 +16,7 @@
 
 已配置的厂商排在前面。点击 **管理** 可查看模型或编辑凭证。厂商密钥只需轮换一次，其下所有模型的新请求都会使用新密钥。删除厂商前，先移除或重新分配引用它的模型。
 
-在 **模型** 或 **厂商** 页都可点击 **添加模型**。选择 **从厂商添加** 后，可勾选目录中的模型，也可手动输入未收录的上游模型 ID。可以跨厂商勾选后一起保存。选择 **自定义端点** 时，填写客户端调用时使用的模型名、完整上游 URL 和 API 密钥。
+在 **模型** 或 **厂商** 页都可点击 **添加模型**。选择 **选择厂商** 后，可勾选内置模型，也可手动输入未收录的上游模型 ID（当厂商同时支持对话与向量协议时，可选择模型**类型**为`对话`或`向量`）。可以跨厂商勾选后一起保存。选择 **自定义端点** 时，填写上游**模型 ID**、可选**别名**、上游 URL 和 API 密钥。
 
 在 **密钥** 页，点击目标行的 **复制密钥**，然后粘贴到客户端。重启网关后仍可复制同一把密钥。
 
@@ -103,9 +103,7 @@ OpenLynx 自动生成的客户端密钥以 `sk-` 开头，后接 64 个小写十
 
 ### 模型建议
 
-在 **模型 → 厂商** 中点击 **刷新目录**，即可获取 Anthropic、DeepSeek、Google 和 OpenAI 的最新模型 ID 与能力信息。只有主动刷新才会访问 models.dev。校验通过后，网关将建议列表保存到个人 SQLite 数据库中。添加模型时也可以手动填写名称。已配置的模型、凭证和上游路由独立管理。[models.dev 目录接口](https://models.dev/experimental/v2.0/api.json)
-
-`GET /console/api/v1/provider-catalog` 读取本地建议。启动网关和浏览页面都支持离线使用，优先读取上一次有效缓存，缓存缺失或内容无效时使用内置列表。发送无请求体的 `POST /console/api/v1/provider-catalog/refresh` 可手动刷新。两个接口成功时均返回 `{id, name, doc, key_env, models}` 对象数组，启用控制台密码后均需登录。上游不可用或数据不完整时返回 502，保留原目录。同时发起第二次刷新会返回 409。
+`GET /console/api/v1/provider-catalog` 返回内置的 Anthropic、DeepSeek、Google 和 OpenAI 离线建议列表，格式为 `{id, name, doc, key_env, apis, models}` 对象数组，启用控制台密码后需登录访问。添加模型时也可以直接填写任意未收录的上游模型 ID，并按需指定 `"type": "chat"` 或 `"type": "embedding"`（自定义厂商支持通过 `"apis": [...]` 启用多个协议）。已配置的模型、凭证和上游路由相互独立管理。
 
 ### 请求日志与设置
 
@@ -211,17 +209,16 @@ providers:
     name: 实验室网关    # 可选的显示名称
     api_base: https://llm.example.com/v1/messages
     api_key: env.LAB_API_KEY
-    auth: { type: bearer }
 models:
   - id: lab/fast
   - id: lab/team/pro
 ```
 
-客户端使用 `fast` 或 `team/pro`。OpenLynx 把相同的模型名发送到上游 Messages 端点，请求携带 `Authorization: Bearer <key>`。YAML 中填写包含协议路径的完整上游 URL。`name` 是可选的显示名称，省略时控制台显示厂商 ID。模型始终通过厂商 ID 引用上游。
+客户端使用 `fast` 或 `team/pro`。OpenLynx 把相同的模型名发送到上游 Messages 端点，请求携带 `x-api-key: <key>`。YAML 中填写包含协议路径的完整上游 URL。`name` 是可选的显示名称，省略时控制台显示厂商 ID。模型始终通过厂商 ID 引用上游。
 
 各厂商对客户端暴露的模型名必须唯一。厂商 ID 以 ASCII 小写字母或数字开头，后续可使用 ASCII 小写字母、数字、点、下划线和连字符。`openlynx` 和内置厂商 ID 为保留名称。YAML 将以 `env.` 开头的值解析为环境变量引用，填写字面 ID 时可用 `env-prod` 这样的名称。SQLite 和 YAML 模式均支持自定义厂商。
 
-省略 `auth` 时，网关使用端点协议的默认认证方式。OpenAI 兼容端点使用 Bearer，Messages 使用 `x-api-key`，原生 Gemini 使用 `x-goog-api-key`。若需用其他请求头传递原始密钥，填写 `auth: { type: header, name: X-Lab-Key }`。Gemini 厂商可在端点中使用 `/models/{model}:generateContent`，让每个模型请求对应的上游地址。在 URL 中填写具体模型名会固定上游目标。
+每个端点始终按所选协议的标准认证头鉴权：OpenAI 兼容端点使用 `Authorization: Bearer`，Messages 使用 `x-api-key`，Generate Content 使用 `x-goog-api-key`。Gemini 厂商可在端点中使用 `/models/{model}:generateContent`，让每个模型请求对应的上游地址。在 URL 中填写具体模型名会固定上游目标。
 
 ### MCP 服务
 

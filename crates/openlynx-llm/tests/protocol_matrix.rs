@@ -141,7 +141,7 @@ fn runtime(fixture: &Fixture, format: &str, limit: ConcurrencyLimit, options: Op
         "gemini" => "generate-content",
         other => other,
     };
-    let config:Config=serde_json::from_value(json!({"providers":{"upstream":{"api":api,"base_url":format!("{}/{}",fixture.base,if format=="gemini"{"v1beta"}else{"v1"}),"api_key":"upstream-secret"}},"models":{"public":{"provider":"upstream","upstream_model":"internal","workloads":["chat"],"subjects":["alice"]}}})).unwrap();
+    let config:Config=serde_json::from_value(json!({"providers":{"upstream":{"api":api,"base_url":format!("{}/{}",fixture.base,if format=="gemini"{"v1beta"}else{"v1"}),"api_key":"upstream-secret"}},"models":{"public":{"provider":"upstream","upstream_model":"internal","workload":"chat","subjects":["alice"]}}})).unwrap();
     Runtime::new(
         config,
         Arc::new(
@@ -380,7 +380,7 @@ fn native_providers_reject_embedding_configuration() {
         "messages",
         "generate-content",
     ] {
-        let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":api,"base_url":"https://example.test/v1"}},"models":{"m":{"provider":"p","upstream_model":"m","workloads":["embedding"]}}})).unwrap();
+        let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":api,"base_url":"https://example.test/v1"}},"models":{"m":{"provider":"p","upstream_model":"m","workload":"embedding"}}})).unwrap();
         assert!(config.validate().is_err());
     }
 }
@@ -585,10 +585,10 @@ fn gemini_model_paths_cannot_escape_configured_endpoint() {
         "..",
         "models/",
     ] {
-        let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":"generate-content","base_url":"https://example.test/v1beta"}},"models":{"m":{"provider":"p","upstream_model":name,"workloads":["chat"]}}})).unwrap();
+        let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":"generate-content","base_url":"https://example.test/v1beta"}},"models":{"m":{"provider":"p","upstream_model":name,"workload":"chat"}}})).unwrap();
         assert!(config.validate().is_err(), "{name}");
     }
-    let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":"generate-content","base_url":"https://example.test/v1beta"}},"models":{"m":{"provider":"p","upstream_model":"models/gemini-example","workloads":["chat"]}}})).unwrap();
+    let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":"generate-content","base_url":"https://example.test/v1beta"}},"models":{"m":{"provider":"p","upstream_model":"models/gemini-example","workload":"chat"}}})).unwrap();
     assert!(config.validate().is_ok());
 }
 

@@ -154,13 +154,13 @@ mod tests {
                 upstream_model: "upstream".into(),
                 weight: 100,
                 priority: 0,
+                apis: Vec::new(),
             },
             Provider {
                 endpoints: vec![
                     crate::config::EndpointPath::try_from("/v1/chat/completions".to_owned())
                         .unwrap(),
                 ],
-                auth: None,
                 transport: Default::default(),
                 native_chat: false,
                 api: None,

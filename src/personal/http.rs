@@ -222,7 +222,6 @@ pub(crate) fn mount(gateway: Router, console: Arc<Console>) -> Router {
         .route("/logs/summary", get(log_summary))
         .route("/settings", get(settings).put(save_settings))
         .route("/provider-catalog", get(catalog::current))
-        .route("/provider-catalog/refresh", post(catalog::refresh))
         .route("/key-secret", post(key_secret))
         .route(
             "/password",

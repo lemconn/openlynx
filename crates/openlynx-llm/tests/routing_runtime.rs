@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 fn canonical_routing_configuration_is_accepted() {
     let config = serde_json::from_value::<Config>(json!({
         "providers":{"p":{"api":"chat-completions","base_url":"http://127.0.0.1:1/v1"}},
-        "models":{"public":{"backends":[{"id":"primary","provider":"p","upstream_model":"private"}],"workloads":["chat"]}}
+        "models":{"public":{"backends":[{"id":"primary","provider":"p","upstream_model":"private"}],"workload":"chat"}}
     }));
     assert!(config.is_ok(), "{config:?}");
 }
@@ -186,12 +186,12 @@ async fn upstream(format: &'static str, mode: &'static str) -> Upstream {
     }
 }
 
-fn configuration(upstreams: &[&Upstream], weights: &[u32], workloads: &[&str]) -> Config {
+fn configuration(upstreams: &[&Upstream], weights: &[u32], workload: &str) -> Config {
     let mut providers = serde_json::Map::new();
     let mut backends = Vec::new();
     for (index, (upstream, weight)) in upstreams.iter().zip(weights).enumerate() {
         let id = format!("provider-{index}");
-        let entry = if workloads.contains(&"embedding") && upstream.format == "openai" {
+        let entry = if workload == "embedding" && upstream.format == "openai" {
             json!({"endpoints":["/v1/chat/completions","/v1/embeddings"],"base_url":upstream.base.trim_end_matches("/v1"),"api_key":format!("provider-secret-{index}")})
         } else {
             let api = match upstream.format {
@@ -205,7 +205,7 @@ fn configuration(upstreams: &[&Upstream], weights: &[u32], workloads: &[&str]) -
         providers.insert(id.clone(), entry);
         backends.push(json!({"id":format!("backend-{index}"),"provider":id,"upstream_model":format!("private-{index}"),"weight":weight}));
     }
-    serde_json::from_value(json!({"providers":providers,"models":{"public":{"backends":backends,"workloads":workloads,"subjects":["alice"]}}})).unwrap()
+    serde_json::from_value(json!({"providers":providers,"models":{"public":{"backends":backends,"workload":workload,"subjects":["alice"]}}})).unwrap()
 }
 
 fn keys() -> Arc<KeyAuth> {
@@ -314,7 +314,7 @@ async fn zero_weight_backends_are_never_called_and_selected_protocol_owns_the_wi
             weights[selected] = 1;
             let limit = ConcurrencyLimit::new(1).unwrap();
             let runtime = runtime(
-                configuration(&upstreams, &weights, &["chat"]),
+                configuration(&upstreams, &weights, "chat"),
                 &limit,
                 Options::default(),
             );
@@ -379,7 +379,7 @@ async fn request_compatibility_filters_high_weight_backend_before_dispatch() {
         let openai = upstream("openai", mode).await;
         let limit = ConcurrencyLimit::new(1).unwrap();
         let runtime = runtime(
-            configuration(&[&anthropic, &openai], &[u32::MAX, 1], &["chat"]),
+            configuration(&[&anthropic, &openai], &[u32::MAX, 1], "chat"),
             &limit,
             Options::default(),
         );
@@ -410,7 +410,7 @@ async fn embedding_uses_one_backend_and_restores_public_alias() {
     let selected = upstream("openai", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let runtime = runtime(
-        configuration(&[&disabled, &selected], &[0, 100], &["chat", "embedding"]),
+        configuration(&[&disabled, &selected], &[0, 100], "embedding"),
         &limit,
         Options::default(),
     );
@@ -448,7 +448,7 @@ async fn responses_ingress_keeps_stateless_chat_payload_and_stream_usage_after_f
     let openai = upstream("openai", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let runtime = runtime(
-        configuration(&[&anthropic, &openai], &[u32::MAX, 1], &["chat"]),
+        configuration(&[&anthropic, &openai], &[u32::MAX, 1], "chat"),
         &limit,
         Options::default(),
     );
@@ -494,7 +494,7 @@ async fn no_compatible_backend_returns_sanitized_400_without_dispatch() {
     let second = upstream("anthropic", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let runtime = runtime(
-        configuration(&[&first, &second], &[1, 100], &["chat"]),
+        configuration(&[&first, &second], &[1, 100], "chat"),
         &limit,
         Options::default(),
     );
@@ -513,11 +513,7 @@ async fn disabled_incompatible_workloads_still_fail_startup() {
     let anthropic = upstream("anthropic", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     for weight in [0, 1] {
-        let config = configuration(
-            &[&openai, &anthropic],
-            &[100, weight],
-            &["chat", "embedding"],
-        );
+        let config = configuration(&[&openai, &anthropic], &[100, weight], "embedding");
         assert!(Runtime::new(config, keys(), limit.clone(), Options::default()).is_err());
     }
     assert_eq!(openai.count() + anthropic.count(), 0);
@@ -529,7 +525,7 @@ async fn authentication_authorization_and_admission_deny_before_dispatch() {
     let second = upstream("openai", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let runtime = runtime(
-        configuration(&[&first, &second], &[1, 1], &["chat"]),
+        configuration(&[&first, &second], &[1, 1], "chat"),
         &limit,
         Options::default(),
     );
@@ -561,7 +557,7 @@ async fn selected_failure_and_invalid_streams_never_attempt_an_enabled_alternati
         let second = upstream("openai", mode).await;
         let limit = ConcurrencyLimit::new(1).unwrap();
         let runtime = runtime(
-            configuration(&[&first, &second], &[1, 1], &["chat"]),
+            configuration(&[&first, &second], &[1, 1], "chat"),
             &limit,
             Options::default(),
         );
@@ -589,7 +585,7 @@ async fn stream_cancel_drop_and_whole_request_deadline_release_admission_without
             ..Options::default()
         };
         let runtime = runtime(
-            configuration(&[&first, &second], &[1, 1], &["chat"]),
+            configuration(&[&first, &second], &[1, 1], "chat"),
             &limit,
             options,
         );
@@ -635,7 +631,7 @@ async fn pre_header_cancellation_drop_and_deadline_release_admission_without_ret
         let second = upstream("openai", "slow").await;
         let limit = ConcurrencyLimit::new(1).unwrap();
         let runtime = runtime(
-            configuration(&[&first, &second], &[1, 1], &["chat"]),
+            configuration(&[&first, &second], &[1, 1], "chat"),
             &limit,
             Options {
                 request_timeout: Duration::from_millis(300),

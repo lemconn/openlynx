@@ -429,7 +429,7 @@ async fn chat_rejects_interleaved_output_and_settles_observed_usage_once() {
                 other => other,
             };
             let provider = json!({"api":api,"base_url":format!("{}/{}",fixture.base,if target == "gemini" {"v1beta"} else {"v1"})});
-            let config = json!({"providers":{"p":provider},"models":{"public":{"provider":"p","upstream_model":"internal","workloads":["chat"],"subjects":["alice"],"quota":{"total_tokens":10,"reserve_tokens":1}}}});
+            let config = json!({"providers":{"p":provider},"models":{"public":{"provider":"p","upstream_model":"internal","workload":"chat","subjects":["alice"],"quota":{"total_tokens":10,"reserve_tokens":1}}}});
             let limit = ConcurrencyLimit::new(1).unwrap();
             let gateway = support::runtime(
                 config,
@@ -812,7 +812,7 @@ fn runtime_with_native(
     if native {
         provider["native_chat"] = json!(true);
     }
-    let config: Config = serde_json::from_value(json!({"providers":{"upstream":provider},"models":{"public":{"provider":"upstream","upstream_model":"internal","workloads":["chat"],"subjects":["alice"]}}})).unwrap();
+    let config: Config = serde_json::from_value(json!({"providers":{"upstream":provider},"models":{"public":{"provider":"upstream","upstream_model":"internal","workload":"chat","subjects":["alice"]}}})).unwrap();
     Runtime::new(
         config,
         Arc::new(
@@ -2436,7 +2436,7 @@ async fn cache_write_usage_settles_once_even_when_chat_stream_usage_is_hidden() 
                 "chat-completions"
             };
             let provider = json!({"api":api,"base_url":format!("{}/v1",fixture.base)});
-            let config = json!({"providers":{"p":provider},"models":{"public":{"provider":"p","upstream_model":"internal","workloads":["chat"],"subjects":["alice"],"quota":{"total_tokens":10,"reserve_tokens":1}}}});
+            let config = json!({"providers":{"p":provider},"models":{"public":{"provider":"p","upstream_model":"internal","workload":"chat","subjects":["alice"],"quota":{"total_tokens":10,"reserve_tokens":1}}}});
             let limit = ConcurrencyLimit::new(1).unwrap();
             let gateway = support::runtime(
                 config,
@@ -2597,7 +2597,7 @@ async fn breakpoint_retries_skip_incompatible_backends_without_losing_markers() 
             "anthropic":{"api":"messages","base_url":format!("{}/v1",anthropic.base),"api_key":"upstream-secret"},
             "gemini":{"api":"generate-content","base_url":format!("{}/v1beta",gemini.base),"api_key":"upstream-secret"},
             "success":{"api":"responses","base_url":format!("{}/v1",success.base),"api_key":"upstream-secret"}},
-        "models":{"public":{"max_attempts":2,"workloads":["chat"],"subjects":["alice"],"backends":[
+        "models":{"public":{"max_attempts":2,"workload":"chat","subjects":["alice"],"backends":[
             {"id":"first","provider":"failed","upstream_model":"internal","priority":0},
             {"id":"excluded-a","provider":"anthropic","upstream_model":"internal","priority":1},
             {"id":"excluded-g","provider":"gemini","upstream_model":"internal","priority":2},

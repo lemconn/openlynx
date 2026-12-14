@@ -72,11 +72,10 @@ impl Directory {
     pub(super) fn new(config: &Compiled, address: SocketAddr) -> anyhow::Result<Self> {
         let mut workloads = BTreeMap::new();
         for model in config.llm.models.values() {
-            for &workload in &model.workloads {
-                workloads
-                    .entry(workload)
-                    .or_insert_with(|| protocols(workload));
-            }
+            let workload = model.workload;
+            workloads
+                .entry(workload)
+                .or_insert_with(|| protocols(workload));
         }
         let endpoints = Endpoints {
             models: (!config.llm.models.is_empty()).then_some(paths::MODELS),

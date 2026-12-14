@@ -20,7 +20,6 @@ interface Summary {
 }
 
 export type ResourceKind = "models" | "providers" | "mcps" | "keys";
-export type ProviderAuth = { type: "bearer" } | { type: "header"; name: string };
 export type ApiId =
   | "chat-completions"
   | "responses"
@@ -31,9 +30,10 @@ export type ApiId =
 export interface Resource {
   id: string;
   alias?: string | null;
+  type?: "chat" | "embedding" | null;
   name?: string | null;
   api_base?: string | null;
-  auth?: ProviderAuth | null;
+  apis?: ApiId[];
   has_api_key?: boolean;
   has_url_query?: boolean;
   url?: string;
@@ -56,6 +56,7 @@ export interface CatalogProvider {
   name: string;
   doc?: string;
   key_env?: string;
+  apis?: ApiId[];
   models: (CatalogModel | string)[];
 }
 interface Settings { log_retention_days: number }
@@ -120,10 +121,6 @@ export const catalogKey = ["console", "catalog"] as const;
 
 export function getCatalog(signal: AbortSignal) {
   return read<CatalogProvider[]>("provider-catalog", signal);
-}
-
-export function refreshCatalog() {
-  return api<CatalogProvider[]>("provider-catalog/refresh", { method: "POST" });
 }
 
 export async function getKeySecret(id: string, signal: AbortSignal) {

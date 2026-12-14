@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/openai.json. Run `make provider ID=openai` to refresh.
-use crate::{Api, Auth, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "openai",
@@ -322,5 +322,4 @@ pub const PROVIDER: Provider = Provider {
             url: "https://api.openai.com/v1/embeddings",
         },
     ],
-    auth: Auth::Protocol,
 };

@@ -74,7 +74,6 @@ models: [{id: local-lab/alpha}, {id: local-lab/team/beta}]",
         openlynx_llm::config::Api::Messages
     );
     assert_eq!(provider.api_key.as_deref(), Some("test-upstream"));
-    assert!(provider.auth.is_none());
     assert_eq!(
         String::from(provider.endpoints[0].clone()),
         "/prefix/messages?version=2"
@@ -136,10 +135,7 @@ fn custom_providers_validate_ids_destinations_and_credential_overrides() {
     }
     for replacement in [
         "api_base: https://example.test/v1",
-        "api_base: env.ENDPOINT, auth: {type: header, name: 'Bad Header'}",
-        "api_base: env.ENDPOINT, auth: {type: header}",
-        "api_base: env.ENDPOINT, auth: {type: unknown}",
-        "api_base: env.ENDPOINT, auth: {type: bearer, name: unexpected}",
+        "api_base: env.ENDPOINT, auth: {type: bearer}",
     ] {
         assert!(
             load(&valid.replace("api_base: env.ENDPOINT", replacement)).is_err(),
@@ -442,19 +438,10 @@ fn quick_model_errors_reject_invalid_sources_and_never_substitute_a_different_ke
 }
 
 #[test]
-fn builtin_models_use_the_catalog_key_and_keep_workloads_independent() {
+fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
     use openlynx_llm::Workload::{Chat, Embedding};
     for provider in openlynx_provider::PROVIDERS {
         let variable = provider.key_env.expect("built-in provider key_env");
-        let has_embeddings = provider
-            .endpoints
-            .iter()
-            .any(|e| e.api == openlynx_provider::Api::Embeddings);
-        let workloads = if has_embeddings {
-            &[Chat, Embedding][..]
-        } else {
-            &[Chat][..]
-        };
         let id = format!("{}/future-model", provider.id);
         let config = Config::from_model(id.clone(), None, |name| {
             assert_eq!(name, variable);
@@ -465,9 +452,97 @@ fn builtin_models_use_the_catalog_key_and_keep_workloads_independent() {
         .unwrap();
         let (_, public) = id.split_once('/').unwrap();
         let model = &config.llm.models[public];
-        assert_eq!(model.workloads, workloads);
+        assert_eq!(model.workload, Chat);
         assert_eq!(model.backends[0].upstream_model, public);
+        assert!(model.backends[0].apis.is_empty());
     }
+
+    // Built-in catalog embedding & per-model API filtering on OpenAI
+    let yaml = "providers:
+  - {id: openai, api_key: openai-key}
+  - {id: anthropic, api_key: anthropic-key}
+models:
+  - {id: openai/text-embedding-3-small}
+  - {id: openai/gpt-5.2-pro}
+  - {id: openai/gpt-5-search-api}
+  - {id: openai/custom-embed, type: embedding}
+  - {id: anthropic/claude-sonnet-4-6}";
+    let compiled = load(yaml).unwrap();
+    assert_eq!(
+        compiled.llm.models["text-embedding-3-small"].workload,
+        Embedding
+    );
+    assert_eq!(compiled.llm.models["custom-embed"].workload, Embedding);
+    assert_eq!(
+        compiled.llm.models["gpt-5.2-pro"].backends[0].apis,
+        vec![openlynx_llm::config::Api::Responses]
+    );
+    assert_eq!(
+        compiled.llm.models["gpt-5-search-api"].backends[0].apis,
+        vec![openlynx_llm::config::Api::ChatCompletions]
+    );
+    assert_eq!(compiled.llm.models["claude-sonnet-4-6"].workload, Chat);
+
+    // Conflicting explicit type on Anthropic or inline endpoint fails
+    assert!(
+        load(
+            "providers: [{id: anthropic, api_key: k}]\nmodels: [{id: anthropic/c, type: embedding}]"
+        )
+        .is_err()
+    );
+    assert!(
+        load("models: [{id: openlynx/c, type: embedding, api_base: https://example.test/v1/chat/completions, api_key: k}]").is_err()
+    );
+}
+
+#[test]
+fn custom_provider_supports_multiple_apis_with_shared_base_and_query() {
+    let compiled = load(
+        "providers:
+  - id: custom-lab
+    api_base: https://api.example.test/v1/chat/completions?api-version=2
+    apis: [chat-completions, responses, embeddings]
+    api_key: lab-key
+models:
+  - {id: custom-lab/chat-model}
+  - {id: custom-lab/embed-model, type: embedding}",
+    )
+    .unwrap();
+    let endpoints: Vec<String> = compiled.llm.providers["custom-lab"]
+        .endpoints
+        .iter()
+        .map(|e| {
+            serde_json::to_value(e)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        })
+        .collect();
+    assert_eq!(
+        endpoints,
+        vec![
+            "/v1/chat/completions?api-version=2",
+            "/v1/responses?api-version=2",
+            "/v1/embeddings?api-version=2",
+        ]
+    );
+    assert_eq!(
+        compiled.llm.models["chat-model"].workload,
+        openlynx_llm::Workload::Chat
+    );
+    assert_eq!(
+        compiled.llm.models["embed-model"].workload,
+        openlynx_llm::Workload::Embedding
+    );
+
+    // Primary api must match api_base and duplicates are rejected
+    assert!(
+        load("providers: [{id: c, api_base: https://api.example.test/v1/chat/completions, apis: [responses, chat-completions], api_key: k}]\nmodels: [{id: c/m}]").is_err()
+    );
+    assert!(
+        load("providers: [{id: c, api_base: https://api.example.test/v1/chat/completions, apis: [chat-completions, chat-completions], api_key: k}]\nmodels: [{id: c/m}]").is_err()
+    );
 }
 
 fn stored_gateway() -> StoredConfig {
@@ -517,11 +592,12 @@ fn catalog_suggestions_fit_the_configured_provider_and_console_resource_id() {
             name: None,
             api_key: "upstream-key".into(),
             api_base: None,
-            auth: None,
+            apis: Vec::new(),
         });
         stored.models.push(Model {
             id: format!("{provider}/{model}"),
             alias: None,
+            r#type: None,
             api_base: None,
             api_key: None,
         });
@@ -544,6 +620,7 @@ fn console_errors_explain_invalid_routes_without_echoing_keys_urls_or_model_name
     let custom = Model {
         id: "private-marker".into(),
         alias: None,
+        r#type: None,
         api_base: Some("https://example.test/messages".into()),
         api_key: Some("private-marker".into()),
     };
@@ -568,6 +645,7 @@ fn console_errors_explain_invalid_routes_without_echoing_keys_urls_or_model_name
     stored.models[0] = Model {
         id: "deepseek/private-marker".into(),
         alias: None,
+        r#type: None,
         api_base: None,
         api_key: None,
     };
@@ -577,7 +655,7 @@ fn console_errors_explain_invalid_routes_without_echoing_keys_urls_or_model_name
         name: None,
         api_key: "private-marker".into(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
     });
     assert_console_error(&stored, "custom provider requires api_base");
 }
@@ -598,7 +676,7 @@ fn stored_ids_fit_in_console_item_paths() {
         name: None,
         api_key: "key".into(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
     });
     assert_console_error(&stored, "2048 bytes");
     stored.providers.clear();
@@ -613,6 +691,7 @@ fn stored_ids_fit_in_console_item_paths() {
     stored.models.push(Model {
         id: ".".into(),
         alias: None,
+        r#type: None,
         api_base: Some("https://example.test/messages".into()),
         api_key: Some("key".into()),
     });
@@ -656,11 +735,12 @@ fn stored_routes_use_literal_values_and_share_the_local_identity() {
         name: None,
         api_key: "env.PROVIDER_KEY".into(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
     });
     stored.models.push(Model {
         id: "deepseek/team/model".into(),
         alias: None,
+        r#type: None,
         api_base: None,
         api_key: None,
     });
@@ -711,7 +791,7 @@ fn stored_size_limit_counts_the_entire_serialized_snapshot() {
         name: None,
         api_key: String::new(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
     });
     let overhead = serde_json::to_vec(&stored).unwrap().len();
     stored.providers[0].api_key = "x".repeat(MAX_CONFIG_BYTES - overhead);

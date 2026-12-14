@@ -1,5 +1,6 @@
-import type { CatalogModel, CatalogProvider, Resource, ResourceKind } from "./api";
+import type { ApiId, CatalogModel, CatalogProvider, Resource, ResourceKind } from "./api";
 import type { Copy } from "./copy";
+import { detectProtocol, resolveProviderEndpoints } from "./provider-endpoints";
 
 export function modelName(id: string) {
   const slash = id.indexOf("/");
@@ -35,6 +36,7 @@ export interface NormalizedCatalogProvider {
   name: string;
   doc?: string;
   key_env?: string;
+  apis: ApiId[];
   models: CatalogModel[];
 }
 
@@ -63,6 +65,7 @@ export function providerOptions(catalog: CatalogProvider[], credentials: Resourc
         name: item.name,
         doc: item.doc,
         key_env: item.key_env,
+        apis: item.apis ?? [],
         models: item.models.map(normalizeCatalogModel),
       },
       addedModels: [],
@@ -83,10 +86,39 @@ export function providerOptions(catalog: CatalogProvider[], credentials: Resourc
   return [...options.values()].sort((a, b) => Number(Boolean(b.credential)) - Number(Boolean(a.credential)));
 }
 
+export function providerProtocols(provider: ProviderOption): ApiId[] {
+  if (provider.catalog?.apis.length) return provider.catalog.apis;
+  if (provider.credential?.apis?.length) return provider.credential.apis;
+  const detected = provider.credential?.api_base ? detectProtocol(provider.credential.api_base)?.id : undefined;
+  return detected ? [detected] : ["chat-completions"];
+}
+
+export function providerSupportsBothWorkloads(provider: ProviderOption): boolean {
+  const apis = providerProtocols(provider);
+  return apis.includes("embeddings") && apis.some(api => api !== "embeddings");
+}
+
+export function resolveModelWorkload(row: Resource, providers: ProviderOption[]): "chat" | "embedding" {
+  const { provider, name } = modelName(row.id);
+  if (provider === "openlynx" && row.api_base) {
+    return detectProtocol(row.api_base)?.id === "embeddings" ? "embedding" : "chat";
+  }
+  if (row.type === "embedding" || row.type === "chat") return row.type;
+  const option = providers.find(p => p.id === provider);
+  const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
+  const catalogModel = option?.catalog?.models.find(m => m.id === lookup);
+  if (catalogModel?.type) return catalogModel.type;
+  if (option) {
+    const apis = providerProtocols(option);
+    if (!apis.some(api => api !== "embeddings") && apis.includes("embeddings")) return "embedding";
+  }
+  return "chat";
+}
+
 interface ResourceView {
   title: string;
   subtitle: string;
-  columns: [string, string | string[]];
+  columns: (string | string[])[];
   details: [string, string | string[]][];
 }
 
@@ -109,27 +141,29 @@ export function viewResource(kind: ResourceKind, row: Resource, providers: Provi
     const custom = provider === "openlynx";
     const providerOption = providers.find(p => p.id === provider);
     const source = custom ? c.custom : providerOption?.name ?? provider;
-    const catalogModel = providerOption?.catalog?.models.find(m => m.id === name);
+    const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
+    const catalogModel = providerOption?.catalog?.models.find(m => m.id === lookup);
     const caps = modelCapabilitiesList(catalogModel, c);
+    const workload = resolveModelWorkload(row, providers);
+    const workloadLabel = workload === "embedding" ? c.typeEmbedding : c.typeChat;
     const details: ResourceView["details"] = [
       [c.publicName, title],
-      ...(row.alias && row.alias !== name ? [[c.upstreamModel, name] as [string, string]] : []),
-      [c.configId, row.id],
+      [c.upstreamModel, name],
+      [c.modelType, workloadLabel],
       [c.source, source],
       [c.upstreamEndpoint, row.api_base ?? c.inherited],
       [c.upstreamKey, custom ? c.configured : c.inherited],
     ];
     if (caps.length) details.push([c.capabilities, caps]);
-    return { title, subtitle: row.id, columns: [source, row.api_base ?? c.inherited], details };
+    return { title, subtitle: row.id, columns: [workloadLabel, row.api_base ?? c.inherited], details };
   }
   if (kind === "providers") {
     const provider = providers.find(p => p.id === row.id);
     const added = provider?.addedModels ?? [];
     const details: ResourceView["details"] = [[c.providerId, row.id]];
     if (row.api_base) {
-      const auth = row.auth;
-      const method = auth?.type === "header" ? auth.name : auth?.type === "bearer" ? c.bearer : c.protocolDefault;
-      details.push([c.upstreamEndpoint, row.api_base], [c.authentication, method]);
+      const endpoints = row.apis?.length ? resolveProviderEndpoints(row.api_base, row.apis) : [row.api_base];
+      details.push([c.upstreamEndpoint, endpoints.length > 1 ? endpoints : (endpoints[0] ?? row.api_base)]);
     }
     details.push([c.upstreamKey, c.configured], [c.addedModels, added.length ? added : c.modelsAdded(0)]);
     if (provider?.catalog) {

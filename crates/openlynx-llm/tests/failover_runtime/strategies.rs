@@ -5,7 +5,7 @@ use openlynx_llm::{config::Strategy, runtime::SharedResources};
 fn optional_routing_strategies_are_strict_and_default_to_weighted() {
     let base = json!({
         "providers":{"p":{"api":"chat-completions","base_url":"http://127.0.0.1:1/v1"}},
-        "models":{"public":{"provider":"p","upstream_model":"private","workloads":["chat"]}}
+        "models":{"public":{"provider":"p","upstream_model":"private","workload":"chat"}}
     });
     let default: Config = serde_json::from_value(base.clone()).unwrap();
     assert_eq!(

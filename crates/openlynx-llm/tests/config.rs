@@ -15,7 +15,6 @@ fn valid_config() -> Config {
                 native_chat: false,
                 base_url: "https://api.example.test/v1".into(),
                 api_key: Some("provider-secret".into()),
-                auth: None,
                 transport: Default::default(),
             },
         )]),
@@ -31,8 +30,9 @@ fn valid_config() -> Config {
                     upstream_model: "upstream".into(),
                     weight: 100,
                     priority: 0,
+                    apis: Vec::new(),
                 }],
-                workloads: vec![Workload::Chat],
+                workload: Workload::Chat,
                 allow_anonymous: false,
                 subjects: BTreeSet::from(["client".into()]),
             },
@@ -50,7 +50,7 @@ fn native_chat_requires_supported_matching_protocol_capability() {
         ("embeddings", false),
     ] {
         let value = json!({"providers":{"p":{"api":api,"base_url":"http://localhost/v1","native_chat":true}},
-            "models":{"m":{"provider":"p","upstream_model":"upstream","workloads":["chat"],"allow_anonymous":true}}});
+            "models":{"m":{"provider":"p","upstream_model":"upstream","workload":"chat","allow_anonymous":true}}});
         let config: Config =
             serde_json::from_value(value).expect("native_chat is a supported field");
         assert_eq!(config.validate().is_ok(), valid, "{api}");
@@ -75,7 +75,7 @@ fn serde_applies_only_the_declared_policy_defaults() {
     let parsed: Config = serde_json::from_str(
         r#"{
             "providers":{"p":{"api":"chat-completions","base_url":"https://example.test"}},
-            "models":{"m":{"provider":"p","upstream_model":"upstream","workloads":["chat"]}}
+            "models":{"m":{"provider":"p","upstream_model":"upstream","workload":"chat"}}
         }"#,
     )
     .unwrap();
@@ -114,11 +114,20 @@ fn validation_rejects_empty_names_workloads_duplicates_and_missing_references() 
     assert!(config.validate().is_err());
 
     let mut config = valid_config();
-    config.models.get_mut("chat").unwrap().workloads.clear();
+    config.models.get_mut("chat").unwrap().backends[0].apis = vec![Api::Messages];
     assert!(config.validate().is_err());
 
     let mut config = valid_config();
-    config.models.get_mut("chat").unwrap().workloads = vec![Workload::Chat, Workload::Chat];
+    config.models.get_mut("chat").unwrap().backends[0].apis =
+        vec![Api::ChatCompletions, Api::ChatCompletions];
+    assert!(config.validate().is_err());
+
+    let mut config = valid_config();
+    config.providers.get_mut("openai").unwrap().endpoints = vec![
+        openlynx_llm::config::EndpointPath::try_from("/v1/chat/completions".to_owned()).unwrap(),
+        openlynx_llm::config::EndpointPath::try_from("/v1/embeddings".to_owned()).unwrap(),
+    ];
+    config.models.get_mut("chat").unwrap().backends[0].apis = vec![Api::Embeddings];
     assert!(config.validate().is_err());
 }
 
@@ -172,7 +181,7 @@ fn api_selector_matches_workloads_and_endpoints_cannot_conflict() {
     ] {
         let mut value = serde_json::to_value(valid_config()).unwrap();
         value["providers"]["openai"]["api"] = api.into();
-        value["models"]["chat"]["workloads"] = serde_json::json!([workload]);
+        value["models"]["chat"]["workload"] = serde_json::json!(workload);
         let config: Config = serde_json::from_value(value).unwrap();
         assert_eq!(config.validate().is_ok(), valid, "{api} {workload}");
     }
@@ -202,12 +211,12 @@ fn api_selector_matches_workloads_and_endpoints_cannot_conflict() {
 #[test]
 fn canonical_backends_and_legacy_models_share_one_serialized_contract() {
     let legacy: Model = serde_json::from_value(serde_json::json!({
-        "provider": "p", "upstream_model": "upstream", "workloads": ["chat"]
+        "provider": "p", "upstream_model": "upstream", "workload": "chat"
     }))
     .unwrap();
     let canonical: Model = serde_json::from_value(serde_json::json!({
         "backends": [{"id": "default", "provider": "p", "upstream_model": "upstream"}],
-        "workloads": ["chat"]
+        "workload": "chat"
     }))
     .expect("canonical backends must deserialize");
     let serialized = serde_json::to_value(canonical).unwrap();
@@ -235,7 +244,7 @@ fn routing_deserialization_rejects_missing_mixed_null_and_unknown_fields() {
         serde_json::json!({"backends": [backend], "priority": 1}),
     ] {
         let mut value = routing;
-        value["workloads"] = serde_json::json!(["chat"]);
+        value["workload"] = serde_json::json!("chat");
         assert!(
             serde_json::from_value::<Model>(value.clone()).is_err(),
             "{value}"
@@ -252,7 +261,7 @@ fn routing_deserialization_rejects_missing_mixed_null_and_unknown_fields() {
             backend[field] = value;
             assert!(
                 serde_json::from_value::<Model>(serde_json::json!({
-                    "backends": [backend], "workloads": ["chat"]
+                    "backends": [backend], "workload": "chat"
                 }))
                 .is_err()
             );
@@ -274,7 +283,7 @@ fn backend_validation_rejects_empty_duplicate_disabled_and_unknown_targets() {
         serde_json::json!([backend, { "id": "disabled", "provider": "openai", "upstream_model": " ", "weight": 0 }]),
     ] {
         let mut value = serde_json::to_value(valid_config()).unwrap();
-        value["models"]["chat"] = serde_json::json!({"backends": backends, "workloads": ["chat"]});
+        value["models"]["chat"] = serde_json::json!({"backends": backends, "workload": "chat"});
         let config: Config = serde_json::from_value(value).expect("structurally valid model");
         assert!(config.validate().is_err());
     }
@@ -282,14 +291,14 @@ fn backend_validation_rejects_empty_duplicate_disabled_and_unknown_targets() {
 
 #[test]
 fn disabled_backends_must_support_every_declared_workload_and_valid_model_names() {
-    for (api, workloads, upstream_model) in [
-        ("messages", serde_json::json!(["chat", "embedding"]), "u"),
-        ("generate-content", serde_json::json!(["embedding"]), "u"),
-        ("responses", serde_json::json!(["embedding"]), "u"),
-        ("embeddings", serde_json::json!(["chat"]), "u"),
+    for (api, workload, upstream_model) in [
+        ("messages", serde_json::json!("embedding"), "u"),
+        ("generate-content", serde_json::json!("embedding"), "u"),
+        ("responses", serde_json::json!("embedding"), "u"),
+        ("embeddings", serde_json::json!("chat"), "u"),
         (
             "generate-content",
-            serde_json::json!(["chat"]),
+            serde_json::json!("chat"),
             "models/../bad",
         ),
     ] {
@@ -300,7 +309,7 @@ fn disabled_backends_must_support_every_declared_workload_and_valid_model_names(
             "backends": [
                 {"id": "primary", "provider": "openai", "upstream_model": "u"},
                 {"id": "disabled", "provider": "disabled", "upstream_model": upstream_model, "weight": 0}
-            ], "workloads": workloads
+            ], "workload": workload
         });
         let config: Config = serde_json::from_value(value).unwrap();
         assert!(config.validate().is_err(), "{api}");
@@ -315,7 +324,7 @@ fn backend_ids_are_model_scoped_and_large_weight_totals_are_valid() {
             {"id": "primary", "provider": "openai", "upstream_model": "u", "weight": 4294967295u32},
             {"id": "secondary", "provider": "openai", "upstream_model": "v", "weight": 4294967295u32},
             {"id": "disabled", "provider": "openai", "upstream_model": "w", "weight": 0}
-        ], "workloads": ["chat"]
+        ], "workload": "chat"
     });
     value["models"]["chat"] = model.clone();
     value["models"]["another"] = model;
@@ -326,7 +335,7 @@ fn backend_ids_are_model_scoped_and_large_weight_totals_are_valid() {
 #[test]
 fn failover_policy_defaults_preserve_legacy_models() {
     let legacy: Model = serde_json::from_value(serde_json::json!({
-        "provider": "openai", "upstream_model": "u", "workloads": ["chat"]
+        "provider": "openai", "upstream_model": "u", "workload": "chat"
     }))
     .unwrap();
     let canonical = serde_json::to_value(legacy).unwrap();

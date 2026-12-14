@@ -201,7 +201,7 @@ fn configuration(upstreams: &[&Upstream], format: &str, total: u64) -> Case {
         (format!("p{i}"), value)
     }).collect();
     let backends: Vec<_> = upstreams.iter().enumerate().map(|(i, _)| json!({"id":format!("b{i}"),"provider":format!("p{i}"),"upstream_model":"private","priority":i})).collect();
-    Case { config: serde_json::from_value(json!({"providers":providers,"models":{"public":{"backends":backends,"max_attempts":upstreams.len(),"workloads":if format == "openai" {json!(["chat","embedding"])} else {json!(["chat"])},"subjects":["alice","bob"]}}})).unwrap(), model_limit: Some(total), windows: None, request_limit: None }
+    Case { config: serde_json::from_value(json!({"providers":providers,"models":{"public":{"backends":backends,"max_attempts":upstreams.len(),"workload":if format == "embedding" {"embedding"} else {"chat"},"subjects":["alice","bob"]}}})).unwrap(), model_limit: Some(total), windows: None, request_limit: None }
 }
 fn rule(limit: u64, seconds: u64) -> Rule {
     Rule {

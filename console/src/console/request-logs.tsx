@@ -6,20 +6,13 @@ import type { Locale } from "../lib/messages";
 import { getLogs, type RequestLog } from "./api";
 import { count, type Copy } from "./copy";
 import { Dialog } from "./dialog";
+import { protocolDisplayName } from "./provider-endpoints";
 import { ProviderTile } from "./provider-logo";
 
 interface Language { c: Copy; locale: Locale }
 
 function protocol(log: RequestLog) {
-  const names: Record<string, string> = {
-    "chat-completions": "Chat Completions",
-    responses: "Responses",
-    embeddings: "Embeddings",
-    messages: "Messages",
-    "generate-content": "Generate Content",
-    models: "Models",
-  };
-  return names[log.protocol ?? ""] ?? log.protocol ?? "—";
+  return protocolDisplayName(log.protocol);
 }
 
 function result(log: RequestLog, c: Copy) {

@@ -12,7 +12,6 @@ pub(crate) struct BackendKey {
     base_url: String,
     endpoints: Vec<crate::config::EndpointPath>,
     api_key: Option<String>,
-    auth: Option<String>,
     proxy_url: Option<String>,
     http1_only: bool,
     upstream_model: String,
@@ -39,10 +38,6 @@ impl BackendKey {
             base_url: base.into(),
             endpoints: provider.endpoints.clone(),
             api_key: provider.api_key.clone(),
-            auth: provider
-                .auth
-                .as_ref()
-                .map(|auth| serde_json::to_string(auth).expect("serializable auth")),
             proxy_url: provider
                 .transport
                 .proxy()
@@ -66,6 +61,7 @@ mod tests {
             upstream_model: "m".into(),
             weight: 1,
             priority: 0,
+            apis: Vec::new(),
         };
         let mut provider: Provider = serde_json::from_value(serde_json::json!({
             "api":"chat-completions", "base_url":"http://upstream.test/v1",

@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/deepseek.json. Run `make provider ID=deepseek` to refresh.
-use crate::{Api, Auth, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "deepseek",
@@ -42,5 +42,4 @@ pub const PROVIDER: Provider = Provider {
             url: "https://api.deepseek.com/anthropic/v1/messages",
         },
     ],
-    auth: Auth::Protocol,
 };

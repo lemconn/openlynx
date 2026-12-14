@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient, type UseMutationResult } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2, Check, ChevronRight, Copy as CopyIcon, ExternalLink, Grid2X2, KeyRound, Plug, Plus, RefreshCw, Search,
+  Building2, Check, ChevronRight, Copy as CopyIcon, ExternalLink, Grid2X2, KeyRound, Plug, Plus, Search,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import {
-  catalogKey, ConsoleApiError, deleteResource, getCatalog, getKeySecret, listResources, saveResource,
-  type CatalogProvider, type Resource, type ResourceKind,
+  catalogKey, deleteResource, getCatalog, getKeySecret, listResources, saveResource,
+  type Resource, type ResourceKind,
 } from "./api";
 import type { Copy } from "./copy";
 import { AddModels, type SelectedModelItem } from "./add-models";
@@ -16,7 +16,9 @@ import { ProviderCards } from "./provider-cards";
 import { ProviderKeyForm } from "./provider-key-form";
 import { ProviderTile } from "./provider-logo";
 import { QueryError } from "./request-logs";
-import { isGeneratedCustomId, modelName, providerOptions, viewResource, type ProviderOption } from "./resource-fields";
+import {
+  isGeneratedCustomId, modelName, providerOptions, resolveModelWorkload, viewResource, type ProviderOption,
+} from "./resource-fields";
 import { ResourceForm } from "./resource-form";
 import { useToast } from "./toast-context";
 
@@ -44,8 +46,8 @@ async function copyClientKey(id: string, signal: AbortSignal) {
   }
 }
 
-export function Resources({ kind, c, catalogRefresh }: {
-  kind: ResourceKind; c: Copy; catalogRefresh: UseMutationResult<CatalogProvider[], Error, void>;
+export function Resources({ kind, c }: {
+  kind: ResourceKind; c: Copy;
 }) {
   const [search, setSearch] = useState("");
   const [selection, select] = useState<Selection | null>(null);
@@ -171,7 +173,9 @@ export function Resources({ kind, c, catalogRefresh }: {
     if (!items.length) return;
     await write(async () => {
       for (const item of items) {
-        const body = item.alias ? { id: item.id, alias: item.alias } : { id: item.id };
+        const body: Record<string, unknown> = { id: item.id };
+        if (item.alias) body.alias = item.alias;
+        if (item.type) body.type = item.type;
         await createResource("models", body);
       }
     }, c.saved);
@@ -222,17 +226,6 @@ export function Resources({ kind, c, catalogRefresh }: {
           <p>{config.description}</p>
         </div>
         <div className="actions">
-          {modelSection && (
-            <button
-              type="button"
-              className="button"
-              disabled={catalogRefresh.isPending}
-              onClick={() => catalogRefresh.mutate()}
-            >
-              <RefreshCw className={catalogRefresh.isPending ? "spin" : undefined} />
-              {catalogRefresh.isPending ? c.refreshingCatalog : c.refreshCatalog}
-            </button>
-          )}
           {kind === "providers" && (
             <button type="button" className="button" disabled={!ready || busy} onClick={() => open({ mode: "addModels" })}>
               <Grid2X2 aria-hidden="true" />{c.addModels}
@@ -267,16 +260,6 @@ export function Resources({ kind, c, catalogRefresh }: {
             onChange={e => setSearch(e.target.value)}
           />
         </label>
-        {modelSection && (
-          <span role="status" className="toolbar-status">{catalogRefresh.isSuccess && c.catalogRefreshed}</span>
-        )}
-        {modelSection && catalogRefresh.isError && (
-          <span role="alert" className="form-error" style={{ marginTop: 0 }}>
-            {catalogRefresh.error instanceof ConsoleApiError && catalogRefresh.error.code === "catalog_refresh_in_progress"
-              ? c.catalogRefreshInProgress
-              : c.catalogRefreshFailed}
-          </span>
-        )}
       </div>
 
       {error && !selection && <p role="alert" className="form-error" style={{ marginBottom: 14 }}>{error}</p>}
@@ -341,7 +324,7 @@ export function Resources({ kind, c, catalogRefresh }: {
                     <thead>
                       <tr>
                         <th>{c.publicName}</th>
-                        <th className="secondary-col">{c.configId}</th>
+                        <th className="secondary-col">{c.modelType}</th>
                         <th className="optional-col">{c.upstreamEndpoint}</th>
                         <th><span className="visually-hidden">{c.details}</span></th>
                       </tr>
@@ -383,7 +366,7 @@ export function Resources({ kind, c, catalogRefresh }: {
                               </div>
                             </td>
                             <td className="secondary-col">
-                              <span className="mono" style={{ color: "var(--text-3)", fontSize: "12.5px" }}>{itemRow.id}</span>
+                              <span className="chip">{view.columns[0]}</span>
                             </td>
                             <td className="optional-col">
                               <span className="mono" style={{ color: "var(--text-2)", fontSize: "12.5px" }}>
@@ -435,7 +418,7 @@ export function Resources({ kind, c, catalogRefresh }: {
                       </td>
                       <td className={kind === "keys" ? "optional-col" : undefined}>
                         {kind === "mcps" ? (
-                          <span className="chip mono">{c.toolsCount.replace("{n}", view.columns[0])}</span>
+                          <span className="chip mono">{c.toolsCount.replace("{n}", String(view.columns[0]))}</span>
                         ) : (
                           <span className="chip">{view.columns[0]}</span>
                         )}
@@ -561,6 +544,7 @@ export function Resources({ kind, c, catalogRefresh }: {
               kind={kind}
               row={row}
               providers={providers}
+              models={models}
               busy={busy}
               error={error}
               c={c}
@@ -598,7 +582,13 @@ export function Resources({ kind, c, catalogRefresh }: {
               )}
 
               {kind === "models" && (
-                <LlmSnippetBox origin={origin} model={detail.title} c={c} tabs={["cURL", "Python"]} />
+                <LlmSnippetBox
+                  origin={origin}
+                  model={detail.title}
+                  workload={resolveModelWorkload(selection.row, providers)}
+                  c={c}
+                  tabs={["cURL", "Python"]}
+                />
               )}
 
               {kind === "mcps" && (

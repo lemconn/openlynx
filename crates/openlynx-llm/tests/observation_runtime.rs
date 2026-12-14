@@ -182,7 +182,7 @@ fn usage() -> Value {
 fn config(upstreams: &[&Upstream], _legacy_budget: Option<u64>) -> Config {
     let providers: serde_json::Map<_, _> = upstreams.iter().enumerate().map(|(i, upstream)| (format!("p{i}"), json!({"endpoints":["/v1/chat/completions","/v1/embeddings"],"base_url":upstream.base,"api_key":"upstream-secret"}))).collect();
     let backends: Vec<_> = upstreams.iter().enumerate().map(|(i, _)| json!({"id":format!("b{i}"),"provider":format!("p{i}"),"upstream_model":"private-model","priority":i})).collect();
-    let value = json!({"providers":providers,"models":{"public":{"backends":backends,"max_attempts":upstreams.len(),"workloads":["chat","embedding"],"allow_anonymous":true}}});
+    let value = json!({"providers":providers,"models":{"public":{"backends":backends,"max_attempts":upstreams.len(),"workload":"chat","allow_anonymous":true}}});
     serde_json::from_value(value).unwrap()
 }
 fn runtime(config: Config, options: Options) -> Runtime {
@@ -749,7 +749,9 @@ async fn embeddings_report_input_usage_and_embedding_workload() {
     let _guard =
         tracing::subscriber::set_default(tracing_subscriber::registry().with(events.clone()));
     let upstream = upstream(Reply::Json(json!({"object":"list","model":"private-model","data":[{"object":"embedding","index":0,"embedding":[0.25]}],"usage":{"prompt_tokens":3,"total_tokens":3}}))).await;
-    let runtime = runtime(config(&[&upstream], None), Options::default());
+    let mut cfg = config(&[&upstream], None);
+    cfg.models.get_mut("public").unwrap().workload = openlynx_llm::Workload::Embedding;
+    let runtime = runtime(cfg, Options::default());
     let input = Request::builder()
         .method("POST")
         .uri("/v1/embeddings")
@@ -796,7 +798,7 @@ async fn native_protocols_report_their_wire_api_and_usage_without_quota() {
         };
         let upstream = upstream(Reply::Json(native)).await;
         let mut configuration = serde_json::to_value(config(&[&upstream], None)).unwrap();
-        configuration["models"]["public"]["workloads"] = json!(["chat"]);
+        configuration["models"]["public"]["workload"] = json!("chat");
         configuration["providers"]["p0"]["endpoints"] = json!([]);
         configuration["providers"]["p0"]["base_url"] = json!(format!(
             "{}/{}",

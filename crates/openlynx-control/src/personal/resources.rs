@@ -95,7 +95,7 @@ pub fn edit(
                 previous_id,
                 value,
                 |r| &r.id,
-                "Expected a provider with id and api_key. Custom providers require api_base and accept optional name and auth.",
+                "Expected a provider with id and api_key. Custom providers require api_base and accept optional name and apis.",
             )
         }
         Kind::Models => {
@@ -279,19 +279,18 @@ mod tests {
         let mut state = StoredConfig::default();
         let endpoint = "https://lab.example/v1/messages";
         let original = format!("{endpoint}?token=query-secret");
-        let auth = json!({"type": "header", "name": "X-Lab-Key"});
         let view = edit(
             &mut state,
             Kind::Providers,
             None,
-            Some(json!({"id":"lab","api_base":original,"api_key":"old-key","auth":auth})),
+            Some(json!({"id":"lab","api_base":original,"api_key":"old-key"})),
             || unreachable!(),
         )
         .unwrap()
         .unwrap();
         assert_eq!(
             view,
-            json!({"id":"lab","api_base":endpoint,"auth":auth,"has_api_key":true,"has_url_query":true})
+            json!({"id":"lab","api_base":endpoint,"has_api_key":true,"has_url_query":true})
         );
         assert_eq!(list(&state, Kind::Providers), vec![view.clone()]);
         let update = |state: &mut StoredConfig, value| {

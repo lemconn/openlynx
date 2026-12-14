@@ -5,8 +5,42 @@ import { useToast } from "./toast-context";
 
 type LlmSnip = "cURL" | "Python" | "Claude Code" | "Codex CLI";
 
-function renderLlmSnippet(tab: LlmSnip, origin: string, model: string): { text: string; node: ReactNode } {
+function renderLlmSnippet(
+  tab: LlmSnip,
+  origin: string,
+  model: string,
+  workload: "chat" | "embedding",
+): { text: string; node: ReactNode } {
   const key = "$OPENLYNX_KEY";
+  if (workload === "embedding") {
+    if (tab === "Python") {
+      const text = `from openai import OpenAI\n\nclient = OpenAI(base_url="${origin}/v1", api_key="${key}")\nreply = client.embeddings.create(\n    model="${model}",\n    input="Hello",\n)`;
+      return {
+        text,
+        node: (
+          <>
+            <span className="t-k">from</span> openai <span className="t-k">import</span> OpenAI{"\n\n"}
+            client = <span className="t-f">OpenAI</span>(base_url=<span className="t-s">"{origin}/v1"</span>, api_key=<span className="t-s">"<span className="t-v">{key}</span>"</span>){"\n"}
+            reply = client.embeddings.<span className="t-f">create</span>({"\n"}
+            {"    "}model=<span className="t-s">"{model}"</span>,{"\n"}
+            {"    "}input=<span className="t-s">"Hello"</span>,{"\n"})
+          </>
+        ),
+      };
+    }
+    const text = `curl ${origin}/v1/embeddings \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model": "${model}", "input": "Hello"}'`;
+    return {
+      text,
+      node: (
+        <>
+          <span className="t-f">curl</span> {origin}/v1/embeddings \{"\n"}
+          {"  "}<span className="t-k">-H</span> <span className="t-s">"Authorization: Bearer <span className="t-v">{key}</span>"</span> \{"\n"}
+          {"  "}<span className="t-k">-H</span> <span className="t-s">"Content-Type: application/json"</span> \{"\n"}
+          {"  "}<span className="t-k">-d</span> <span className="t-s">'{`{"model": "${model}", "input": "Hello"}`}'</span>
+        </>
+      ),
+    };
+  }
   if (tab === "Python") {
     const text = `from openai import OpenAI\n\nclient = OpenAI(base_url="${origin}/v1", api_key="${key}")\nreply = client.chat.completions.create(\n    model="${model}",\n    messages=[{"role": "user", "content": "Hello"}],\n)`;
     return {
@@ -67,21 +101,27 @@ export function LlmSnippetBox({
   origin,
   model,
   c,
+  workload = "chat",
   tabs = ["cURL", "Python", "Claude Code", "Codex CLI"],
 }: {
   origin: string;
   model: string;
   c: Copy;
+  workload?: "chat" | "embedding";
   tabs?: readonly LlmSnip[];
 }) {
-  const [llmTab, setLlmTab] = useState<LlmSnip>(tabs[0]);
+  const effectiveTabs = workload === "embedding"
+    ? tabs.filter(t => t === "cURL" || t === "Python")
+    : tabs;
+  const [llmTab, setLlmTab] = useState<LlmSnip>(effectiveTabs[0] ?? "cURL");
+  const activeTab = effectiveTabs.includes(llmTab) ? llmTab : (effectiveTabs[0] ?? "cURL");
   const notify = useToast();
-  const snippet = renderLlmSnippet(llmTab, origin, model);
+  const snippet = renderLlmSnippet(activeTab, origin, model, workload);
   return (
     <div className="code-box">
       <div className="code-tabs" role="tablist" aria-label={c.clientSnippets}>
-        {tabs.map(tab => (
-          <button key={tab} type="button" role="tab" aria-selected={llmTab === tab} onClick={() => setLlmTab(tab)}>
+        {effectiveTabs.map(tab => (
+          <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} onClick={() => setLlmTab(tab)}>
             {tab}
           </button>
         ))}
