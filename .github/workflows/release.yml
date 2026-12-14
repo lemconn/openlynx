@@ -89,7 +89,7 @@ jobs:
           version=$("dist/$ASSET" --version)
           echo "$version"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "$version" = "openlynx ${GITHUB_REF_NAME#v}"
+            [[ "$version" == "openlynx ${GITHUB_REF_NAME#v} ("*")" ]]
           fi
       - uses: actions/upload-artifact@v4
         with:
