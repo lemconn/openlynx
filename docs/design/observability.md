@@ -16,4 +16,4 @@ SQLite 模式下，Logs 页面和 `/console/api/v1/logs` 显示网关数据请�
 
 `GET /console/api/v1/logs/summary` 在当前保留窗口内统计请求数、有已知总用量的请求数及已知 token 总数。列表和摘要均支持 `kind=llm` 或 `kind=mcp`。没有已知用量或总和超出 SQLite 整数范围时，摘要的 `total_tokens` 为 `null`。[存储与聚合测试](../../crates/openlynx-control/tests/personal.rs)
 
-日志保留期默认 7 天，可在 Settings 修改。读取时使用当前时间窗口，缩短保留期会清理过期行，运行中也会定期清理。SQLite 工作线程串行处理完成记录和管理请求。若记录写入失败，日志列表与摘要返回存储错误，避免展示不完整的统计。[数据库工作线程与故障测试](../../src/personal/database.rs) · [控制台设置](../standalone/rust-serve_CN.md)
+日志保留期默认 7 天，可在 Settings 修改。读取时使用当前时间窗口，缩短保留期会清理过期行，运行中也会定期清理。SQLite 工作线程串行处理完成记录和管理请求。若记录写入失败，日志列表与摘要返回存储错误，避免展示不完整的统计。[数据库工作线程与故障测试](../../src/personal/database.rs) · [控制台设置](../standalone/rust-serve.zh.md)

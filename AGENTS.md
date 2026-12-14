@@ -29,4 +29,4 @@ For a change to SQLite tables, columns, indexes or migrations, update `docs/data
 
 ## Releases
 
-Follow [the release runbook](docs/release.md). The Rust workspace owns the binary version. Release packaging builds the frontend first and embeds its assets. Record new release notes on the new GitHub Release. Keep historical releases, attachments, tags, and the historical English and Chinese changelogs intact.
+Follow [the release runbook](docs/release.md). The Rust workspace owns the binary version. Release packaging builds the frontend first and embeds its assets. Record new release notes on the new GitHub Release. Keep historical releases, attachments, and tags intact.

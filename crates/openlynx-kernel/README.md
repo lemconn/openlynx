@@ -1,6 +1,6 @@
 # openlynx-kernel
 
-[中文](README_CN.md)
+[中文](README.zh.md)
 
 OpenLynx uses this crate to publish a typed gateway runtime and keep each HTTP request
 on its original configuration until its response finishes. The kernel is generic over the

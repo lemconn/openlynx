@@ -2,7 +2,7 @@
 
 [English](rust-mcp.md)
 
-OpenLynx 为每个 MCP 服务在 `/mcp/{id}` 提供 Streamable HTTP 入口。在 YAML 的 `mcps` 中配置服务，通过 `openlynx --config gateway.yaml` 启动。SQLite 模式可通过 `POST /console/api/v1/mcps` 创建服务。LLM 与 MCP 请求共用网关客户端密钥。[启动模式和密钥](rust-serve_CN.md)
+OpenLynx 为每个 MCP 服务在 `/mcp/{id}` 提供 Streamable HTTP 入口。在 YAML 的 `mcps` 中配置服务，通过 `openlynx --config gateway.yaml` 启动。SQLite 模式可通过 `POST /console/api/v1/mcps` 创建服务。LLM 与 MCP 请求共用网关客户端密钥。[启动模式和密钥](rust-serve.zh.md)
 
 ## 配置服务
 

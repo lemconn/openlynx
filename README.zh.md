@@ -33,7 +33,7 @@ mcps:
     allowed_tools: [search]
 ```
 
-执行 `openlynx --config gateway.yaml` 后，LLM 客户端使用 `http://127.0.0.1:19530/v1` 和模型名 `my-chat`。MCP 客户端使用 `http://127.0.0.1:19530/mcp/docs` 和同一个网关密钥。内置厂商包括 Anthropic、DeepSeek、Google 和 OpenAI，各厂商支持的协议见使用指南。[网关使用指南](docs/standalone/rust-serve_CN.md) · [完整 YAML 示例](docs/standalone/openlynx.yaml)
+执行 `openlynx --config gateway.yaml` 后，LLM 客户端使用 `http://127.0.0.1:19530/v1` 和模型名 `my-chat`。MCP 客户端使用 `http://127.0.0.1:19530/mcp/docs` 和同一个网关密钥。内置厂商包括 Anthropic、DeepSeek、Google 和 OpenAI，各厂商支持的协议见使用指南。[网关使用指南](docs/standalone/rust-serve.zh.md) · [完整 YAML 示例](docs/standalone/openlynx.yaml)
 
 ## 安装
 
@@ -64,6 +64,6 @@ make build
 ./target/release/openlynx
 ```
 
-可在控制台的**设置**中设置、修改或移除密码。如果忘记密码，停服后在本机执行 `openlynx console passwd` 可设置新密码，执行 `openlynx console passwd --clear` 可移除密码。[控制台密码](docs/standalone/rust-serve_CN.md#控制台密码)
+可在控制台的**设置**中设置、修改或移除密码。如果忘记密码，停服后在本机执行 `openlynx console passwd` 可设置新密码，执行 `openlynx console passwd --clear` 可移除密码。[控制台密码](docs/standalone/rust-serve.zh.md#控制台密码)
 
 [架构](docs/design/architecture.md) · [SQLite 表结构](docs/database/schema.md) · [测试](docs/testing/README.md) · [发布流程](docs/release.md) · [Apache 2.0 许可证](LICENSE)

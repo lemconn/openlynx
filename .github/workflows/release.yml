@@ -169,4 +169,4 @@ jobs:
           git fetch --no-tags origin "refs/tags/$GITHUB_REF_NAME"
           test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(git rev-parse 'HEAD^{commit}')"
           gh release create "$GITHUB_REF_NAME" openlynx-* SHA256SUMS.txt \
-            --verify-tag --title "OpenLynx $GITHUB_REF_NAME" --generate-notes --latest
+            --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --latest

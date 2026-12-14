@@ -20,7 +20,7 @@
 
 在 **密钥** 页，点击目标行的 **复制密钥**，然后粘贴到客户端。重启网关后仍可复制同一把密钥。
 
-可在 YAML 中声明 MCP 服务，或在 SQLite 模式使用本地 `/console/api/v1/mcps` 资源接口配置。客户端凭网关密钥连接 `/mcp/{id}`。**设置**中的日志保留天数对两类请求都生效，缩短保留期会清理过期记录并更新统计。[MCP 使用指南](rust-mcp_CN.md)
+可在 YAML 中声明 MCP 服务，或在 SQLite 模式使用本地 `/console/api/v1/mcps` 资源接口配置。客户端凭网关密钥连接 `/mcp/{id}`。**设置**中的日志保留天数对两类请求都生效，缩短保留期会清理过期记录并更新统计。[MCP 使用指南](rust-mcp.zh.md)
 
 在控制台编辑资源时，目标相同可以留空以保留凭证。更换厂商 ID，或更改自定义端点的协议、主机或端口时，需要填写新目标的 API 密钥。
 
@@ -232,7 +232,7 @@ mcps:
     allowed_tools: [search, read]
 ```
 
-将 MCP 客户端指向 `http://127.0.0.1:19530/mcp/docs`，通过 `Authorization: Bearer <key>` 发送网关客户端密钥。上游 Streamable HTTP 端点的 `url` 由 HTTP(S) 协议、主机、可选端口和路径组成。上游需要 Bearer 凭证时填写 `api_key`，允许无凭证访问时可省略。每个服务的 `allowed_tools` 至少包含一个完整工具名。`tools/list` 只列出允许的工具，调用列表外工具会收到 HTTP 403。网关支持无状态协议版本 `2026-07-28`。[MCP 协议与传输](rust-mcp_CN.md)
+将 MCP 客户端指向 `http://127.0.0.1:19530/mcp/docs`，通过 `Authorization: Bearer <key>` 发送网关客户端密钥。上游 Streamable HTTP 端点的 `url` 由 HTTP(S) 协议、主机、可选端口和路径组成。上游需要 Bearer 凭证时填写 `api_key`，允许无凭证访问时可省略。每个服务的 `allowed_tools` 至少包含一个完整工具名。`tools/list` 只列出允许的工具，调用列表外工具会收到 HTTP 403。网关支持无状态协议版本 `2026-07-28`。[MCP 协议与传输](rust-mcp.zh.md)
 
 ## 监听与并发
 
