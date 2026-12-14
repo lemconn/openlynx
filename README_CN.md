@@ -33,7 +33,7 @@ mcps:
     allowed_tools: [search]
 ```
 
-执行 `openlynx --config gateway.yaml` 后，LLM 客户端使用 `http://127.0.0.1:19530/v1` 和模型名 `my-chat`。MCP 客户端使用 `http://127.0.0.1:19530/mcp/docs` 和同一个网关密钥。内置厂商包括 Anthropic、DeepSeek、Google、OpenAI 和 OpenRouter，各厂商支持的协议见使用指南。[网关使用指南](docs/standalone/rust-serve_CN.md) · [完整 YAML 示例](docs/standalone/openlynx.yaml)
+执行 `openlynx --config gateway.yaml` 后，LLM 客户端使用 `http://127.0.0.1:19530/v1` 和模型名 `my-chat`。MCP 客户端使用 `http://127.0.0.1:19530/mcp/docs` 和同一个网关密钥。内置厂商包括 Anthropic、DeepSeek、Google 和 OpenAI，各厂商支持的协议见使用指南。[网关使用指南](docs/standalone/rust-serve_CN.md) · [完整 YAML 示例](docs/standalone/openlynx.yaml)
 
 ## 安装
 

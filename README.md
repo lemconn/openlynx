@@ -33,7 +33,7 @@ mcps:
     allowed_tools: [search]
 ```
 
-Start with `openlynx --config gateway.yaml`. Point an LLM client at `http://127.0.0.1:19530/v1` and select `my-chat`. Point an MCP client at `http://127.0.0.1:19530/mcp/docs` and use the same gateway key. The built-in provider catalog covers Anthropic, DeepSeek, Google, OpenAI and OpenRouter. The guide lists the endpoints supported by each provider. [Gateway guide](docs/standalone/rust-serve.md) · [Complete YAML example](docs/standalone/openlynx.yaml)
+Start with `openlynx --config gateway.yaml`. Point an LLM client at `http://127.0.0.1:19530/v1` and select `my-chat`. Point an MCP client at `http://127.0.0.1:19530/mcp/docs` and use the same gateway key. The built-in provider catalog covers Anthropic, DeepSeek, Google and OpenAI. The guide lists the endpoints supported by each provider. [Gateway guide](docs/standalone/rust-serve.md) · [Complete YAML example](docs/standalone/openlynx.yaml)
 
 ## Installation
 

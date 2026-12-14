@@ -8,7 +8,7 @@
 
 在本机浏览器打开 `http://127.0.0.1:19530/console/`。OpenLynx 标志旁显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
-在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、**API** 协议（`chat-completions`、`responses`、`messages`、`generate-content` 或 `embeddings`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览实际发送的认证请求头，凭证部分以圆点显示。可在 **高级选项** 中更改认证方式。
+在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content` 或 `embeddings`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
 
 在 **添加厂商** 和 **添加模型 → 自定义端点** 中，填入基础地址（如 `https://llm.example.com/gateway/v1`）并选择 **API** 协议即可自动拼接完整端点（也可以直接粘贴完整端点 URL，系统会自动识别对应协议）。例如给 `https://llm.example.com/gateway/v1` 选择 `messages` 会得到 `https://llm.example.com/gateway/v1/messages`。只填域名时会自动补上 HTTPS。
 
@@ -169,7 +169,7 @@ YAML 和 `--model` 共用离线目录，第一个斜线前是厂商 ID。例如�
 | `anthropic` | `ANTHROPIC_API_KEY` | Messages、Chat Completions | — |
 | `google` | `GOOGLE_API_KEY` | Gemini generateContent、Chat Completions | 支持 |
 
-聊天请求优先匹配客户端使用的协议。缺少同协议端点时，网关在请求可转换的情况下使用表中第一个聊天 API。向量请求直接走 Embeddings 端点。具体模型能执行哪些操作由厂商决定，用户可以填写目录快照发布之后的模型名。[内置目录快照](https://github.com/anomalyco/models.dev/tree/7ed01e363f9967f62bf288524d3dafd51eb599cb/providers) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Anthropic 的 OpenAI 兼容接口](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)
+聊天请求优先匹配客户端使用的协议。缺少同协议端点时，网关在请求可转换的情况下使用表中第一个聊天 API。向量请求直接走 Embeddings 端点。具体模型能执行哪些操作由厂商决定，用户可以填写目录快照发布之后的模型名。[models.dev](https://models.dev) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Anthropic 的 OpenAI 兼容接口](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)
 
 `google` 的原生 Gemini 请求使用带模型名的 generateContent 或 streamGenerateContent 端点。OpenAI 兼容的聊天和向量请求使用 Google 的 `/v1beta/openai/` 端点。[Gemini API](https://ai.google.dev/api/generate-content) · [Google 的 OpenAI 兼容接口](https://ai.google.dev/gemini-api/docs/openai)
 

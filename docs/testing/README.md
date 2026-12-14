@@ -23,13 +23,13 @@ On Linux CI, add `--with-deps` to the Playwright install command to install the 
 
 | Test entry point under `tests/` | Contract |
 |---|---|
-| `acceptance/gateway.sqlite-mode.test.ts` | Local console assets and API, resource saves, client keys, logs and restart |
+| `acceptance/gateway.sqlite-mode.test.ts` | Local console assets and API, resource saves, client keys, logs, restart and background lifecycle |
 | `acceptance/gateway.config-and-model-startup.test.ts` | YAML and single-model startup, headless credentials and home directory isolation |
 | `acceptance/mcp.tools.test.ts` | MCP discovery, authorized tools and upstream calls |
 | `acceptance/llm.protocol-replay.test.ts` | Native JSON/SSE recordings and cross-protocol requests through a real gateway |
 | `cli_unix.rs` | Terminal output selection, hidden password prompts and non-UTF-8 client keys on Unix |
 | `acceptance/console.passwd.test.ts` | Offline password clearing, database selection and exclusive ownership |
-| `acceptance/release.install.test.ts` | An interrupted piped Unix install leaves the destination untouched |
+| `acceptance/release.install.test.ts` | Unix installer interruption safety and `openlynx upgrade` SHA-256 verification and background restart |
 | `acceptance/browser/console.workflows.spec.ts` | Browser workflows for managing resources, credentials, settings, login and logs |
 
 The replay suite exercises 37 native recordings. The separate conversion matrix sends OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini generateContent through each of the four upstream protocols, once with JSON and once with SSE. This covers 32 client/upstream/response combinations. [Replay fixtures](../../tests/fixtures)
