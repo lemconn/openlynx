@@ -8,7 +8,8 @@ OpenLynx 是面向个人开发者的自托管 LLM 和 MCP 网关。一个可执�
 
 | 命令 | 适用场景 |
 |---|---|
-| `openlynx` | 在浏览器打开 `http://127.0.0.1:19530/` 进入本地控制台。配置存入 `~/.openlynx/openlynx.db`，保存即生效。 |
+| `openlynx` | 在浏览器打开 `http://127.0.0.1:19530/` 进入本地控制台。配置存入 `~/.openlynx/data/openlynx.db`，保存即生效。 |
+| `openlynx start` | 在后台启动个人 SQLite 网关（通过 `stop`、`status`、`restart` 管理），日志写入 `~/.openlynx/logs/openlynx.log`。 |
 | `openlynx --config gateway.yaml` | 代理文件中定义的模型和 MCP 工具。修改文件后重启生效。 |
 | `openlynx --model deepseek/deepseek-flash` | 临时验证一个模型。先设置 `DEEPSEEK_API_KEY`，客户端请求的模型名为 `deepseek-flash`。 |
 

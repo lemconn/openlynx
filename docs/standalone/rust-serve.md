@@ -4,7 +4,7 @@
 
 ## Personal SQLite gateway
 
-Run `openlynx` or `openlynx serve` to open `~/.openlynx/openlynx.db`. The gateway and local JSON management API share `127.0.0.1:19530`. Use `--database PATH` to choose a different SQLite file and `--listen HOST:PORT` to change the listener. A new database starts with an empty model list and a generated client key.
+Run `openlynx` or `openlynx serve` to open `~/.openlynx/data/openlynx.db` in the foreground, or run `openlynx start` to run the SQLite gateway in the background (`openlynx status`, `openlynx restart`, and `openlynx stop` manage the background instance, writing runtime state to `~/.openlynx/run/openlynx.json` and size-rotated logs to `~/.openlynx/logs/openlynx.log`). The gateway and local JSON management API share `127.0.0.1:19530`. Use `--database PATH` to choose a different SQLite file and `--listen HOST:PORT` to change the listener. A new database starts with an empty model list and a generated client key.
 
 Open `http://127.0.0.1:19530/console/` in a local browser. The badge beside the OpenLynx logo shows the running gateway version, also available from `openlynx --version` and `GET /console/api/v1/version`. **Overview** shows the LLM base URL, model usage in the retention window and recent model requests. In **Logs**, select a request to inspect its protocol, result and reported token counts, or load older requests. An em dash means the value is unavailable.
 
@@ -65,7 +65,7 @@ openlynx console passwd          # Set a new password using two hidden prompts
 openlynx console passwd --clear  # Restore passwordless local console access
 ```
 
-Both commands select the same database as the gateway. An explicit `--database PATH` takes precedence over `OPENLYNX_DATABASE`. With neither set, they open the existing `~/.openlynx/openlynx.db`. Local recovery requires access to that file and works without the current password.
+Both commands select the same database as the gateway. An explicit `--database PATH` takes precedence over `OPENLYNX_DATABASE`. With neither set, they open the existing `~/.openlynx/data/openlynx.db`. Local recovery requires access to that file and works without the current password.
 
 | Request under `/console/api/v1/` | Result |
 |---|---|

@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
-  binary, freePort, mcp, MODEL, PUBLIC_MODEL, raw, request, RESULT, UPSTREAM, VENDOR_KEY,
+  binary, freePort, gatewayEnvironment, mcp, MODEL, PUBLIC_MODEL, raw, request, RESULT, UPSTREAM, VENDOR_KEY,
   waitReady, withFixtureUpstream, withGateway, withTempDir,
 } from "./harness.ts";
 
@@ -258,7 +258,7 @@ test("SQLite resources, request logs and live changes persist across gateway res
       OPENLYNX_CLIENT_KEY: cliKey,
     });
     const { admin, reveal, models } = gatewayApi(port);
-    const database = join(root, ".openlynx", "openlynx.db");
+    const database = join(root, ".openlynx", "data", "openlynx.db");
     const keyFile = join(root, ".openlynx", "client.key");
     const modelPath = "models/" + encodeURIComponent(MODEL);
     const querySecret = "private-query-fixture";
@@ -437,7 +437,7 @@ test("SQLite resources, request logs and live changes persist across gateway res
       await mcp(port, defaultKey, "tools/list", undefined, 404);
       await admin("DELETE", "keys/default", undefined, { expect: clientErrors });
     }, otherHome);
-    assert.ok(!existsSync(join(otherHome, ".openlynx", "openlynx.db")));
+    assert.ok(!existsSync(join(otherHome, ".openlynx", "data", "openlynx.db")));
 
     await gateway("default-restart", ["serve"], async () => {
       assert.equal((await reveal("default")).key, defaultKey);
@@ -489,4 +489,90 @@ test("renaming and rotating a SQLite client key persist its identity across rest
       await models(original, 401);
       assert.deepEqual((await models(replacement)).data, []);
     });
+  }));
+
+test("background lifecycle manages ~/.openlynx/{data,logs,run} and detects conflicts", () =>
+  withTempDir("sqlite-background", async (root) => {
+    const port = await freePort();
+    const env = gatewayEnvironment(root, { RUST_LOG: "openlynx=info" });
+    const runCli = (args: string[]) => {
+      const result = spawnSync(binary, args, { env, encoding: "utf8", timeout: 20_000 });
+      assert.ifError(result.error);
+      return result;
+    };
+
+    try {
+      const initialStatus = runCli(["status"]);
+      assert.equal(initialStatus.status, 0, initialStatus.stderr);
+      assert.match(initialStatus.stdout, /stopped/i);
+      assert.ok(!existsSync(join(root, ".openlynx")));
+
+      const initialStop = runCli(["stop"]);
+      assert.equal(initialStop.status, 0, initialStop.stderr);
+      assert.match(initialStop.stdout, /not running/i);
+      assert.ok(!existsSync(join(root, ".openlynx")));
+
+      const started = runCli(["start", "--listen", `127.0.0.1:${port}`]);
+      assert.equal(started.status, 0, started.stderr);
+      assert.match(started.stdout, new RegExp(`http://127\\.0\\.0\\.1:${port}/console/`));
+
+      const dbPath = join(root, ".openlynx", "data", "openlynx.db");
+      const logPath = join(root, ".openlynx", "logs", "openlynx.log");
+      const runtimePath = join(root, ".openlynx", "run", "openlynx.json");
+      assert.ok(statSync(dbPath).isFile());
+      assert.ok(statSync(logPath).isFile());
+      assert.ok(statSync(runtimePath).isFile());
+
+      const runtime = JSON.parse(await readFile(runtimePath, "utf8")) as {
+        pid: number; listen: string; database: string; log_file: string;
+      };
+      assert.equal(runtime.listen, `127.0.0.1:${port}`);
+      assert.equal(runtime.database, dbPath);
+      assert.equal(runtime.log_file, logPath);
+
+      const logText = await readFile(logPath, "utf8");
+      assert.match(logText, /Proxy listener started/);
+      assert.ok(!logText.includes("\u001b["), "background log must not contain ANSI escapes");
+
+      const runningStatus = runCli(["status"]);
+      assert.equal(runningStatus.status, 0, runningStatus.stderr);
+      assert.match(runningStatus.stdout, /running \(ready\)/);
+      assert.match(runningStatus.stdout, new RegExp(`PID: ${runtime.pid}`));
+
+      const duplicate = runCli(["start", "--listen", `127.0.0.1:${port}`]);
+      assert.notEqual(duplicate.status, 0);
+      assert.match(duplicate.stderr, /already running in the background/i);
+      assert.ok(existsSync(runtimePath));
+
+      const foregroundConflict = runCli(["--listen", `127.0.0.1:${port}`]);
+      assert.notEqual(foregroundConflict.status, 0);
+      assert.match(foregroundConflict.stderr, /already running in the background/i);
+      assert.ok(existsSync(runtimePath));
+
+      const { admin, reveal } = gatewayApi(port);
+      await admin("POST", "keys", { id: "bg-client" }, { expect: 201 });
+      const bgKey = (await reveal("bg-client")).key;
+      assert.match(bgKey, generatedClientKey);
+
+      const restarted = runCli(["restart"]);
+      assert.equal(restarted.status, 0, restarted.stderr);
+      const restartedRuntime = JSON.parse(await readFile(runtimePath, "utf8")) as {
+        pid: number; listen: string; database: string;
+      };
+      assert.notEqual(restartedRuntime.pid, runtime.pid);
+      assert.equal(restartedRuntime.listen, `127.0.0.1:${port}`);
+      assert.equal(restartedRuntime.database, dbPath);
+      assert.equal((await reveal("bg-client")).key, bgKey);
+
+      const stopped = runCli(["stop"]);
+      assert.equal(stopped.status, 0, stopped.stderr);
+      assert.match(stopped.stdout, new RegExp(`PID ${restartedRuntime.pid}`));
+      assert.ok(!existsSync(runtimePath));
+
+      const afterStop = runCli(["status"]);
+      assert.equal(afterStop.status, 0);
+      assert.match(afterStop.stdout, /stopped/i);
+    } finally {
+      spawnSync(binary, ["stop"], { env, encoding: "utf8", timeout: 10_000 });
+    }
   }));

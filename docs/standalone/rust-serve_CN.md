@@ -4,7 +4,7 @@
 
 ## 个人 SQLite 网关
 
-运行 `openlynx` 或 `openlynx serve`，即可打开 `~/.openlynx/openlynx.db`。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
+运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
 
 在本机浏览器打开 `http://127.0.0.1:19530/console/`。OpenLynx 标志旁显示运行中的网关版本，也可通过 `openlynx --version` 或 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
@@ -65,7 +65,7 @@ openlynx console passwd          # 隐藏输入新密码两次，设置或覆盖
 openlynx console passwd --clear  # 移除密码，恢复本机免登录
 ```
 
-两条命令与网关按相同顺序选择数据库。显式指定的 `--database PATH` 优先于 `OPENLYNX_DATABASE`，两者均未指定时打开已有的 `~/.openlynx/openlynx.db`。本机恢复依赖数据库文件的访问权限，无需原密码。
+两条命令与网关按相同顺序选择数据库。显式指定的 `--database PATH` 优先于 `OPENLYNX_DATABASE`，两者均未指定时打开已有的 `~/.openlynx/data/openlynx.db`。本机恢复依赖数据库文件的访问权限，无需原密码。
 
 | `/console/api/v1/` 下的请求 | 结果 |
 |---|---|
