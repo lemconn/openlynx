@@ -23,7 +23,7 @@ test('console passwd clears an idle database, respects database selection and re
     assert.ok(!(rejected.stdout + rejected.stderr).includes(marker));
     assert.match(rejected.stderr, /terminal prompt/);
 
-    const defaultDb = join(dir, '.openlynx', 'openlynx.db');
+    const defaultDb = join(dir, '.openlynx', 'data', 'openlynx.db');
     const customDb = join(dir, 'custom.db');
     const custom = { OPENLYNX_DATABASE: customDb };
     const port = await freePort();

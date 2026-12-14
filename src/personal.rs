@@ -25,16 +25,13 @@ use serde_json::Value;
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 
-pub(crate) fn default_database_path() -> anyhow::Result<PathBuf> {
+pub(crate) fn openlynx_home() -> anyhow::Result<PathBuf> {
     Ok(std::env::home_dir()
         .context("could not find the user home directory")?
-        .join(".openlynx")
-        .join("openlynx.db"))
+        .join(".openlynx"))
 }
 
-pub(crate) fn prepare_default_database() -> anyhow::Result<PathBuf> {
-    let path = default_database_path()?;
-    let directory = path.parent().context("invalid default database path")?;
+pub(crate) fn ensure_private_dir(directory: &std::path::Path) -> anyhow::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -49,7 +46,23 @@ pub(crate) fn prepare_default_database() -> anyhow::Result<PathBuf> {
     }
     #[cfg(not(unix))]
     builder.recursive(true).create(directory)?;
-    Ok(path)
+    Ok(())
+}
+
+pub(crate) fn prepare_openlynx_subdir(name: &str) -> anyhow::Result<PathBuf> {
+    let home = openlynx_home()?;
+    ensure_private_dir(&home)?;
+    let subdir = home.join(name);
+    ensure_private_dir(&subdir)?;
+    Ok(subdir)
+}
+
+pub(crate) fn default_database_path() -> anyhow::Result<PathBuf> {
+    Ok(openlynx_home()?.join("data").join("openlynx.db"))
+}
+
+pub(crate) fn prepare_default_database() -> anyhow::Result<PathBuf> {
+    Ok(prepare_openlynx_subdir("data")?.join("openlynx.db"))
 }
 
 struct Managed {

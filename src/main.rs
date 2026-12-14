@@ -1,6 +1,7 @@
 mod bootstrap;
 mod client_key;
 mod console;
+mod daemon;
 mod gateway;
 mod http;
 mod personal;
@@ -12,8 +13,8 @@ use std::ffi::OsString;
 #[derive(Parser)]
 #[command(
     name = env!("CARGO_BIN_NAME"), version, about,
-    override_usage = "openlynx [serve] [OPTIONS]\n       openlynx console [COMMAND]",
-    after_help = "Run 'openlynx' to start the personal SQLite gateway. See 'openlynx serve --help' for database, YAML and single-model options."
+    override_usage = "openlynx [serve] [OPTIONS]\n       openlynx <start|stop|status|restart> [OPTIONS]\n       openlynx console [COMMAND]",
+    after_help = "Run 'openlynx' to start the personal SQLite gateway in the foreground, or 'openlynx start' to run it in the background. See 'openlynx serve --help' for database, YAML and single-model options."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -58,15 +59,26 @@ impl Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Start the personal SQLite gateway, serve a YAML file or serve one model.
+    /// Start the personal SQLite gateway in the foreground, serve a YAML file or serve one model.
     Serve(serve::Options),
+    /// Start the personal SQLite gateway in the background.
+    Start(daemon::StartOptions),
+    /// Stop the background personal SQLite gateway.
+    Stop,
+    /// Show the status of the background personal SQLite gateway.
+    Status,
+    /// Restart the background personal SQLite gateway.
+    Restart(daemon::RestartOptions),
     /// Run offline maintenance for the personal console.
     Console(console::Options),
+    #[command(name = "__daemon-worker", hide = true)]
+    DaemonWorker(daemon::WorkerOptions),
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let cli = Cli::from_args(std::env::args_os()).unwrap_or_else(|error| error.exit());
+pub(crate) fn init_tracing<W>(writer: W, ansi: bool)
+where
+    W: for<'a> tracing_subscriber::fmt::MakeWriter<'a> + Send + Sync + 'static,
+{
     use tracing_subscriber::prelude::*;
     tracing_subscriber::registry()
         // The SDK emits wire payloads. An independent target filter cannot be
@@ -78,11 +90,28 @@ async fn main() -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env()
                 .unwrap_or_else(|_| "openlynx=info".into()),
         )
-        .with(tracing_subscriber::fmt::layer())
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(ansi)
+                .with_writer(writer),
+        )
         .init();
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let cli = Cli::from_args(std::env::args_os()).unwrap_or_else(|error| error.exit());
     match cli.command {
-        Command::Serve(options) => serve::run(options).await,
+        Command::Serve(options) => {
+            init_tracing(std::io::stdout, true);
+            serve::run(options).await
+        }
+        Command::Start(options) => daemon::start(options).await,
+        Command::Stop => daemon::stop().await,
+        Command::Status => daemon::status().await,
+        Command::Restart(options) => daemon::restart(options).await,
         Command::Console(options) => console::run(options).await,
+        Command::DaemonWorker(options) => daemon::run_worker(options).await,
     }
 }
 

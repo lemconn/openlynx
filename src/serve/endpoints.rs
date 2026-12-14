@@ -145,7 +145,7 @@ impl Directory {
     }
 }
 
-fn local_origin(mut address: SocketAddr) -> String {
+pub(crate) fn local_origin(mut address: SocketAddr) -> String {
     match address.ip() {
         IpAddr::V4(ip) if ip.is_unspecified() => address.set_ip(Ipv4Addr::LOCALHOST.into()),
         IpAddr::V6(ip) if ip.is_unspecified() => address.set_ip(Ipv6Addr::LOCALHOST.into()),

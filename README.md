@@ -8,7 +8,8 @@ OpenLynx is a self-hosted LLM and MCP gateway for developers. One executable ser
 
 | Command | Use it for |
 |---|---|
-| `openlynx` | Open `http://127.0.0.1:19530/` to enter the local console. Changes are saved in `~/.openlynx/openlynx.db` and take effect immediately. |
+| `openlynx` | Open `http://127.0.0.1:19530/` to enter the local console. Changes are saved in `~/.openlynx/data/openlynx.db` and take effect immediately. |
+| `openlynx start` | Run the personal SQLite gateway in the background (`stop`, `status` and `restart` manage it). Logs go to `~/.openlynx/logs/openlynx.log`. |
 | `openlynx --config gateway.yaml` | Serve the models and MCP tools declared in a file. Restart to read changes. |
 | `openlynx --model deepseek/deepseek-flash` | Try a single model. Set `DEEPSEEK_API_KEY` first. Clients request `deepseek-flash`. |
 

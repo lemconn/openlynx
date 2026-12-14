@@ -6,7 +6,7 @@ OpenLynx 在一个进程中提供 LLM 和 MCP 网关。默认启动方式使用�
 
 | 启动方式 | 配置来源 | 配置变更 |
 |---|---|---|
-| `openlynx [serve]` 或 `--database PATH` | 本机 SQLite，默认 `~/.openlynx/openlynx.db` | 在 `/console/` 或 `/console/api/v1/` 保存资源后生效 |
+| `openlynx [serve]` 或 `openlynx start` | 本机 SQLite，默认 `~/.openlynx/data/openlynx.db`（也可通过 `--database PATH` 指定） | 在 `/console/` 或 `/console/api/v1/` 保存资源后生效 |
 | `openlynx [serve] --config FILE` | 启动时读取 YAML 中的 `providers`、`models`、`mcps` 和 `keys` | 修改文件后重启 |
 | `openlynx [serve] --model ID` | 按 YAML 的相同规则解析模型 ID，从环境读取上游密钥 | 启动时确定一个模型，自定义模型使用完整的 `--api-base` |
 
