@@ -16,7 +16,7 @@ Saving a custom provider opens **Add models** with that provider selected. Enter
 
 Configured providers appear first. Choose **Manage** to see their models or update their credentials. Rotating a provider’s key once applies it to new requests for all of its models. Remove or reassign its models before deleting the provider.
 
-Choose **Add models** from either the **Models** or **Providers** tab. Under **From a provider**, select catalog models or enter an unlisted upstream model ID. You can select models from several configured providers before saving. For a **Custom endpoint**, enter the model name your clients will send, the full upstream URL and its API key.
+Choose **Add models** from either the **Models** or **Providers** tab. Under **Select provider**, select built-in models or enter an unlisted upstream model ID (with an optional **Type** selector of `Chat` or `Embedding` when the provider supports both). You can select models from several configured providers before saving. For a **Custom endpoint**, enter the upstream **Model ID**, an optional **Alias**, the upstream URL and its API key.
 
 Under **Keys**, choose **Copy key** on the row you want, then paste it into your client. You can copy the same key again after restarting the gateway.
 
@@ -103,9 +103,7 @@ A successful save persists the resource and activates it for new requests. In-fl
 
 ### Model suggestions
 
-Open **Models → Providers → Refresh catalog** to fetch current model IDs and capabilities for Anthropic, DeepSeek, Google and OpenAI. Only this action contacts models.dev. After validation, the gateway saves the suggestions in its personal SQLite database. The model form also accepts a model name you enter yourself. Configured models, credentials and upstream routing are managed separately. [models.dev catalog API](https://models.dev/experimental/v2.0/api.json)
-
-`GET /console/api/v1/provider-catalog` reads the local suggestions. Startup and browsing work offline using the last valid cache, or the bundled list if the cache is missing or invalid. Send a bodyless `POST /console/api/v1/provider-catalog/refresh` to refresh. Both endpoints return an array of `{id, name, doc, key_env, models}` on success and require a session when a console password is set. An unavailable or incomplete feed returns 502 and preserves the last valid catalog. A concurrent refresh returns 409.
+`GET /console/api/v1/provider-catalog` returns the bundled offline suggestions for Anthropic, DeepSeek, Google and OpenAI as an array of `{id, name, doc, key_env, apis, models}` objects and requires a session when a console password is set. You can also enter any unlisted upstream model ID directly, and optionally set `"type": "chat"` or `"type": "embedding"` on models (or `"apis": [...]` on custom providers). Configured models, credentials and upstream routing are managed separately.
 
 ### Request history and settings
 
@@ -211,17 +209,16 @@ providers:
     name: Research Lab    # Optional display name
     api_base: https://llm.example.com/v1/messages
     api_key: env.LAB_API_KEY
-    auth: { type: bearer }
 models:
   - id: lab/fast
   - id: lab/team/pro
 ```
 
-Clients request `fast` or `team/pro`. OpenLynx sends the same model name to the upstream Messages endpoint with `Authorization: Bearer <key>`. In YAML, write the full upstream URL, including the protocol path. The optional `name` supplies the console label. When omitted, the label defaults to `id`. Models always reference the provider by its ID.
+Clients request `fast` or `team/pro`. OpenLynx sends the same model name to the upstream Messages endpoint with `x-api-key: <key>`. In YAML, write the full upstream URL, including the protocol path. The optional `name` supplies the console label. When omitted, the label defaults to `id`. Models always reference the provider by its ID.
 
 Public model names must be unique across providers. Choose a provider ID starting with a lowercase ASCII letter or digit, followed by lowercase ASCII letters, digits, dots, underscores or hyphens. Built-in IDs and `openlynx` are reserved. YAML treats values starting with `env.` as environment references, so use a spelling such as `env-prod` for a literal ID. Named custom providers are available in SQLite and YAML modes.
 
-Omit `auth` to use the endpoint’s default credential header. OpenAI-compatible endpoints use Bearer, Messages uses `x-api-key`, and native Gemini uses `x-goog-api-key`. For a different header, use `auth: { type: header, name: X-Lab-Key }` to send the raw key. A named Gemini provider can use `/models/{model}:generateContent` to route each configured model to its own upstream URL. A literal model in that URL pins the upstream target.
+Each endpoint authenticates using its protocol's standard credential header: OpenAI-compatible endpoints use `Authorization: Bearer`, Messages uses `x-api-key`, and Generate Content uses `x-goog-api-key`. A named Gemini provider can use `/models/{model}:generateContent` to route each configured model to its own upstream URL. A literal model in that URL pins the upstream target.
 
 ### MCP services
 

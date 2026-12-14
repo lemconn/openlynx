@@ -110,7 +110,7 @@ fn config(backends: &[(&Upstream, &str, bool)]) -> Value {
         .collect();
     let backends: Vec<_> = backends.iter().enumerate().map(|(i, _)|
         json!({"id":format!("b{i}"),"provider":format!("p{i}"),"upstream_model":"private-model","priority":i})).collect();
-    json!({"providers":providers,"models":{"public":{"max_attempts":backends.len(),"backends":backends,"workloads":["chat"],"subjects":["alice"]}}})
+    json!({"providers":providers,"models":{"public":{"max_attempts":backends.len(),"backends":backends,"workload":"chat","subjects":["alice"]}}})
 }
 fn runtime(config: Value, limit: &ConcurrencyLimit, options: Options) -> Runtime {
     support::runtime(

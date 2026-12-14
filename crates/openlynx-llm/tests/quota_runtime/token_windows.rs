@@ -284,6 +284,7 @@ async fn generations_and_removed_subjects_retain_settled_and_inflight_actual_usa
 async fn token_only_embedding_charges_input_and_rejects_without_a_model_quota() {
     let upstream=upstream(Reply::Json(json!({"object":"list","model":"private","data":[{"object":"embedding","index":0,"embedding":[0.1]}],"usage":{"prompt_tokens":3,"total_tokens":3}}))).await;
     let mut config = with_windows(configuration(&[&upstream], "openai", 100), 5, 100);
+    config.config.models.get_mut("public").unwrap().workload = openlynx_llm::Workload::Embedding;
     config.model_limit = None;
     let resources = State::default();
     let runtime = runtime(

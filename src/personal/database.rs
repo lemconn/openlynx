@@ -32,8 +32,6 @@ enum Command {
     Settings(Reply<Settings>),
     SetSettings(Settings, Reply<Settings>),
     SetPassword(Option<ConsolePassword>, Reply<()>),
-    ProviderCatalog(Reply<Option<String>>),
-    SetProviderCatalog(String, Reply<()>),
     Close,
 }
 
@@ -104,10 +102,7 @@ impl Database {
         let command = make(reply);
         let writes = matches!(
             command,
-            Command::Save(..)
-                | Command::SetSettings(..)
-                | Command::SetPassword(..)
-                | Command::SetProviderCatalog(..)
+            Command::Save(..) | Command::SetSettings(..) | Command::SetPassword(..)
         );
         self.commands
             .send(command)
@@ -155,15 +150,6 @@ impl Database {
         password: Option<ConsolePassword>,
     ) -> Result<(), Error> {
         self.request(|reply| Command::SetPassword(password, reply))
-            .await
-    }
-
-    pub(super) async fn provider_catalog(&self) -> Result<Option<String>, Error> {
-        self.request(Command::ProviderCatalog).await
-    }
-
-    pub(super) async fn set_provider_catalog(&self, catalog: String) -> Result<(), Error> {
-        self.request(|reply| Command::SetProviderCatalog(catalog, reply))
             .await
     }
 
@@ -229,12 +215,6 @@ async fn run(
             }
             Some(Command::SetPassword(password, reply)) => {
                 let _ = reply.send(store.set_console_password(password.as_ref()).await);
-            }
-            Some(Command::ProviderCatalog(reply)) => {
-                let _ = reply.send(store.provider_catalog().await);
-            }
-            Some(Command::SetProviderCatalog(catalog, reply)) => {
-                let _ = reply.send(store.set_provider_catalog(&catalog).await);
             }
             Some(Command::Close) => commands.close(),
             None => return store.close().await,

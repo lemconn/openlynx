@@ -9,14 +9,17 @@ import {
   modelCapabilitiesList,
   modelName,
   providerLabel,
+  providerSupportsBothWorkloads,
   publicModelName,
   type ProviderOption,
 } from "./resource-fields";
 import { ResourceForm } from "./resource-form";
+import { Select } from "./select";
 
 export interface SelectedModelItem {
   id: string;
   alias?: string;
+  type?: "chat" | "embedding";
 }
 
 interface AddModelsProps {
@@ -51,6 +54,7 @@ export function AddModels({
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [aliases, setAliases] = useState<Record<string, string>>({});
+  const [types, setTypes] = useState<Record<string, "chat" | "embedding">>({});
   const [openAliases, setOpenAliases] = useState<Record<string, boolean>>({});
   const existing = new Set(models.map(row => row.id));
   const existingPublic = new Set(models.map(row => publicModelName(row)));
@@ -90,12 +94,19 @@ export function AddModels({
     setAliases(prev => ({ ...prev, [id]: value }));
   }
 
+  function setModelType(id: string, value: "chat" | "embedding") {
+    setTypes(prev => ({ ...prev, [id]: value }));
+  }
+
   function submitPending() {
     if (busy || !pending.length || anyConflict) return;
     onAdd(pending.map(id => {
       const upstream = modelName(id).name;
       const customAlias = aliases[id]?.trim();
-      return customAlias && customAlias !== upstream ? { id, alias: customAlias } : { id };
+      const item: SelectedModelItem = { id };
+      if (customAlias && customAlias !== upstream) item.alias = customAlias;
+      if (types[id] === "embedding") item.type = "embedding";
+      return item;
     }));
   }
 
@@ -147,11 +158,27 @@ export function AddModels({
             {!visible.length && <p className="picker-empty">{c.noResults}</p>}
           </div>
           <div className="mobile-provider resource-fields">
-            <label>{c.provider}
-              <select value={provider?.id ?? ""} disabled={busy} onChange={event => switchProvider(event.target.value)}>
-                {providers.map(p => <option value={p.id} key={p.id}>{providerLabel(p)}</option>)}
-              </select>
-            </label>
+            <Select
+              label={c.provider}
+              value={provider?.id ?? ""}
+              disabled={busy}
+              searchable
+              searchPlaceholder={c.filterProviders}
+              emptyText={c.noResults}
+              onChange={switchProvider}
+              options={providers.map(p => ({
+                value: p.id,
+                label: providerLabel(p),
+                keywords: p.id,
+                icon: (
+                  <ProviderTile
+                    provider={p.credential?.api_base ? p.name : p.id}
+                    kind={p.credential?.api_base ? "custom" : "model"}
+                    size="sm"
+                  />
+                ),
+              }))}
+            />
           </div>
           {provider ? (
             <ProviderModels
@@ -160,12 +187,14 @@ export function AddModels({
               existing={existing}
               selected={pending}
               aliases={aliases}
+              types={types}
               openAliases={openAliases}
               hasConflict={hasConflict}
               busy={busy}
               c={c}
               onSelect={updateSelection}
               onAliasChange={setAlias}
+              onTypeChange={setModelType}
               onToggleAlias={id => setOpenAliases(prev => ({ ...prev, [id]: !prev[id] }))}
               onConnect={key => onConnect(provider.id, key)}
             />
@@ -188,7 +217,7 @@ export function AddModels({
         </footer>
       </div>
       <div role="tabpanel" id={baseId + "custom-panel"} aria-labelledby={baseId + "custom"} hidden={tab !== "custom"}>
-        <ResourceForm kind="models" providers={providers} busy={busy} error={error} c={c} onSave={onCustom} cancel={onCancel} />
+        <ResourceForm kind="models" providers={providers} models={models} busy={busy} error={error} c={c} onSave={onCustom} cancel={onCancel} />
       </div>
     </>
   );
@@ -199,12 +228,14 @@ function ProviderModels({
   existing,
   selected,
   aliases,
+  types,
   openAliases,
   hasConflict,
   busy,
   c,
   onSelect,
   onAliasChange,
+  onTypeChange,
   onToggleAlias,
   onConnect,
 }: {
@@ -212,12 +243,14 @@ function ProviderModels({
   existing: Set<string>;
   selected: string[];
   aliases: Record<string, string>;
+  types: Record<string, "chat" | "embedding">;
   openAliases: Record<string, boolean>;
   hasConflict: (id: string) => boolean;
   busy: boolean;
   c: Copy;
   onSelect: (ids: string[], add: boolean) => void;
   onAliasChange: (id: string, alias: string) => void;
+  onTypeChange: (id: string, type: "chat" | "embedding") => void;
   onToggleAlias: (id: string) => void;
   onConnect: (secret: string) => void;
 }) {
@@ -238,6 +271,7 @@ function ProviderModels({
   const selectableIds = matches.map(name => prefix + name).filter(id => !existing.has(id));
   const allSelected = selectableIds.length > 0 && selectableIds.every(id => picked.has(id));
   const showCustomIdSubtitle = Boolean(provider.credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id);
+  const canChooseType = providerSupportsBothWorkloads(provider);
 
   function option(name: string, manual = false, index = 0) {
     const id = prefix + name;
@@ -268,17 +302,38 @@ function ProviderModels({
           {added ? (
             <small>{c.alreadyAdded}</small>
           ) : isSelected ? (
-            <button
-              type="button"
-              className="alias-trigger"
-              onClick={event => {
-                event.preventDefault();
-                event.stopPropagation();
-                onToggleAlias(id);
-              }}
-            >
-              {c.setAlias}
-            </button>
+            <span className="model-option-actions">
+              {manual && canChooseType && (
+                <span className="type-toggle" role="group" aria-label={c.modelType}>
+                  {(["chat", "embedding"] as const).map(kind => (
+                    <button
+                      key={kind}
+                      type="button"
+                      className="type-pill"
+                      aria-pressed={(types[id] ?? "chat") === kind}
+                      onClick={event => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        onTypeChange(id, kind);
+                      }}
+                    >
+                      {kind === "chat" ? c.typeChat : c.typeEmbedding}
+                    </button>
+                  ))}
+                </span>
+              )}
+              <button
+                type="button"
+                className="alias-trigger"
+                onClick={event => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onToggleAlias(id);
+                }}
+              >
+                {c.setAlias}
+              </button>
+            </span>
           ) : null}
         </label>
         {showAliasRow && (

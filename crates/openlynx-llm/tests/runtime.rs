@@ -83,7 +83,6 @@ fn runtime(upstream: &Upstream, limit: ConcurrencyLimit, options: Options) -> Ru
                     "/v1/chat/completions".to_owned().try_into().unwrap(),
                     "/v1/embeddings".to_owned().try_into().unwrap(),
                 ],
-                auth: None,
                 transport: Default::default(),
                 native_chat: false,
                 api: None,
@@ -91,24 +90,46 @@ fn runtime(upstream: &Upstream, limit: ConcurrencyLimit, options: Options) -> Ru
                 api_key: Some("upstream-secret".into()),
             },
         )]),
-        models: BTreeMap::from([(
-            "public-model".into(),
-            config::Model {
-                strategy: Default::default(),
-                max_attempts: 1,
-                health: None,
-                backends: vec![config::Backend {
-                    id: "default".into(),
-                    provider: "upstream".into(),
-                    upstream_model: "internal-model".into(),
-                    weight: 100,
-                    priority: 0,
-                }],
-                workloads: vec![Workload::Chat, Workload::Embedding],
-                allow_anonymous: false,
-                subjects: ["alice".into()].into(),
-            },
-        )]),
+        models: BTreeMap::from([
+            (
+                "public-model".into(),
+                config::Model {
+                    strategy: Default::default(),
+                    max_attempts: 1,
+                    health: None,
+                    backends: vec![config::Backend {
+                        id: "default".into(),
+                        provider: "upstream".into(),
+                        upstream_model: "internal-model".into(),
+                        weight: 100,
+                        priority: 0,
+                        apis: Vec::new(),
+                    }],
+                    workload: Workload::Chat,
+                    allow_anonymous: false,
+                    subjects: ["alice".into()].into(),
+                },
+            ),
+            (
+                "public-embed".into(),
+                config::Model {
+                    strategy: Default::default(),
+                    max_attempts: 1,
+                    health: None,
+                    backends: vec![config::Backend {
+                        id: "default".into(),
+                        provider: "upstream".into(),
+                        upstream_model: "internal-model".into(),
+                        weight: 100,
+                        priority: 0,
+                        apis: Vec::new(),
+                    }],
+                    workload: Workload::Embedding,
+                    allow_anonymous: false,
+                    subjects: ["alice".into()].into(),
+                },
+            ),
+        ]),
     };
     let keys = KeyAuth::new(vec![
         KeyCredential {
@@ -196,11 +217,12 @@ async fn typed_chat_and_embedding_replace_alias_and_isolate_credentials() {
     let upstream = upstream("normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let runtime = runtime(&upstream, limit.clone(), Options::default());
-    for (path, body) in [
-        ("/v1/chat/completions", chat(false)),
+    for (path, body, expected_model) in [
+        ("/v1/chat/completions", chat(false), "public-model"),
         (
             "/v1/embeddings",
-            json!({"model":"public-model","input":["hello","world"]}),
+            json!({"model":"public-embed","input":["hello","world"]}),
+            "public-embed",
         ),
     ] {
         let response = runtime
@@ -213,7 +235,7 @@ async fn typed_chat_and_embedding_replace_alias_and_isolate_credentials() {
         assert_eq!(limit.available(), 0, "permit must live through the body");
         let body: Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 16384).await.unwrap()).unwrap();
-        assert_eq!(body["model"], "public-model");
+        assert_eq!(body["model"], expected_model);
         assert_eq!(limit.available(), 1);
     }
     let calls = upstream.calls.lock().unwrap();

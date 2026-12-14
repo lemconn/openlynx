@@ -190,7 +190,7 @@ mod tests {
     fn configuration() -> crate::config::Config {
         serde_json::from_value(serde_json::json!({
             "providers":{"p":{"endpoints":["/v1/chat/completions"],"base_url":"http://localhost/v1","api_key":"secret"}},
-            "models":{"public":{"workloads":["chat"],"backends":[
+            "models":{"public":{"workload":"chat","backends":[
                 {"id":"a","provider":"p","upstream_model":"private"},
                 {"id":"b","provider":"p","upstream_model":"private"}
             ]}}
@@ -396,7 +396,7 @@ mod tests {
 fn discarded_candidate_cannot_reset_live_round_robin_credit() {
     let cfg: crate::config::Config = serde_json::from_value(serde_json::json!({
         "providers":{"p":{"api":"chat-completions","base_url":"https://example.test/v1"}},
-        "models":{"m":{"workloads":["chat"],"backends":[
+        "models":{"m":{"workload":"chat","backends":[
             {"id":"a","provider":"p","upstream_model":"m","weight":3},
             {"id":"b","provider":"p","upstream_model":"m","weight":1}
         ]}}

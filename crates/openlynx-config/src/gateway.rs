@@ -2,10 +2,11 @@
 use anyhow::{Context, Result, bail, ensure};
 use openlynx_authn::KeyAuth;
 use openlynx_llm::{
-    config as llm,
+    Workload, config as llm,
     runtime::{Options, Policies},
 };
 use openlynx_mcp::config as mcp;
+pub use openlynx_provider::{Api, ModelType};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -51,15 +52,8 @@ pub struct Provider {
     pub api_key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub api_base: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub auth: Option<ProviderAuth>,
-}
-
-#[derive(Clone, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-pub enum ProviderAuth {
-    Bearer {},
-    Header { name: String },
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apis: Vec<openlynx_provider::Api>,
 }
 
 impl Provider {
@@ -70,14 +64,10 @@ impl Provider {
                 "name can only be set on custom providers"
             );
             ensure!(
-                self.api_base.is_none() && self.auth.is_none(),
-                "built-in provider endpoints and authentication are fixed"
+                self.api_base.is_none() && self.apis.is_empty(),
+                "built-in provider endpoints are fixed"
             );
-            let auth = match builtin.auth {
-                openlynx_provider::Auth::Bearer => Some(ProviderAuth::Bearer {}),
-                openlynx_provider::Auth::Protocol => None,
-            };
-            return upstream(&builtin.endpoint_urls(), &self.api_key, auth.as_ref());
+            return upstream(&builtin.endpoint_urls(), &self.api_key);
         }
         ensure!(
             self.id != "openlynx",
@@ -94,7 +84,12 @@ impl Provider {
             .api_base
             .as_deref()
             .context("custom provider requires api_base")?;
-        upstream(&[url], &self.api_key, self.auth.as_ref())
+        if self.apis.is_empty() {
+            return upstream(&[url], &self.api_key);
+        }
+        let urls = expand_custom_provider_urls(url, &self.apis)?;
+        let refs: Vec<&str> = urls.iter().map(String::as_str).collect();
+        upstream(&refs, &self.api_key)
     }
 
     /// A redacted edit may reuse this credential only for the same provider and upstream origin.
@@ -127,6 +122,8 @@ pub struct Model {
     pub id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub alias: Option<String>,
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub r#type: Option<openlynx_provider::ModelType>,
     pub api_base: Option<String>,
     pub api_key: Option<String>,
 }
@@ -188,7 +185,7 @@ impl Config {
                     name: None,
                     api_key: key,
                     api_base: None,
-                    auth: None,
+                    apis: Vec::new(),
                 }],
                 None,
             )
@@ -198,6 +195,7 @@ impl Config {
             models: vec![Model {
                 id,
                 alias: None,
+                r#type: None,
                 api_base,
                 api_key,
             }],
@@ -390,7 +388,7 @@ fn compile_resources(
             !config.models.contains_key(public_name),
             DuplicateModelName(public_name.to_owned())
         );
-        let binding = if namespace == "openlynx" {
+        let (binding, workload, allowed_apis) = if namespace == "openlynx" {
             let url = model
                 .api_base
                 .as_deref()
@@ -400,29 +398,85 @@ fn compile_resources(
                 .as_deref()
                 .context("custom model requires api_key")?;
             let binding = format!("model/{public_name}");
-            let provider = upstream(&[url], key, None)?;
+            let provider = upstream(&[url], key)?;
             ensure!(
                 !provider.endpoints[0].uses_backend_model(),
                 "custom Gemini api_base must name an upstream model"
             );
+            let endpoint_workload = provider.endpoints[0].workload();
+            if let Some(explicit) = model.r#type {
+                ensure!(
+                    model_type_workload(explicit) == endpoint_workload,
+                    "model type does not match api_base protocol"
+                );
+            }
             config.providers.insert(binding.clone(), provider);
-            binding
+            (binding, endpoint_workload, Vec::new())
         } else {
             ensure!(
                 model.api_base.is_none() && model.api_key.is_none(),
                 "configure the provider endpoint and credentials under providers"
             );
+            let provider = config
+                .providers
+                .get(namespace)
+                .context("model references an undeclared provider")?;
+            let builtin = openlynx_provider::find(namespace);
+            let catalog_model = builtin.and_then(|b| {
+                let lookup = if b.id == "google" {
+                    upstream_name
+                        .strip_prefix("models/")
+                        .unwrap_or(upstream_name)
+                } else {
+                    upstream_name
+                };
+                b.models.iter().find(|m| m.id == lookup)
+            });
+            let workload = if let Some(explicit) = model.r#type {
+                model_type_workload(explicit)
+            } else if let Some(info) = catalog_model {
+                model_type_workload(info.r#type)
+            } else if provider
+                .endpoints
+                .iter()
+                .any(|path| path.workload() == Workload::Chat)
+            {
+                Workload::Chat
+            } else {
+                Workload::Embedding
+            };
             ensure!(
-                config.providers.contains_key(namespace),
-                "model references an undeclared provider"
+                provider
+                    .endpoints
+                    .iter()
+                    .any(|path| path.workload() == workload),
+                "provider does not support this model type"
             );
-            namespace.to_owned()
+            let allowed_apis = if workload == Workload::Chat
+                && let Some(info) = catalog_model
+                && model_type_workload(info.r#type) == Workload::Chat
+            {
+                let provider_chat_apis: Vec<llm::Api> = provider
+                    .endpoints
+                    .iter()
+                    .map(llm::EndpointPath::api)
+                    .filter(|api| api.workload() == Workload::Chat)
+                    .collect();
+                let filtered: Vec<llm::Api> = provider_chat_apis
+                    .iter()
+                    .copied()
+                    .filter(|api| info.apis.contains(&to_provider_api(*api)))
+                    .collect();
+                if !filtered.is_empty() && filtered != provider_chat_apis {
+                    filtered
+                } else {
+                    Vec::new()
+                }
+            } else {
+                Vec::new()
+            };
+            (namespace.to_owned(), workload, allowed_apis)
         };
-        let workloads: BTreeSet<_> = config.providers[&binding]
-            .endpoints
-            .iter()
-            .map(llm::EndpointPath::workload)
-            .collect();
         config.models.insert(
             public_name.into(),
             llm::Model {
@@ -433,10 +487,11 @@ fn compile_resources(
                     upstream_model: upstream_name.into(),
                     weight: 1,
                     priority: 0,
+                    apis: allowed_apis,
                 }],
                 max_attempts: 1,
                 health: None,
-                workloads: workloads.into_iter().collect(),
+                workload,
                 allow_anonymous: false,
                 subjects: BTreeSet::from([LOCAL_SUBJECT.into()]),
             },
@@ -492,13 +547,79 @@ pub fn accepts_catalog_model(provider: &str, model: &str) -> bool {
         && (provider != "google" || llm::valid_gemini_upstream_model(model))
 }
 
+fn expand_custom_provider_urls(
+    primary_url: &str,
+    apis: &[openlynx_provider::Api],
+) -> Result<Vec<String>> {
+    for (i, api) in apis.iter().enumerate() {
+        ensure!(
+            !apis[..i].contains(api),
+            "custom provider apis must not contain duplicates"
+        );
+    }
+    let (origin, primary_path) = llm::EndpointPath::split_url(primary_url)?;
+    let primary_api = to_provider_api(primary_path.api());
+    ensure!(
+        apis[0] == primary_api,
+        "custom provider primary api must match api_base"
+    );
+    let (before_query, query) = match primary_url.split_once('?') {
+        Some((base, q)) => (base, format!("?{q}")),
+        None => (primary_url, String::new()),
+    };
+    let after_scheme = before_query
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or("");
+    let raw_path = after_scheme
+        .find('/')
+        .map(|i| &after_scheme[i..])
+        .unwrap_or("");
+    let prefix = if primary_api == openlynx_provider::Api::GenerateContent {
+        raw_path
+            .rfind("/models/")
+            .map(|i| &raw_path[..i])
+            .context("invalid Gemini api_base path")?
+    } else {
+        raw_path
+            .strip_suffix(primary_api.endpoint_suffix())
+            .context("api_base path does not match primary api")?
+    };
+    let mut urls = Vec::with_capacity(apis.len());
+    urls.push(primary_url.to_owned());
+    for &extra in &apis[1..] {
+        urls.push(format!(
+            "{origin}{prefix}{}{query}",
+            extra.endpoint_suffix()
+        ));
+    }
+    Ok(urls)
+}
+
+const fn to_provider_api(api: llm::Api) -> openlynx_provider::Api {
+    match api {
+        llm::Api::ChatCompletions => openlynx_provider::Api::ChatCompletions,
+        llm::Api::Responses => openlynx_provider::Api::Responses,
+        llm::Api::Messages => openlynx_provider::Api::Messages,
+        llm::Api::GenerateContent => openlynx_provider::Api::GenerateContent,
+        llm::Api::Embeddings => openlynx_provider::Api::Embeddings,
+    }
+}
+
+const fn model_type_workload(kind: openlynx_provider::ModelType) -> Workload {
+    match kind {
+        openlynx_provider::ModelType::Chat => Workload::Chat,
+        openlynx_provider::ModelType::Embedding => Workload::Embedding,
+    }
+}
+
 fn required_env(name: &str, lookup: impl FnOnce(&str) -> Option<String>) -> Result<String> {
     lookup(name)
         .filter(|v| !v.is_empty())
         .with_context(|| format!("missing or empty environment variable {name}"))
 }
 
-fn upstream(urls: &[&str], key: &str, auth: Option<&ProviderAuth>) -> Result<llm::Provider> {
+fn upstream(urls: &[&str], key: &str) -> Result<llm::Provider> {
     ensure!(
         !key.is_empty() && key.bytes().all(|b| b.is_ascii_graphic()),
         "invalid upstream api_key"
@@ -515,33 +636,12 @@ fn upstream(urls: &[&str], key: &str, auth: Option<&ProviderAuth>) -> Result<llm
         );
         endpoints.push(path);
     }
-    let (api_key, auth) = if let Some(auth) = auth {
-        use openlynx_authn::outbound::{KeyAuth, Kind, Location};
-        let (header, prefix) = match auth {
-            ProviderAuth::Bearer {} => ("authorization", Some("Bearer".into())),
-            ProviderAuth::Header { name } => (name.as_str(), None),
-        };
-        let credential = KeyAuth {
-            kind: Kind::KeyAuth,
-            location: Location::Header,
-            name: header.into(),
-            prefix,
-            secret: key.to_owned(),
-        };
-        credential
-            .validate()
-            .context("invalid provider authentication header")?;
-        (None, Some(credential))
-    } else {
-        (Some(key.to_owned()), None)
-    };
     Ok(llm::Provider {
         api: None,
         native_chat: true,
         base_url: origin,
         endpoints,
-        api_key,
-        auth,
+        api_key: Some(key.to_owned()),
         transport: Default::default(),
     })
 }

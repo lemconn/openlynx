@@ -106,7 +106,7 @@ async function checkConsole(port: number) {
   const badFilter = await raw(port, "GET", apiPrefix + "logs?kind=unknown");
   assert.equal(badFilter.status, 400);
   assert.match(badFilter.headers["content-type"] ?? "", /application\/json/);
-  assert.equal((await raw(port, "GET", apiPrefix + "provider-catalog/refresh")).status, 405);
+  assert.equal((await raw(port, "POST", apiPrefix + "provider-catalog/refresh")).status, 405);
 }
 
 async function login(port: number, password: string) {
@@ -147,7 +147,7 @@ test("console password and sessions survive, expire and clear across SQLite rest
       await checkConsoleRedirect(port);
       const protectedRoutes = [
         ["GET", "models"], ["GET", "version"], ["GET", "logs/summary"], ["GET", "provider-catalog"],
-        ["POST", "provider-catalog/refresh"], ["POST", "key-secret", { id: "default" }],
+        ["POST", "key-secret", { id: "default" }],
         ["PUT", "settings", { log_retention_days: 42 }], ["DELETE", "keys/default"],
         ["PUT", "password", { new_password: "ignored" }],
       ] as const;
@@ -290,7 +290,7 @@ test("SQLite resources, request logs and live changes persist across gateway res
       assert.deepEqual(await admin("GET", "logs"), []);
       assert.deepEqual(await admin("GET", "settings"), defaultSettings);
       assert.deepEqual(await admin("PUT", "settings", { log_retention_days: 14 }), { log_retention_days: 14 });
-      for (const invalid of [{ log_retention_days: 0 }, { console_password_hash: "private" }, { provider_catalog: "[]" }]) {
+      for (const invalid of [{ log_retention_days: 0 }, { console_password_hash: "private" }]) {
         await admin("PUT", "settings", invalid, { expect: 400 });
       }
       for (const query of ["kind=other", "before=0", "limit=0", "limit=201"]) {
@@ -302,7 +302,6 @@ test("SQLite resources, request logs and live changes persist across gateway res
       for (const headers of foreignHeaders) {
         await admin("GET", "keys", undefined, { headers, expect: clientErrors });
         await reveal("default", { headers, expect: 403 });
-        await admin("POST", "provider-catalog/refresh", undefined, { headers, expect: 403 });
       }
       const first = await reveal("default", { headers: { Origin: `http://127.0.0.1:${port}` } });
       assert.equal(first.id, "default");

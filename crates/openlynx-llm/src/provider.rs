@@ -18,7 +18,6 @@ pub(crate) struct Driver {
     pub(crate) api: Api,
     pub(crate) native_chat: bool,
     credential: Option<(HeaderName, HeaderValue)>,
-    auth: Option<openlynx_authn::outbound::KeyAuth>,
 }
 
 /// Several wire APIs on one upstream target share a connection pool and credentials.
@@ -52,11 +51,13 @@ impl Drivers {
         })
     }
 
-    pub(crate) fn select(&self, target: Api) -> Option<&Driver> {
+    pub(crate) fn select(&self, target: Api, allowed: &[Api]) -> Option<&Driver> {
         let workload = target.workload();
         let mut matching = std::iter::once(&self.primary)
             .chain(&self.alternatives)
-            .filter(|d| d.api.workload() == workload);
+            .filter(|d| {
+                d.api.workload() == workload && (allowed.is_empty() || allowed.contains(&d.api))
+            });
         let first = matching.next()?;
         if first.api == target {
             Some(first)
@@ -97,7 +98,6 @@ impl Driver {
             api,
             native_chat: config.native_chat,
             credential,
-            auth: config.auth.clone(),
         })
     }
 
@@ -118,13 +118,8 @@ impl Driver {
         streaming: bool,
         body: &Value,
     ) -> Result<reqwest::Response, reqwest::Error> {
-        let mut url = self.request_url(model, streaming);
-        let mut headers = reqwest::header::HeaderMap::new();
-        if let Some(auth) = &self.auth {
-            auth.apply(&mut url, &mut headers)
-                .expect("validated upstream auth");
-        }
-        let mut builder = self.client.post(url).headers(headers).json(body);
+        let url = self.request_url(model, streaming);
+        let mut builder = self.client.post(url).json(body);
         if let Some((name, value)) = &self.credential {
             builder = builder.header(name, value);
         }

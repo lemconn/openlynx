@@ -40,6 +40,16 @@ impl Api {
         }
     }
 
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::ChatCompletions => "Chat Completions",
+            Self::Responses => "Responses",
+            Self::Messages => "Messages",
+            Self::GenerateContent => "Generate Content",
+            Self::Embeddings => "Embeddings",
+        }
+    }
+
     pub const fn workload(self) -> Workload {
         match self {
             Self::Embeddings => Workload::Embedding,
@@ -75,8 +85,6 @@ pub struct Provider {
     pub endpoints: Vec<EndpointPath>,
     #[serde(default)]
     pub api_key: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auth: Option<openlynx_authn::outbound::KeyAuth>,
     #[serde(default)]
     pub transport: Transport,
 }
@@ -162,7 +170,7 @@ pub struct Model {
     pub max_attempts: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub health: Option<HealthConfig>,
-    pub workloads: Vec<Workload>,
+    pub workload: Workload,
     pub allow_anonymous: bool,
     pub subjects: BTreeSet<String>,
 }
@@ -177,6 +185,8 @@ pub struct Backend {
     pub weight: u32,
     #[serde(default)]
     pub priority: u32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub apis: Vec<Api>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
@@ -218,7 +228,7 @@ struct RawModel {
     provider: Option<String>,
     #[serde(default, deserialize_with = "present")]
     upstream_model: Option<String>,
-    workloads: Vec<Workload>,
+    workload: Workload,
     #[serde(default)]
     allow_anonymous: bool,
     #[serde(default)]
@@ -245,6 +255,7 @@ impl<'de> Deserialize<'de> for Model {
                 upstream_model,
                 weight: default_weight(),
                 priority: 0,
+                apis: Vec::new(),
             }],
             _ => {
                 return Err(serde::de::Error::custom(
@@ -257,7 +268,7 @@ impl<'de> Deserialize<'de> for Model {
             strategy: raw.strategy,
             max_attempts: raw.max_attempts,
             health: raw.health,
-            workloads: raw.workloads,
+            workload: raw.workload,
             allow_anonymous: raw.allow_anonymous,
             subjects: raw.subjects,
         })
@@ -294,10 +305,8 @@ pub enum ConfigError {
     UnknownProvider { model: String, provider: String },
     #[error("model `{model}` must define an upstream model")]
     EmptyUpstreamModel { model: String },
-    #[error("model `{model}` must define at least one workload")]
-    NoWorkloads { model: String },
-    #[error("model `{model}` contains duplicate workloads")]
-    DuplicateWorkload { model: String },
+    #[error("model `{model}` backend `{backend}` declares unsupported or duplicate APIs")]
+    InvalidBackendApis { model: String, backend: String },
     #[error("model `{model}` declares a workload unsupported by its provider")]
     UnsupportedWorkload { model: String },
     #[error("model `{model}` has an invalid Gemini upstream model name")]
@@ -353,16 +362,6 @@ impl Config {
                     provider: id.clone(),
                 });
             }
-            if provider
-                .auth
-                .as_ref()
-                .is_some_and(|auth| auth.validate().is_err())
-                || (provider.auth.is_some() && provider.api_key.is_some())
-            {
-                return Err(ConfigError::InvalidProviderKeyCredential {
-                    provider: id.clone(),
-                });
-            }
             if let Some(api_key) = &provider.api_key
                 && (api_key.is_empty() || HeaderValue::try_from(api_key).is_err())
             {
@@ -415,42 +414,55 @@ impl Config {
                 if backend.upstream_model.trim().is_empty() {
                     return Err(ConfigError::EmptyUpstreamModel { model: id.clone() });
                 }
-                let supports = |workload| {
-                    if let Some(api) = provider.api.filter(|_| provider.endpoints.is_empty()) {
-                        api.workload() == workload
+                let has_api = |api: Api| {
+                    if provider.endpoints.is_empty() {
+                        provider.api == Some(api)
                     } else {
-                        provider
-                            .endpoints
-                            .iter()
-                            .any(|path| path.workload() == workload)
+                        provider.endpoints.iter().any(|path| path.api() == api)
                     }
                 };
-                if !model.workloads.iter().copied().all(supports) {
-                    return Err(ConfigError::UnsupportedWorkload { model: id.clone() });
+                if backend
+                    .apis
+                    .iter()
+                    .enumerate()
+                    .any(|(i, &api)| !has_api(api) || backend.apis[..i].contains(&api))
+                {
+                    return Err(ConfigError::InvalidBackendApis {
+                        model: id.clone(),
+                        backend: backend.id.clone(),
+                    });
                 }
-                let needs_gemini_name = (provider.endpoints.is_empty()
-                    && provider.api == Some(Api::GenerateContent))
-                    || provider
+                let supports = if !backend.apis.is_empty() {
+                    backend
+                        .apis
+                        .iter()
+                        .any(|api| api.workload() == model.workload)
+                } else if let Some(api) = provider.api.filter(|_| provider.endpoints.is_empty()) {
+                    api.workload() == model.workload
+                } else {
+                    provider
                         .endpoints
                         .iter()
-                        .any(EndpointPath::uses_backend_model);
+                        .any(|path| path.workload() == model.workload)
+                };
+                if !supports {
+                    return Err(ConfigError::UnsupportedWorkload { model: id.clone() });
+                }
+                let allows_gemini = model.workload == Workload::Chat
+                    && (backend.apis.is_empty() || backend.apis.contains(&Api::GenerateContent));
+                let needs_gemini_name = allows_gemini
+                    && ((provider.endpoints.is_empty()
+                        && provider.api == Some(Api::GenerateContent))
+                        || provider
+                            .endpoints
+                            .iter()
+                            .any(EndpointPath::uses_backend_model));
                 if needs_gemini_name && !valid_gemini_upstream_model(&backend.upstream_model) {
                     return Err(ConfigError::InvalidGeminiModel { model: id.clone() });
                 }
             }
             if total_weight == 0 {
                 return Err(ConfigError::InvalidBackendWeight { model: id.clone() });
-            }
-            if model.workloads.is_empty() {
-                return Err(ConfigError::NoWorkloads { model: id.clone() });
-            }
-            let mut workloads = BTreeSet::new();
-            if !model
-                .workloads
-                .iter()
-                .all(|workload| workloads.insert(*workload))
-            {
-                return Err(ConfigError::DuplicateWorkload { model: id.clone() });
             }
         }
 

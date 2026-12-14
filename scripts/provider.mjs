@@ -24,8 +24,8 @@ const MAX_RESOURCE_ID_BYTES = 2048;
 function usage() {
   console.error(
     "Usage:\n" +
-      "  node scripts/provider.mjs <provider-id> [more-ids...] [--auth protocol|bearer]\n" +
-      "  node scripts/provider.mjs --all [--auth protocol|bearer]\n" +
+      "  node scripts/provider.mjs <provider-id> [more-ids...]\n" +
+      "  node scripts/provider.mjs --all\n" +
       "  node scripts/provider.mjs --remove <provider-id> [more-ids...] [--with-logo]",
   );
   process.exit(1);
@@ -34,7 +34,6 @@ function usage() {
 function parseArgs(argv) {
   const ids = [];
   let all = false;
-  let auth = null;
   let fromDir = null;
   let skipLogo = false;
   let remove = false;
@@ -50,9 +49,6 @@ function parseArgs(argv) {
       remove = true;
     } else if (arg === "--with-logo") {
       withLogo = true;
-    } else if (arg === "--auth") {
-      auth = argv[++i] ?? usage();
-      if (auth !== "protocol" && auth !== "bearer") usage();
     } else if (arg === "--from-dir") {
       fromDir = argv[++i] ?? usage();
     } else if (arg.startsWith("-")) {
@@ -61,9 +57,9 @@ function parseArgs(argv) {
       ids.push(arg.trim());
     }
   }
-  if (remove && (all || auth !== null || fromDir !== null || skipLogo)) usage();
+  if (remove && (all || fromDir !== null || skipLogo)) usage();
   if (withLogo && !remove) usage();
-  return { ids, all, auth, fromDir, skipLogo, remove, withLogo };
+  return { ids, all, fromDir, skipLogo, remove, withLogo };
 }
 
 function moduleNameFor(id) {
@@ -133,16 +129,7 @@ async function fetchLogo(id) {
   console.log(`  logo: saved ${target}`);
 }
 
-async function existingAuth(modFile, id) {
-  if (existsSync(modFile)) {
-    const content = await readFile(modFile, "utf8");
-    if (content.includes("Auth::Bearer")) return "bearer";
-    if (content.includes("Auth::Protocol")) return "protocol";
-  }
-  return id === "openrouter" ? "bearer" : "protocol";
-}
-
-function buildProviderData(data, authMode) {
+function buildProviderData(data) {
   const id = data.id;
   if (!id || typeof id !== "string") {
     throw new Error("Provider JSON is missing string field `id`");
@@ -238,7 +225,7 @@ function buildProviderData(data, authMode) {
     throw new Error(`Provider '${id}' has no valid same-origin endpoints`);
   }
 
-  return { id, name, doc, keyEnv, authMode, endpoints, models };
+  return { id, name, doc, keyEnv, endpoints, models };
 }
 
 function renderProviderRust(p) {
@@ -270,13 +257,12 @@ function renderProviderRust(p) {
     })
     .join("\n");
 
-  const authVariant = p.authMode === "bearer" ? "Auth::Bearer" : "Auth::Protocol";
   const docExpr = p.doc ? `Some(${escapeRustStr(p.doc)})` : "None";
   const keyEnvExpr = p.keyEnv ? `Some(${escapeRustStr(p.keyEnv)})` : "None";
 
   return (
     `// Generated from models.dev experimental/v2.0/providers/${p.id}.json. Run \`make provider ID=${p.id}\` to refresh.\n` +
-    `use crate::{Api, Auth, ModelInfo, ModelType, Provider, ProviderEndpoint};\n\n` +
+    `use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};\n\n` +
     `pub const PROVIDER: Provider = Provider {\n` +
     `    id: ${escapeRustStr(p.id)},\n` +
     `    name: ${escapeRustStr(p.name)},\n` +
@@ -284,7 +270,6 @@ function renderProviderRust(p) {
     `    key_env: ${keyEnvExpr},\n` +
     `    models: &[\n${modelsLines}\n    ],\n` +
     `    endpoints: &[\n${endpointsLines}\n    ],\n` +
-    `    auth: ${authVariant},\n` +
     `};\n`
   );
 }
@@ -389,9 +374,8 @@ async function main() {
     console.log(`Syncing provider '${id}'...`);
     const modName = moduleNameFor(id);
     const targetFile = join(PROVIDERS_DIR, `${modName}.rs`);
-    const authMode = options.auth ?? (await existingAuth(targetFile, id));
     const json = await fetchProviderJson(id, options.fromDir);
-    const parsed = buildProviderData(json, authMode);
+    const parsed = buildProviderData(json);
     await writeFile(targetFile, renderProviderRust(parsed), "utf8");
     console.log(
       `  rust: wrote ${targetFile} (${parsed.models.length} models, ${parsed.endpoints.length} endpoints)`,

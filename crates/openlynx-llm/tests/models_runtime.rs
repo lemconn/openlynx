@@ -22,13 +22,13 @@ fn config() -> config::Config {
         }},
         "models": {
             "z-public": {"provider": "private-provider", "upstream_model": "private-z",
-                "workloads": ["chat"], "allow_anonymous": true},
+                "workload": "chat", "allow_anonymous": true},
             "b-alice": {"provider": "private-provider", "upstream_model": "private-b",
-                "workloads": ["chat", "embedding"], "subjects": ["alice"]},
+                "workload": "chat", "subjects": ["alice"]},
             "a-public": {"provider": "private-provider", "upstream_model": "private-a",
-                "workloads": ["embedding"], "allow_anonymous": true},
+                "workload": "embedding", "allow_anonymous": true},
             "c-bob": {"provider": "private-provider", "upstream_model": "private-c",
-                "workloads": ["chat"], "subjects": ["bob"]}
+                "workload": "chat", "subjects": ["bob"]}
         }
     }))
     .unwrap()

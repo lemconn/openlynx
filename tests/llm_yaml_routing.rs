@@ -80,7 +80,7 @@ async fn yaml_models_select_the_native_wire_api_and_keep_credentials_separate() 
   - {{id: openai, api_key: openai-key}}
   - {{id: anthropic, api_key: anthropic-key}}
   - {{id: google, api_key: google-key}}
-  - {{id: router-msg, name: Router Messages, api_base: {origin}/api/v1/messages, auth: {{type: bearer}}, api_key: router-key}}
+  - {{id: router-msg, name: Router Messages, api_base: {origin}/api/v1/messages, api_key: router-key}}
   - {{id: router-chat, api_base: {origin}/api/v1/chat/completions, api_key: router-key}}
   - {{id: router-emb, api_base: {origin}/api/v1/embeddings, api_key: router-key}}
 models:
@@ -89,7 +89,7 @@ models:
   - id: openai/text-embedding-3-small
   - id: anthropic/claude-sonnet-4-6
   - id: google/gemini-2.5-flash
-  - id: google/gemini-embedding-001
+  - {{id: google/gemini-embedding-001, type: embedding}}
   - id: router-msg/openrouter/free
   - id: router-chat/acme/new-name
   - id: router-emb/acme/embed
@@ -386,7 +386,7 @@ keys:
         if uri.path().ends_with("/messages") {
             assert_eq!(headers["anthropic-version"], "2023-06-01");
         }
-        if uri.path().ends_with("/messages") && credential != "router-key" {
+        if uri.path().ends_with("/messages") {
             assert_eq!(headers["x-api-key"], credential);
             assert!(!headers.contains_key("authorization"));
         } else {

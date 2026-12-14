@@ -5,7 +5,7 @@ pub mod resources;
 
 use crate::Error;
 use openlynx_config::gateway::{
-    MAX_CONFIG_BYTES, Mcp, Model, Provider, StoredConfig, validate_client_key,
+    Api, MAX_CONFIG_BYTES, Mcp, Model, ModelType, Provider, StoredConfig, validate_client_key,
 };
 use sqlx::{
     Connection, Sqlite, SqliteConnection, Transaction,
@@ -13,13 +13,11 @@ use sqlx::{
 };
 use std::{fs, io, path::Path, time::Duration};
 
-pub const MAX_CATALOG_BYTES: usize = 1_048_576;
-
 const APPLICATION_ID: i64 = 0x4f4c5958; // OLYX
 const VERSION: i64 = 1;
 const SCHEMA: [&str; 8] = [
-    "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, auth TEXT, name TEXT) STRICT",
-    "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT) STRICT",
+    "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
+    "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
     "CREATE TABLE mcps (
     id TEXT PRIMARY KEY, url TEXT NOT NULL, api_key TEXT, allowed_tools TEXT NOT NULL
 ) STRICT",
@@ -38,8 +36,7 @@ const SCHEMA: [&str; 8] = [
     "CREATE TABLE settings (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     log_retention_days INTEGER NOT NULL DEFAULT 7 CHECK (log_retention_days BETWEEN 1 AND 4294967295),
-    console_password_hash TEXT,
-    provider_catalog TEXT
+    console_password_hash TEXT
 ) STRICT",
     "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
     "CREATE INDEX logs_kind_id ON logs(kind, id)",
@@ -149,38 +146,6 @@ impl Store {
         let result = replace(&mut self.db, state).await;
         self.write_pending = matches!(result, Err(Error::OutcomeUnknown));
         result
-    }
-
-    /// Missing, oversized or non-UTF-8 snapshots return `None`.
-    pub async fn provider_catalog(&mut self) -> Result<Option<String>, Error> {
-        self.ensure_ready()?;
-        inspect_schema(&mut self.db).await?.ok_or(Error::Schema)?;
-        let result = sqlx::query_scalar(
-            "SELECT CASE WHEN octet_length(provider_catalog) <= ? THEN provider_catalog END
-             FROM settings WHERE id = 1",
-        )
-        .bind(MAX_CATALOG_BYTES as i64)
-        .fetch_one(&mut self.db)
-        .await;
-        match result {
-            Ok(snapshot) => Ok(snapshot),
-            Err(sqlx::Error::ColumnDecode { .. }) => Ok(None),
-            Err(sqlx::Error::RowNotFound) => Err(Error::Schema),
-            Err(_) => Err(Error::Storage),
-        }
-    }
-
-    /// Persist a snapshot whose catalog format the caller has validated.
-    pub async fn set_provider_catalog(&mut self, value: &str) -> Result<(), Error> {
-        self.ensure_ready()?;
-        if value.len() > MAX_CATALOG_BYTES {
-            return Err(Error::InvalidResource("provider catalog exceeds 1 MiB"));
-        }
-        self.update_text_setting(
-            "UPDATE settings SET provider_catalog = ? WHERE id = 1",
-            Some(value),
-        )
-        .await
     }
 
     async fn update_text_setting(
@@ -387,12 +352,13 @@ async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
     const MIN_KEY_OVERHEAD: i64 = 5;
     let size_query = "SELECT coalesce(sum(bytes), 0) FROM (
             SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(api_key), 0) +
-                   coalesce(octet_length(api_base), 0) + coalesce(octet_length(auth), 0) +
-                   coalesce(octet_length(name), 0) AS bytes
+                   coalesce(octet_length(api_base), 0) + coalesce(octet_length(name), 0) +
+                   coalesce(octet_length(apis), 0) AS bytes
             FROM providers
             UNION ALL
             SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(api_base), 0) +
-                   coalesce(octet_length(api_key), 0) + coalesce(octet_length(alias), 0)
+                   coalesce(octet_length(api_key), 0) + coalesce(octet_length(alias), 0) +
+                   coalesce(octet_length(type), 0)
             FROM models
             UNION ALL
             SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(url), 0) +
@@ -411,35 +377,44 @@ async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
         return Err(Error::Schema);
     }
     let mut state = StoredConfig::default();
-    for (id, api_key, api_base, auth, name) in
-        sqlx::query_as("SELECT id, api_key, api_base, auth, name FROM providers ORDER BY rowid")
+    for (id, api_key, api_base, name, apis) in
+        sqlx::query_as("SELECT id, api_key, api_base, name, apis FROM providers ORDER BY rowid")
             .fetch_all(&mut *db)
             .await
             .map_err(|_| Error::Schema)?
     {
-        let serialized_auth: Option<String> = auth;
-        let auth = serialized_auth
+        let serialized_apis: Option<String> = apis;
+        let apis: Vec<Api> = serialized_apis
             .as_deref()
             .map(serde_json::from_str)
             .transpose()
-            .map_err(|_| Error::Schema)?;
+            .map_err(|_| Error::Schema)?
+            .unwrap_or_default();
         state.providers.push(Provider {
             id,
             api_key,
             api_base,
-            auth,
+            apis,
             name,
         });
     }
-    for (id, api_base, api_key, alias) in
-        sqlx::query_as("SELECT id, api_base, api_key, alias FROM models ORDER BY rowid")
+    for (id, api_base, api_key, alias, kind) in
+        sqlx::query_as("SELECT id, api_base, api_key, alias, type FROM models ORDER BY rowid")
             .fetch_all(&mut *db)
             .await
             .map_err(|_| Error::Schema)?
     {
+        let raw_type: Option<String> = kind;
+        let r#type = match raw_type.as_deref() {
+            None => None,
+            Some("chat") => Some(ModelType::Chat),
+            Some("embedding") => Some(ModelType::Embedding),
+            Some(_) => return Err(Error::Schema),
+        };
         state.models.push(Model {
             id,
             alias,
+            r#type,
             api_base,
             api_key,
         });
@@ -493,33 +468,38 @@ async fn write_rows(tx: &mut Transaction<'_, Sqlite>, state: &StoredConfig) -> R
             .map_err(|_| Error::Storage)?;
     }
     for p in &state.providers {
-        let auth = p
-            .auth
-            .as_ref()
-            .map(serde_json::to_string)
+        let apis = (!p.apis.is_empty())
+            .then(|| serde_json::to_string(&p.apis))
             .transpose()
             .map_err(|_| Error::Invalid)?;
         sqlx::query(
-            "INSERT INTO providers (id, api_key, api_base, auth, name) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO providers (id, api_key, api_base, name, apis) VALUES (?, ?, ?, ?, ?)",
         )
         .bind(&p.id)
         .bind(&p.api_key)
         .bind(&p.api_base)
-        .bind(auth)
         .bind(&p.name)
+        .bind(apis)
         .execute(&mut *db)
         .await
         .map_err(|_| Error::Storage)?;
     }
     for m in &state.models {
-        sqlx::query("INSERT INTO models (id, api_base, api_key, alias) VALUES (?, ?, ?, ?)")
-            .bind(&m.id)
-            .bind(&m.api_base)
-            .bind(&m.api_key)
-            .bind(&m.alias)
-            .execute(&mut *db)
-            .await
-            .map_err(|_| Error::Storage)?;
+        let kind = m.r#type.map(|t| match t {
+            ModelType::Chat => "chat",
+            ModelType::Embedding => "embedding",
+        });
+        sqlx::query(
+            "INSERT INTO models (id, api_base, api_key, alias, type) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(&m.id)
+        .bind(&m.api_base)
+        .bind(&m.api_key)
+        .bind(&m.alias)
+        .bind(kind)
+        .execute(&mut *db)
+        .await
+        .map_err(|_| Error::Storage)?;
     }
     for m in &state.mcps {
         let tools = serde_json::to_string(&m.allowed_tools).map_err(|_| Error::Invalid)?;
@@ -623,35 +603,6 @@ mod tests {
         assert!(
             fs::read(&path).unwrap() == before,
             "a failed password write modified the database"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_sql_failure_during_catalog_replacement_preserves_the_previous_snapshot() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut store = Store::open(&dir.path().join("gateway.db"), || "client-key".into())
-            .await
-            .unwrap();
-        store.set_provider_catalog("{}").await.unwrap();
-        sqlx::query(
-            "CREATE TEMP TRIGGER reject AFTER UPDATE OF provider_catalog ON settings
-             WHEN new.provider_catalog = '[]' BEGIN SELECT RAISE(FAIL, 'test failure'); END",
-        )
-        .execute(&mut store.db)
-        .await
-        .unwrap();
-        assert!(matches!(
-            store.set_provider_catalog("[]").await,
-            Err(Error::Storage)
-        ));
-        assert_eq!(
-            store.provider_catalog().await.unwrap().as_deref(),
-            Some("{}")
-        );
-        store.set_provider_catalog("[1]").await.unwrap();
-        assert_eq!(
-            store.provider_catalog().await.unwrap().as_deref(),
-            Some("[1]")
         );
     }
 

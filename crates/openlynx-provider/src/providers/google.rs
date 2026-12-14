@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/google.json. Run `make provider ID=google` to refresh.
-use crate::{Api, Auth, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "google",
@@ -192,5 +192,4 @@ pub const PROVIDER: Provider = Provider {
             url: "https://generativelanguage.googleapis.com/v1beta/openai/embeddings",
         },
     ],
-    auth: Auth::Protocol,
 };

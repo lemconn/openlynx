@@ -11,21 +11,27 @@ export interface ProtocolDef {
 
 const gemini: ProtocolDef = {
   id: "generate-content",
-  name: "generate-content",
+  name: "Generate Content",
   suffix: "models/{model}:generateContent",
   header: "x-goog-api-key: ••••",
 };
 
 export const protocols: ProtocolDef[] = [
-  { id: "chat-completions", name: "chat-completions", suffix: "chat/completions", header: bearerHeader },
-  { id: "responses", name: "responses", suffix: "responses", header: bearerHeader },
-  { id: "messages", name: "messages", suffix: "messages", header: "x-api-key: ••••" },
-  { id: "embeddings", name: "embeddings", suffix: "embeddings", header: bearerHeader },
+  { id: "chat-completions", name: "Chat Completions", suffix: "chat/completions", header: bearerHeader },
+  { id: "responses", name: "Responses", suffix: "responses", header: bearerHeader },
+  { id: "messages", name: "Messages", suffix: "messages", header: "x-api-key: ••••" },
   gemini,
+  { id: "embeddings", name: "Embeddings", suffix: "embeddings", header: bearerHeader },
 ];
 
 export function protocolById(id: ApiId): ProtocolDef {
   return protocols.find(p => p.id === id) ?? protocols[0];
+}
+
+export function protocolDisplayName(id: string | null | undefined): string {
+  if (!id) return "—";
+  if (id === "models") return "Models";
+  return protocols.find(p => p.id === id)?.name ?? id;
 }
 
 function parseEndpoint(raw: string) {
@@ -124,6 +130,16 @@ export function resolveEndpointUrl(
   return `${parsed.origin}${prefix}/${targetMeta.suffix}${parsed.query}`;
 }
 
+export function resolveProviderEndpoints(rawInput: string, apis: ApiId[]): string[] {
+  const urls: string[] = [];
+  for (const api of apis) {
+    const resolved = resolveEndpointUrl(rawInput, api);
+    if (!resolved) return [];
+    urls.push(resolved);
+  }
+  return urls;
+}
+
 export function splitSavedEndpoint(savedApiBase: string): { baseUrl: string; api: ApiId } {
   const detected = detectProtocol(savedApiBase);
   const api = detected?.id ?? "chat-completions";
@@ -136,10 +152,6 @@ export function splitSavedEndpoint(savedApiBase: string): { baseUrl: string; api
     baseUrl: prefix ? parsed.origin + prefix + parsed.query : savedApiBase,
     api,
   };
-}
-
-export function isValidHeaderName(name: string): boolean {
-  return /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(name.trim());
 }
 
 export function endpointSuggestions(raw: string, browse = false) {
@@ -189,11 +201,4 @@ export function maskedEndpoint(value: string, keptQuery = false) {
   const query = value.indexOf("?");
   if (query >= 0) return value.slice(0, query) + "?••••";
   return keptQuery ? value + "?••••" : value;
-}
-
-export function authenticationHeader(mode: string, name: string, protocolHeader?: string) {
-  if (mode === "bearer") return bearerHeader;
-  if (mode === "api-key") return "x-api-key: ••••";
-  if (mode === "header") return name.trim() ? name.trim() + ": ••••" : undefined;
-  return protocolHeader;
 }

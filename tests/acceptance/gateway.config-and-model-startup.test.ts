@@ -106,7 +106,7 @@ test('YAML and one-model startup serve the configured model and isolate headless
     const port = await freePort();
     await withGateway(dir, 'openai-slashed', ['--model', 'openai/acme/free', '--listen', `127.0.0.1:${port}`], async () => {
       await waitReady(port);
-      assert.deepEqual((await request(port, 'GET', '/')).endpoints, { models: '/v1/models', chat, embedding });
+      assert.deepEqual((await request(port, 'GET', '/')).endpoints, { models: '/v1/models', chat });
       const models = await request(port, 'GET', '/v1/models', undefined, { key: envKey });
       assert.deepEqual(models.data.map((m: {id: string; owned_by: string}) => [m.id, m.owned_by]), [['acme/free', 'OpenLynx']]);
     }, { HOME: home, USERPROFILE: home, OPENLYNX_CLIENT_KEY: envKey, OPENAI_API_KEY: 'catalog-test-key' });
@@ -121,10 +121,16 @@ test('YAML and one-model startup serve the configured model and isolate headless
   }));
 });
 
-test('custom YAML providers with and without a display name use native or Bearer Messages credentials', async () => {
+test('custom YAML providers with and without a display name use protocol-standard credentials', async () => {
   const calls: unknown[][] = [];
   await withTempDir('openlynx-custom-yaml', dir => withUpstream((req, res, body) => {
     calls.push([req.url, body.model, req.headers['x-api-key'], req.headers.authorization]);
+    if (req.url === '/proxy/v1/chat/completions') {
+      replyJson(res, { id: 'chatcmpl', object: 'chat.completion', created: 1, model: body.model,
+        choices: [{ index: 0, message: { role: 'assistant', content: body.model }, finish_reason: 'stop' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } });
+      return;
+    }
     replyJson(res, { id: 'msg', type: 'message', role: 'assistant', model: body.model,
       content: [{ type: 'text', text: body.model }], stop_reason: 'end_turn', stop_sequence: null,
       usage: { input_tokens: 1, output_tokens: 1 } });
@@ -136,9 +142,8 @@ test('custom YAML providers with and without a display name use native or Bearer
     api_base: ${url}/native/v1/messages
     api_key: env.OPENLYNX_FIXTURE_KEY
   - id: proxy
-    api_base: ${url}/proxy/v1/messages
+    api_base: ${url}/proxy/v1/chat/completions
     api_key: bearer-fixture-key
-    auth: {type: bearer}
 models: [{id: native/model-a}, {id: proxy/team/model-b}]
 keys: [{id: client, key: ${yamlKey}}]
 `);
@@ -152,7 +157,7 @@ keys: [{id: client, key: ${yamlKey}}]
       }
       assert.deepEqual(calls, [
         ['/native/v1/messages', 'model-a', upstreamKey, undefined],
-        ['/proxy/v1/messages', 'team/model-b', undefined, 'Bearer bearer-fixture-key'],
+        ['/proxy/v1/chat/completions', 'team/model-b', undefined, 'Bearer bearer-fixture-key'],
       ]);
     }, { OPENLYNX_FIXTURE_KEY: upstreamKey });
   }));

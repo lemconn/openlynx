@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/anthropic.json. Run `make provider ID=anthropic` to refresh.
-use crate::{Api, Auth, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "anthropic",
@@ -158,5 +158,4 @@ pub const PROVIDER: Provider = Provider {
             url: "https://api.anthropic.com/v1/chat/completions",
         },
     ],
-    auth: Auth::Protocol,
 };

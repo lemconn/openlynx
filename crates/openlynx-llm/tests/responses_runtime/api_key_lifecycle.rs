@@ -8,7 +8,10 @@ async fn inactive_keys_fail_before_admission_for_every_surface() {
             let fixture = upstream("openai", "normal").await;
             let config: Config = serde_json::from_value(json!({
                 "providers":{"p":{"endpoints":["/v1/chat/completions","/v1/embeddings"],"base_url":fixture.base,"api_key":"upstream-secret","native_chat":native}},
-                "models":{"public":{"provider":"p","upstream_model":"internal","workloads":["chat","embedding"],"subjects":["alice"],"allow_anonymous":anonymous}}
+                "models":{
+                    "public":{"provider":"p","upstream_model":"internal","workload":"chat","subjects":["alice"],"allow_anonymous":anonymous},
+                    "public-embed":{"provider":"p","upstream_model":"internal","workload":"embedding","subjects":["alice"],"allow_anonymous":anonymous}
+                }
             })).unwrap();
             let keys = KeyAuth::new(vec![
                 KeyCredential {
@@ -58,7 +61,7 @@ async fn inactive_keys_fail_before_admission_for_every_surface() {
                                 .uri("/v1/embeddings")
                                 .header("content-type", "application/json")
                                 .body(Body::from(
-                                    json!({"model":"public","input":"hello"}).to_string(),
+                                    json!({"model":"public-embed","input":"hello"}).to_string(),
                                 ))
                                 .unwrap(),
                             _ => request(surface, streaming),
@@ -143,7 +146,7 @@ async fn expiry_is_checked_after_a_slow_request_body_arrives() {
     .unwrap();
     let config = serde_json::from_value(json!({
         "providers":{"p":{"api":"chat-completions","base_url":format!("{}/v1",fixture.base)}},
-        "models":{"public":{"provider":"p","upstream_model":"internal","subjects":["alice"],"workloads":["chat"]}}
+        "models":{"public":{"provider":"p","upstream_model":"internal","subjects":["alice"],"workload":"chat"}}
     })).unwrap();
     let limit = ConcurrencyLimit::new(1).unwrap();
     let gateway =

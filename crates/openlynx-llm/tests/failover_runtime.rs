@@ -29,7 +29,7 @@ fn failover_configuration_is_accepted() {
     let config = serde_json::from_value::<Config>(json!({
         "providers":{"p":{"api":"chat-completions","base_url":"http://127.0.0.1:1/v1"}},
         "models":{"public":{"backends":[{"id":"primary","provider":"p","upstream_model":"private","priority":1}],
-            "workloads":["chat"],"max_attempts":2,"health":{"failure_threshold":2,"cooldown_ms":100}}}
+            "workload":"chat","max_attempts":2,"health":{"failure_threshold":2,"cooldown_ms":100}}}
     }));
     assert!(config.is_ok(), "{config:?}");
 }
@@ -184,7 +184,8 @@ fn configuration(upstreams: &[&Upstream], attempts: u32, health: Option<(u32, u6
     let backends: Vec<_> = upstreams.iter().enumerate().map(|(index, _)| {
         json!({"id":format!("b{index}"),"provider":format!("p{index}"),"upstream_model":"private","priority":index})
     }).collect();
-    let mut model = json!({"backends":backends,"max_attempts":attempts,"workloads":["chat"],"subjects":["alice"]});
+    let mut model =
+        json!({"backends":backends,"max_attempts":attempts,"workload":"chat","subjects":["alice"]});
     if let Some((threshold, cooldown)) = health {
         model["health"] = json!({"failure_threshold":threshold,"cooldown_ms":cooldown});
     }

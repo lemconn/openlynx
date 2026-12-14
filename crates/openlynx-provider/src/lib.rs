@@ -28,6 +28,16 @@ impl Api {
         }
     }
 
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::ChatCompletions => "Chat Completions",
+            Self::Responses => "Responses",
+            Self::Messages => "Messages",
+            Self::GenerateContent => "Generate Content",
+            Self::Embeddings => "Embeddings",
+        }
+    }
+
     pub const fn endpoint_suffix(self) -> &'static str {
         match self {
             Self::ChatCompletions => "/chat/completions",
@@ -84,21 +94,12 @@ pub struct Provider {
     pub models: &'static [ModelInfo],
     /// The first endpoint for each workload is the fallback for protocol conversion.
     pub endpoints: &'static [ProviderEndpoint],
-    pub auth: Auth,
 }
 
 impl Provider {
     pub fn endpoint_urls(&self) -> Vec<&'static str> {
         self.endpoints.iter().map(|endpoint| endpoint.url).collect()
     }
-}
-
-#[derive(Clone, Copy)]
-pub enum Auth {
-    /// Use the credential header specified by the selected wire protocol.
-    Protocol,
-    /// Use Authorization: Bearer for every wire API on this provider.
-    Bearer,
 }
 
 pub fn find(id: &str) -> Option<&'static Provider> {

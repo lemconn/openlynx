@@ -1473,7 +1473,6 @@ dependencies = [
 name = "openlynx-provider"
 version = "1.8.3"
 dependencies = [
- "anyhow",
  "serde",
  "serde_json",
 ]

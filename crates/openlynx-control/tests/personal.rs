@@ -1,6 +1,6 @@
 use openlynx_config::gateway::{MAX_CONFIG_BYTES, Mcp, Model, Provider};
 use openlynx_control::personal::{
-    MAX_CATALOG_BYTES, Store,
+    Store,
     activity::{LogEntry, LogKind, Settings},
     password::ConsolePassword,
 };
@@ -133,12 +133,13 @@ async fn offline_maintenance_preserves_resources_and_updates_password() {
         id: "deepseek".into(),
         api_key: "saved-provider".into(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
         name: None,
     });
     state.models.push(Model {
         id: "deepseek/chat".into(),
         alias: Some("fast".into()),
+        r#type: None,
         api_base: None,
         api_key: None,
     });
@@ -260,68 +261,44 @@ async fn password_changes_only_persist_salted_verifiers_outside_public_settings(
 }
 
 #[tokio::test]
-async fn provider_catalog_survives_restarts_public_updates_and_oversized_refreshes() {
+async fn provider_apis_and_model_type_roundtrip_across_sqlite_reopen() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("gateway.db");
     let mut store = Store::open(&path, || "client-key".into()).await.unwrap();
-    assert!(store.provider_catalog().await.unwrap().is_none());
-    let at_limit = format!("\"{}\"", "é".repeat((1_048_576 - 2) / 2));
-    assert_eq!(at_limit.len(), MAX_CATALOG_BYTES);
-    store.set_provider_catalog("{}").await.unwrap();
-    store.set_provider_catalog(&at_limit).await.unwrap();
-    assert!(matches!(
-        store.set_provider_catalog(&format!("{at_limit} ")).await,
-        Err(openlynx_control::Error::InvalidResource(_))
-    ));
-    let settings = store
-        .set_settings(Settings {
-            log_retention_days: 9,
-        })
-        .await
-        .unwrap();
-    assert_eq!(
-        serde_json::to_value(settings).unwrap(),
-        serde_json::json!({"log_retention_days": 9})
-    );
-    let mut config = store.load().await.unwrap();
-    config.keys.insert("extra".into(), "extra-key".into());
-    store.save(&config).await.unwrap();
-    store.set_console_password(None).await.unwrap();
+    let mut state = store.load().await.unwrap();
+    state.providers.push(Provider {
+        id: "openlynx-a1b2c3d4".into(),
+        name: Some("Lab".into()),
+        api_key: "lab-key".into(),
+        api_base: Some("https://lab.example/v1/chat/completions".into()),
+        apis: vec![
+            openlynx_config::gateway::Api::ChatCompletions,
+            openlynx_config::gateway::Api::Embeddings,
+        ],
+    });
+    state.models.push(Model {
+        id: "openlynx-a1b2c3d4/embed-v1".into(),
+        alias: None,
+        r#type: Some(openlynx_config::gateway::ModelType::Embedding),
+        api_base: None,
+        api_key: None,
+    });
+    store.save(&state).await.unwrap();
     store.close().await.unwrap();
 
     let mut store = Store::open(&path, || unreachable!()).await.unwrap();
-    assert!(store.provider_catalog().await.unwrap().as_deref() == Some(at_limit.as_str()));
-    assert_eq!(store.settings().await.unwrap().log_retention_days, 9);
-    assert_eq!(store.load().await.unwrap().keys["extra"], "extra-key");
-}
-
-#[tokio::test]
-async fn unreadable_catalog_cells_fall_back_and_can_be_replaced() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("gateway.db");
-    Store::open(&path, || "client-key".into())
-        .await
-        .unwrap()
-        .close()
-        .await
-        .unwrap();
-    for update in [
-        "UPDATE settings SET provider_catalog = printf('%.*c', 1048577, 'x')",
-        "UPDATE settings SET provider_catalog = CAST(x'ff' AS TEXT)",
-    ] {
-        let mut db = connect(&path).await;
-        sqlx::query(update).execute(&mut db).await.unwrap();
-        db.close().await.unwrap();
-
-        let mut store = Store::open(&path, || unreachable!()).await.unwrap();
-        assert!(store.provider_catalog().await.unwrap().is_none());
-        store.set_provider_catalog("[]").await.unwrap();
-        assert_eq!(
-            store.provider_catalog().await.unwrap().as_deref(),
-            Some("[]")
-        );
-        store.close().await.unwrap();
-    }
+    let reloaded = store.load().await.unwrap();
+    assert_eq!(
+        reloaded.providers[0].apis,
+        vec![
+            openlynx_config::gateway::Api::ChatCompletions,
+            openlynx_config::gateway::Api::Embeddings,
+        ]
+    );
+    assert_eq!(
+        reloaded.models[0].r#type,
+        Some(openlynx_config::gateway::ModelType::Embedding)
+    );
 }
 
 #[test]
@@ -384,7 +361,7 @@ async fn maintenance_open_requires_an_idle_initialized_database_and_preserves_ro
 }
 
 #[tokio::test]
-async fn custom_provider_name_edits_preserve_model_bindings_endpoint_and_auth_across_restarts() {
+async fn custom_provider_name_edits_preserve_model_bindings_and_endpoint_across_restarts() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("gateway.db");
     let mut store = Store::open(&path, || "original-key".into()).await.unwrap();
@@ -392,15 +369,14 @@ async fn custom_provider_name_edits_preserve_model_bindings_endpoint_and_auth_ac
     let providers = serde_json::json!([
         {"id":"deepseek","api_key":"built-in-key"},
         {"id":"native","api_key":"native-key","api_base":"https://native.test/v1/messages"},
-        {"id":"team","name":"研发网关","api_key":"header-key","api_base":"https://team.test/v1/chat/completions",
-            "auth":{"type":"header","name":"x-team-key"}},
-        {"id":"lab","api_key":"bearer-key","api_base":"https://lab.test/v1/responses",
-            "auth":{"type":"bearer"}}
+        {"id":"team","name":"研发网关","api_key":"header-key","api_base":"https://team.test/v1/chat/completions"},
+        {"id":"lab","api_key":"bearer-key","api_base":"https://lab.test/v1/responses"}
     ]);
     state.providers = serde_json::from_value(providers.clone()).unwrap();
     state.models.push(Model {
         id: "team/private".into(),
         alias: None,
+        r#type: None,
         api_base: None,
         api_key: None,
     });
@@ -408,19 +384,17 @@ async fn custom_provider_name_edits_preserve_model_bindings_endpoint_and_auth_ac
     store.close().await.unwrap();
 
     let mut db = connect(&path).await;
-    let rows: Vec<(String, Option<String>, Option<String>, Option<String>)> =
-        sqlx::query_as("SELECT api_key, api_base, auth, name FROM providers ORDER BY rowid")
+    let rows: Vec<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT api_key, api_base, name FROM providers ORDER BY rowid")
             .fetch_all(&mut db)
             .await
             .unwrap();
     let expected_rows = providers.as_array().unwrap();
     assert_eq!(rows.len(), expected_rows.len());
-    for ((key, endpoint, auth, name), expected) in rows.into_iter().zip(expected_rows) {
+    for ((key, endpoint, name), expected) in rows.into_iter().zip(expected_rows) {
         assert_eq!(key, expected["api_key"].as_str().unwrap());
         assert_eq!(endpoint.as_deref(), expected["api_base"].as_str());
         assert_eq!(name.as_deref(), expected["name"].as_str());
-        let auth = auth.map(|raw| serde_json::from_str::<serde_json::Value>(&raw).unwrap());
-        assert_eq!(auth.as_ref(), expected.get("auth"));
     }
     db.close().await.unwrap();
 
@@ -442,15 +416,15 @@ async fn custom_provider_name_edits_preserve_model_bindings_endpoint_and_auth_ac
 
 #[tokio::test]
 async fn malformed_or_oversized_custom_provider_metadata_leaves_the_database_untouched() {
-    for (auth, name) in [
-        (r#"{"type":"unknown"}"#.to_owned(), None),
+    for (apis, name) in [
+        (r#"["unknown-api"]"#.to_owned(), None),
         ("null".to_owned(), None),
         (
-            r#"{"type":"bearer"}"#.to_owned() + &" ".repeat(MAX_CONFIG_BYTES),
+            r#"["chat-completions"]"#.to_owned() + &" ".repeat(MAX_CONFIG_BYTES),
             None,
         ),
         (
-            r#"{"type":"bearer"}"#.to_owned(),
+            r#"["chat-completions"]"#.to_owned(),
             Some("x".repeat(MAX_CONFIG_BYTES)),
         ),
     ] {
@@ -464,10 +438,10 @@ async fn malformed_or_oversized_custom_provider_metadata_leaves_the_database_unt
             .unwrap();
         let mut db = connect(&path).await;
         sqlx::query(
-            "INSERT INTO providers (id, api_key, api_base, auth, name)
+            "INSERT INTO providers (id, api_key, api_base, apis, name)
              VALUES ('team', 'team-key', 'https://team.test/v1/chat/completions', ?, ?)",
         )
-        .bind(auth)
+        .bind(apis)
         .bind(name)
         .execute(&mut db)
         .await
@@ -496,7 +470,7 @@ async fn provider_snapshots_at_the_size_limit_can_be_reopened() {
         id: "deepseek".into(),
         api_key: String::new(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
         name: None,
     });
     let overhead = serde_json::to_vec(&state).unwrap().len();
@@ -525,12 +499,13 @@ async fn all_resources_roundtrip_and_invalid_replacement_keeps_the_previous_stat
         id: "deepseek".into(),
         api_key: "env.LITERAL".into(),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
         name: None,
     });
     state.models.push(Model {
         id: "deepseek/chat".into(),
         alias: None,
+        r#type: None,
         api_base: None,
         api_key: None,
     });
@@ -627,7 +602,7 @@ async fn refuses_oversize_durable_resources_and_save_before_replacing_rows() {
         id: "deepseek".into(),
         api_key: "x".repeat(MAX_CONFIG_BYTES),
         api_base: None,
-        auth: None,
+        apis: Vec::new(),
         name: None,
     });
     assert!(store.save(&state).await.is_err());
@@ -1039,7 +1014,7 @@ async fn model_aliases_persist_across_reopen_and_normalize_identical_names() {
         name: Some("Lab".into()),
         api_key: "upstream-key".into(),
         api_base: Some("https://lab.example/v1/chat/completions".into()),
-        auth: None,
+        apis: Vec::new(),
     });
     openlynx_control::personal::resources::edit(
         &mut state,
