@@ -1,25 +1,62 @@
-# OpenLynx
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/openlynx-wordmark-dark.svg">
+    <img alt="OpenLynx" src="docs/assets/openlynx-wordmark-light.svg" width="280">
+  </picture>
+</p>
 
-[English](README.md)
+<p align="center">单个二进制即可运行的自托管 LLM 与 MCP 网关。</p>
 
-OpenLynx 是面向个人开发者的自托管 LLM 和 MCP 网关。一个可执行文件在 `127.0.0.1:19530` 上提供模型 API 和工具代理。SQLite 模式的内嵌控制台用于管理厂商、模型和客户端密钥，查看模型请求日志。MCP 服务可通过 YAML 或本地 SQLite 管理 API 配置。
+<p align="center">
+  <a href="https://github.com/lemconn/openlynx/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lemconn/openlynx"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/lemconn/openlynx"></a>
+</p>
 
-## 启动
+<p align="center">
+  <a href="README.md">English</a> · 简体中文 · <a href="docs/standalone/rust-serve.zh.md">使用文档</a> · <a href="https://github.com/lemconn/openlynx/releases">版本发布</a>
+</p>
 
-| 命令 | 适用场景 |
+## 特性
+
+- **单个二进制，自带本地控制台。** 网关、管理 API 和 Web 控制台共用 `127.0.0.1:19530`，配置和请求日志保存在本地 SQLite 数据库中。
+- **多协议客户端。** 支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 Gemini generateContent，上游协议不同时自动转换请求，同时支持 OpenAI 兼容的 Embeddings。
+- **内置与自定义厂商。** 内置 Anthropic、DeepSeek、Google 和 OpenAI，支持上述任一协议的上游都可以作为自定义厂商接入。
+- **MCP 网关。** 每个 MCP 服务通过 `/mcp/{id}` 提供，按工具名白名单控制，与模型请求共用客户端密钥。
+- **三种运行方式。** 在控制台中管理全部配置、通过 YAML 文件启动，或在命令行直接运行单个模型。
+- **后台运行与自更新。** `openlynx start` 在后台运行网关，`openlynx upgrade` 下载并校验新版本后完成升级。
+
+## 安装
+
+macOS 和 Linux：
+
+```sh
+curl -fsSL https://get.lemconn.com/openlynx.sh | sh
+```
+
+Windows（PowerShell）：
+
+```powershell
+irm https://get.lemconn.com/openlynx.ps1 | iex
+```
+
+也可以在 [Releases](https://github.com/lemconn/openlynx/releases) 页面下载预编译的二进制文件。已安装后运行 `openlynx upgrade` 即可升级。
+
+## 快速开始
+
+1. 运行 `openlynx`，在浏览器打开 `http://127.0.0.1:19530/`。
+2. 在 **模型 → 厂商** 中连接厂商并添加模型。
+3. 在 **密钥** 中复制客户端密钥。
+4. 客户端填写 `http://127.0.0.1:19530/v1` 和复制的密钥。
+
+## 运行方式
+
+| 命令 | 说明 |
 |---|---|
-| `openlynx` | 在浏览器打开 `http://127.0.0.1:19530/` 进入本地控制台。配置存入 `~/.openlynx/data/openlynx.db`，保存即生效。 |
-| `openlynx start` | 在后台启动个人 SQLite 网关（通过 `stop`、`status`、`restart` 管理），日志写入 `~/.openlynx/logs/openlynx.log`。 |
-| `openlynx --config gateway.yaml` | 代理文件中定义的模型和 MCP 工具。修改文件后重启生效。 |
-| `openlynx --model deepseek/deepseek-flash` | 临时验证一个模型。先设置 `DEEPSEEK_API_KEY`，客户端请求的模型名为 `deepseek-flash`。 |
+| `openlynx` | 前台运行网关和 Web 控制台。使用 `openlynx start` 在后台运行，并通过 `stop`、`status` 或 `restart` 管理。 |
+| `openlynx --config gateway.yaml` | 按 YAML 文件中声明的模型和 MCP 服务启动。 |
+| `openlynx --model deepseek/deepseek-flash` | 运行单个模型，上游密钥读取 `DEEPSEEK_API_KEY`。 |
 
-`openlynx serve` 接受相同的启动参数。SQLite 模式可在控制台的 **密钥 → 复制密钥** 中获取默认客户端密钥。使用 `--config` 或 `--model` 时，在同一根地址可查看当前配置的 JSON 端点目录，交互终端也会在启动时显示本机接入地址。
-
-使用 `--model` 或 `--config` 时，若未指定客户端密钥，网关会在终端显示一次临时密钥，进程退出后即失效。后台运行时请设置 `OPENLYNX_CLIENT_KEY`，或在 YAML 中声明 `keys`。非空的 YAML 密钥列表优先。厂商的上游凭证单独配置。
-
-### 配置示例
-
-下面的配置提供一个自定义对话模型和一个 Streamable HTTP MCP 服务，只开放其中的 `search` 工具。`api_base` 是模型的完整上游端点。自定义模型可使用裸 ID 或加 `openlynx/` 前缀，两种写法对应相同的客户端模型名。
+最小 YAML 示例：
 
 ```yaml
 models:
@@ -33,37 +70,24 @@ mcps:
     allowed_tools: [search]
 ```
 
-执行 `openlynx --config gateway.yaml` 后，LLM 客户端使用 `http://127.0.0.1:19530/v1` 和模型名 `my-chat`。MCP 客户端使用 `http://127.0.0.1:19530/mcp/docs` 和同一个网关密钥。内置厂商包括 Anthropic、DeepSeek、Google 和 OpenAI，各厂商支持的协议见使用指南。[网关使用指南](docs/standalone/rust-serve.zh.md) · [完整 YAML 示例](docs/standalone/openlynx.yaml)
+[完整 YAML 示例](docs/standalone/openlynx.yaml)
 
-## 安装
+## 文档
 
-从 OpenLynx `v2.0.0` 发布起，可使用以下命令安装。脚本会下载适合当前平台的最新版本，验证 SHA-256 校验和，然后安装到当前用户目录。
+- [网关使用指南](docs/standalone/rust-serve.zh.md)
+- [MCP 使用指南](docs/standalone/rust-mcp.zh.md)
 
-**macOS 和 Linux**
+贡献者参考：[架构](docs/design/architecture.md) · [SQLite 表结构](docs/database/schema.md) · [测试](docs/testing/README.md) · [发布流程](docs/release.md)
 
-```sh
-curl -fsSL https://get.lemconn.com/openlynx.sh | sh
-```
+## 从源码构建
 
-**Windows PowerShell**
-
-```powershell
-irm https://get.lemconn.com/openlynx.ps1 | iex
-```
-
-如需指定版本，可在运行安装命令前执行 `export VERSION=v2.0.0`（macOS 或 Linux）或 `$env:VERSION = 'v2.0.0'`（PowerShell）。[Unix 安装脚本](scripts/install.sh) · [Windows 安装脚本](scripts/install.ps1)
-
-手动安装时，选择以 `openlynx-` 开头、与当前平台匹配的文件，并对照同版本的 `SHA256SUMS.txt` 校验。每个二进制文件都内嵌控制台。[发布下载页](https://github.com/lemconn/openlynx/releases)
-
-安装后可直接运行 `openlynx upgrade`（或 `openlynx upgrade --check` / `openlynx upgrade --version X.Y.Z`）下载、校验 SHA-256 并就地升级二进制；如果后台网关正在运行，升级后会自动重启切换到新版本。
-
-使用源码构建时，安装 Rust、Node.js 和 pnpm，然后在仓库根目录执行以下命令。
+需要 Rust 1.89 及以上、Node.js 和 pnpm。
 
 ```sh
 make build
 ./target/release/openlynx
 ```
 
-可在控制台的**设置**中设置、修改或移除密码。如果忘记密码，停服后在本机执行 `openlynx console passwd` 可设置新密码，执行 `openlynx console passwd --clear` 可移除密码。[控制台密码](docs/standalone/rust-serve.zh.md#控制台密码)
+## 许可证
 
-[架构](docs/design/architecture.md) · [SQLite 表结构](docs/database/schema.md) · [测试](docs/testing/README.md) · [发布流程](docs/release.md) · [Apache 2.0 许可证](LICENSE)
+[Apache License 2.0](LICENSE)
