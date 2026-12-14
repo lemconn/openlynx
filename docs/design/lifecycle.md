@@ -1,6 +1,6 @@
 # 配置生效与请求生命周期
 
-`Host<GatewayRuntime>` 管理当前运行代际。每代同时包含 LLM 与 MCP 运行时。HTTP 监听、共享并发容量及 SQLite 工作线程由根包持有，更新路由时可继续使用这些进程级资源。[网关装配](../../src/bootstrap.rs) · [内核所有权契约](../../crates/openlynx-kernel/README_CN.md)
+`Host<GatewayRuntime>` 管理当前运行代际。每代同时包含 LLM 与 MCP 运行时。HTTP 监听、共享并发容量及 SQLite 工作线程由根包持有，更新路由时可继续使用这些进程级资源。[网关装配](../../src/bootstrap.rs) · [内核所有权契约](../../crates/openlynx-kernel/README.zh.md)
 
 ## 一次控制台编辑如何生效
 

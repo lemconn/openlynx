@@ -1,6 +1,6 @@
 # MCP tools with OpenLynx
 
-[中文](rust-mcp_CN.md)
+[中文](rust-mcp.zh.md)
 
 OpenLynx exposes each configured MCP service at `/mcp/{id}` over Streamable HTTP. Define services under `mcps` in YAML and start the gateway with `openlynx --config gateway.yaml`. In SQLite mode, create a service with `POST /console/api/v1/mcps`. LLM and MCP requests use the same gateway client keys. [Gateway modes and keys](rust-serve.md)
 

@@ -1,6 +1,6 @@
 # OpenLynx
 
-[简体中文](README_CN.md)
+[简体中文](README.zh.md)
 
 OpenLynx is a self-hosted LLM and MCP gateway for developers. One executable serves your model clients and tools on `127.0.0.1:19530`. The embedded SQLite console manages providers, models and client keys and shows model request logs. Configure MCP services in YAML or through the local SQLite management API.
 

@@ -1,6 +1,6 @@
 # OpenLynx gateway guide
 
-[中文](rust-serve_CN.md)
+[中文](rust-serve.zh.md)
 
 ## Personal SQLite gateway
 

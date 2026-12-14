@@ -1,6 +1,6 @@
 # OpenLynx 网关架构
 
-OpenLynx 在一个进程中提供 LLM 和 MCP 网关。默认启动方式使用个人 SQLite 数据库，并在同一地址提供内嵌的 Web 控制台。根包负责选择配置来源、组装运行时和监听 HTTP。内核负责发布完整配置代际，让已开始的请求可以继续使用原配置。[运行指南](../standalone/rust-serve_CN.md)
+OpenLynx 在一个进程中提供 LLM 和 MCP 网关。默认启动方式使用个人 SQLite 数据库，并在同一地址提供内嵌的 Web 控制台。根包负责选择配置来源、组装运行时和监听 HTTP。内核负责发布完整配置代际，让已开始的请求可以继续使用原配置。[运行指南](../standalone/rust-serve.zh.md)
 
 ## 启动与配置
 
@@ -30,7 +30,7 @@ SQLite 首次启动时将生成的客户端密钥保存在数据库中。文件�
 | `openlynx-authn`、`openlynx-authz` | 客户端凭证匹配、出站认证参数以及身份对资源的操作授权 |
 | `openlynx-limit`、`openlynx-balance` | 并发准入、用量窗口和上游选择算法，供工作负载运行时调用 |
 
-个人网关为每个模型、每个 MCP 服务各配置一个上游目标。客户端密钥映射到本机调用身份，模型与 MCP 服务分别进行资源授权。LLM 和 MCP 工具请求共用进程级并发容量，默认 64，可通过 `--concurrency` 调整。上游密钥来自服务或厂商配置。[运行时装配](../../src/bootstrap.rs) · [MCP 指南](../standalone/rust-mcp_CN.md)
+个人网关为每个模型、每个 MCP 服务各配置一个上游目标。客户端密钥映射到本机调用身份，模型与 MCP 服务分别进行资源授权。LLM 和 MCP 工具请求共用进程级并发容量，默认 64，可通过 `--concurrency` 调整。上游密钥来自服务或厂商配置。[运行时装配](../../src/bootstrap.rs) · [MCP 指南](../standalone/rust-mcp.zh.md)
 
 ## SQLite、控制台与生效顺序
 
