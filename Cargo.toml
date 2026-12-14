@@ -2,6 +2,7 @@
 name = "openlynx"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 description = "OpenLynx AI Gateway"
@@ -66,6 +67,7 @@ members = [
 [workspace.package]
 version = "1.8.3"
 edition = "2024"
+rust-version = "1.89"
 license = "Apache-2.0"
 repository = "https://github.com/lemconn/openlynx"
 

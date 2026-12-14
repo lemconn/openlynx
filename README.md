@@ -1,25 +1,62 @@
-# OpenLynx
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/openlynx-wordmark-dark.svg">
+    <img alt="OpenLynx" src="docs/assets/openlynx-wordmark-light.svg" width="280">
+  </picture>
+</p>
 
-[简体中文](README.zh.md)
+<p align="center">A self-hosted LLM and MCP gateway in a single binary.</p>
 
-OpenLynx is a self-hosted LLM and MCP gateway for developers. One executable serves your model clients and tools on `127.0.0.1:19530`. The embedded SQLite console manages providers, models and client keys and shows model request logs. Configure MCP services in YAML or through the local SQLite management API.
+<p align="center">
+  <a href="https://github.com/lemconn/openlynx/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lemconn/openlynx"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/lemconn/openlynx"></a>
+</p>
 
-## Start the gateway
+<p align="center">
+  English · <a href="README.zh.md">简体中文</a> · <a href="docs/standalone/rust-serve.md">Documentation</a> · <a href="https://github.com/lemconn/openlynx/releases">Releases</a>
+</p>
 
-| Command | Use it for |
+## Features
+
+- **One binary, local console.** The gateway, management API and web console share `127.0.0.1:19530`. Configuration and request logs are stored in a local SQLite database.
+- **Multi-protocol clients.** Accepts OpenAI Chat Completions, OpenAI Responses, Anthropic Messages and Gemini generateContent, and converts requests when the upstream uses a different protocol. OpenAI-compatible embeddings are also supported.
+- **Built-in and custom providers.** Anthropic, DeepSeek, Google and OpenAI are built in. Any upstream that speaks a supported protocol can be added as a custom provider.
+- **MCP gateway.** Each MCP service is exposed at `/mcp/{id}` with an explicit tool allowlist and uses the same client keys as model requests.
+- **Three ways to run.** Manage everything in the console, serve a YAML file, or serve a single model from the command line.
+- **Background mode and self-upgrade.** `openlynx start` runs the gateway in the background, and `openlynx upgrade` installs a verified newer release.
+
+## Installation
+
+macOS and Linux:
+
+```sh
+curl -fsSL https://get.lemconn.com/openlynx.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+irm https://get.lemconn.com/openlynx.ps1 | iex
+```
+
+Prebuilt binaries are also available on the [Releases](https://github.com/lemconn/openlynx/releases) page. Run `openlynx upgrade` to update an existing installation.
+
+## Quick start
+
+1. Run `openlynx` and open `http://127.0.0.1:19530/` in your browser.
+2. Under **Models → Providers**, connect a provider and add models.
+3. Under **Keys**, copy the client key.
+4. Point your client at `http://127.0.0.1:19530/v1` and use the copied key.
+
+## Ways to run
+
+| Command | Mode |
 |---|---|
-| `openlynx` | Open `http://127.0.0.1:19530/` to enter the local console. Changes are saved in `~/.openlynx/data/openlynx.db` and take effect immediately. |
-| `openlynx start` | Run the personal SQLite gateway in the background (`stop`, `status` and `restart` manage it). Logs go to `~/.openlynx/logs/openlynx.log`. |
-| `openlynx --config gateway.yaml` | Serve the models and MCP tools declared in a file. Restart to read changes. |
-| `openlynx --model deepseek/deepseek-flash` | Try a single model. Set `DEEPSEEK_API_KEY` first. Clients request `deepseek-flash`. |
+| `openlynx` | Run the gateway and web console in the foreground. Use `openlynx start` to run it in the background, and `stop`, `status` or `restart` to manage it. |
+| `openlynx --config gateway.yaml` | Serve the models and MCP services declared in a YAML file. |
+| `openlynx --model deepseek/deepseek-flash` | Serve a single model. The upstream key is read from `DEEPSEEK_API_KEY`. |
 
-`openlynx serve` accepts the same options. In SQLite mode, open **Keys → Copy key** to obtain the default client key. With `--config` or `--model`, open the same root URL for a JSON index of the configured endpoints. Interactive startup also prints their local URLs.
-
-With `--model` or `--config`, the gateway prints a temporary client key once in the terminal unless you supply one. It expires when the process exits. For unattended use, set `OPENLYNX_CLIENT_KEY` or declare `keys` in YAML. A nonempty YAML key list takes precedence. Your provider uses its own upstream credential.
-
-### Example configuration
-
-This file exposes a custom chat model and one tool from a Streamable HTTP MCP server. `api_base` is the complete upstream model endpoint. A bare model ID and its `openlynx/` spelling expose the same client name.
+A minimal YAML file:
 
 ```yaml
 models:
@@ -33,37 +70,24 @@ mcps:
     allowed_tools: [search]
 ```
 
-Start with `openlynx --config gateway.yaml`. Point an LLM client at `http://127.0.0.1:19530/v1` and select `my-chat`. Point an MCP client at `http://127.0.0.1:19530/mcp/docs` and use the same gateway key. The built-in provider catalog covers Anthropic, DeepSeek, Google and OpenAI. The guide lists the endpoints supported by each provider. [Gateway guide](docs/standalone/rust-serve.md) · [Complete YAML example](docs/standalone/openlynx.yaml)
+[Complete YAML example](docs/standalone/openlynx.yaml)
 
-## Installation
+## Documentation
 
-Starting with the OpenLynx `v2.0.0` release, the installer downloads the latest binary for your platform, verifies its SHA-256 checksum and installs it for your user account.
+- [Gateway guide](docs/standalone/rust-serve.md)
+- [MCP guide](docs/standalone/rust-mcp.md)
 
-**macOS and Linux**
+For contributors: [Architecture](docs/design/architecture.md) · [SQLite schema](docs/database/schema.md) · [Testing](docs/testing/README.md) · [Release process](docs/release.md)
 
-```sh
-curl -fsSL https://get.lemconn.com/openlynx.sh | sh
-```
+## Build from source
 
-**Windows PowerShell**
-
-```powershell
-irm https://get.lemconn.com/openlynx.ps1 | iex
-```
-
-To pin a release, run `export VERSION=v2.0.0` on macOS or Linux, or `$env:VERSION = 'v2.0.0'` in PowerShell, before installing. [Unix installer](scripts/install.sh) · [Windows installer](scripts/install.ps1)
-
-For a manual installation, choose the file starting with `openlynx-` for your platform and verify it against `SHA256SUMS.txt`. Each binary includes the console. [Release downloads](https://github.com/lemconn/openlynx/releases)
-
-Once installed, run `openlynx upgrade` (or `openlynx upgrade --check` / `openlynx upgrade --version X.Y.Z`) to download, SHA-256 verify and replace the binary in place; if a background gateway is running, it restarts onto the new binary automatically.
-
-To build this checkout with Rust, Node.js and pnpm installed, run the following from the repository root.
+Requires Rust 1.89 or later, Node.js and pnpm.
 
 ```sh
 make build
 ./target/release/openlynx
 ```
 
-Set, change or remove the optional console password in **Settings**. If you forget it, stop the gateway and run `openlynx console passwd` to set a new password or `openlynx console passwd --clear` to remove it. [Console password](docs/standalone/rust-serve.md#console-password)
+## License
 
-[Architecture](docs/design/architecture.md) · [SQLite schema](docs/database/schema.md) · [Testing](docs/testing/README.md) · [Release process](docs/release.md) · [Apache 2.0 license](LICENSE)
+[Apache License 2.0](LICENSE)
