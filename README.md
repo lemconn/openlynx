@@ -1,8 +1,10 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/openlynx-wordmark-dark.svg">
+  <a href="https://github.com/lemconn/openlynx#gh-light-mode-only">
     <img alt="OpenLynx" src="docs/assets/openlynx-wordmark-light.svg" width="280">
-  </picture>
+  </a>
+  <a href="https://github.com/lemconn/openlynx#gh-dark-mode-only">
+    <img alt="OpenLynx" src="docs/assets/openlynx-wordmark-dark.svg" width="280">
+  </a>
 </p>
 
 <p align="center">A self-hosted LLM and MCP gateway in a single binary.</p>
