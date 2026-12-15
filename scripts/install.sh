@@ -9,7 +9,7 @@ fail() { printf '%s\n' "$*" >&2; exit 1; }
 case "${1:-}" in
     -h|--help)
         printf '%s\n' 'Install OpenLynx for the current user.' \
-            '  curl -fsSL https://get.lemconn.com/openlynx.sh | sh' \
+            '  curl -fsSL https://openlynx.lemconn.com/install.sh | sh' \
             'VERSION=X.Y.Z selects a release (default: latest).' \
             'OPENLYNX_INSTALL_DIR selects the directory (default: ~/.local/bin).' \
             'DRY_RUN=1 prints the download and install paths.'

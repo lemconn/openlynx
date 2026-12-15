@@ -32,13 +32,13 @@
 macOS and Linux:
 
 ```sh
-curl -fsSL https://get.lemconn.com/openlynx.sh | sh
+curl -fsSL https://openlynx.lemconn.com/install.sh | sh
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://get.lemconn.com/openlynx.ps1 | iex
+irm https://openlynx.lemconn.com/install.ps1 | iex
 ```
 
 Prebuilt binaries are also available on the [Releases](https://github.com/lemconn/openlynx/releases) page. Run `openlynx upgrade` to update an existing installation.
