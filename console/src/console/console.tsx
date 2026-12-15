@@ -1,12 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronRight, Copy as CopyIcon, Database, FileText, Grid2X2, House, KeyRound, LogOut,
-  Menu, Moon, PanelLeft, RefreshCw, Search, Settings2, Sun,
+  FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Settings2, Sun,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "../lib/messages";
-import { getVersion, signOut, type ResourceKind, type Session } from "./api";
+import { getVersion, listResources, signOut, type ResourceKind, type Session } from "./api";
 import { OpenLynxWordmark } from "./brand-logo";
 import { CommandPalette } from "./command-palette";
 import { copy, type Copy } from "./copy";
@@ -17,7 +16,6 @@ import { SessionGate } from "./session";
 import { Settings } from "./settings";
 import { useTheme, type ThemeMode } from "./theme";
 import { ToastProvider } from "./toast";
-import { useToast } from "./toast-context";
 import "./console.css";
 
 const resourcePages: [string, ResourceKind][] = [
@@ -91,7 +89,6 @@ function Workspace({
   toggleTheme: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const [railCollapsed, setRailCollapsed] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [logoutState, setLogoutState] = useState<"idle" | "busy" | "failed">("idle");
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -99,9 +96,14 @@ function Workspace({
   const gPending = useRef(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const client = useQueryClient();
-  const notify = useToast();
-  const fetching = useIsFetching({ queryKey: ["console"] });
+  const modelsQuery = useQuery({
+    queryKey: ["console", "list", "models"],
+    queryFn: ({ signal }) => listResources("models", signal),
+  });
+  const keysQuery = useQuery({
+    queryKey: ["console", "list", "keys"],
+    queryFn: ({ signal }) => listResources("keys", signal),
+  });
   const version = useQuery({
     queryKey: ["console", "version"],
     queryFn: ({ signal }) => getVersion(signal),
@@ -134,7 +136,7 @@ function Workspace({
   useEffect(() => {
     if (!menuOpen) return;
     sidebar.current?.querySelector<HTMLAnchorElement>('nav [aria-current="page"]')?.focus();
-    const desktop = window.matchMedia("(min-width: 721px)");
+    const desktop = window.matchMedia("(min-width: 901px)");
     const closeOnDesktop = () => { if (desktop.matches) setMenuOpen(false); };
     desktop.addEventListener("change", closeOnDesktop);
     const opener = menuButton.current;
@@ -160,10 +162,6 @@ function Workspace({
       const typing = Boolean(target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) || Boolean(document.querySelector("dialog[open]"));
       if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
-      if (key === "[") {
-        setRailCollapsed(prev => !prev);
-        return;
-      }
       if (gPending.current) {
         gPending.current = false;
         const map: Record<string, string> = { o: "/", m: "/models", k: "/keys", l: "/logs", s: "/settings" };
@@ -185,61 +183,72 @@ function Workspace({
     }
   }, [location.pathname, location.search, location.state, navigate]);
 
+  const shortcutLabel = /Mac/.test(navigator.platform) ? "⌘K" : "Ctrl K";
+
   const nav = (
     <>
       <div className="brand-row">
         <Link className="brand-link" to="/" aria-label="OpenLynx" onClick={() => setMenuOpen(false)}>
-          <OpenLynxWordmark collapsed={railCollapsed && !menuOpen} />
+          <OpenLynxWordmark />
         </Link>
-        {version.data && <span className="brand-badge" title={version.data.version}>v{version.data.version}</span>}
-      </div>
-
-      <div className="gw-card" title={`${c.gatewayOnline} · ${hostLabel}`}>
-        <div className="gw-head">
-          <span className="pulse" aria-hidden="true" />
-          <span>{c.gatewayOnline}</span>
-        </div>
-        <div className="gw-addr">
-          <span>{hostLabel}</span>
-          <button
-            className="icon-button sm"
-            type="button"
-            aria-label={c.copy}
-            onClick={() => {
-              navigator.clipboard?.writeText(origin + "/v1").then(() => notify(c.copied)).catch(() => {});
-            }}
-          >
-            <CopyIcon />
-          </button>
-        </div>
-        <div className="gw-meta">
-          <span><Database />SQLite</span>
-          <span>{c.llmGateway}</span>
-        </div>
+        <button
+          type="button"
+          className="kbd-pill"
+          aria-label={c.commandPalette}
+          title={c.commandPalette}
+          onClick={() => setPaletteOpen(true)}
+        >
+          {shortcutLabel}
+        </button>
       </div>
 
       <nav aria-label={c.menu}>
-        <div className="nav-label first">{c.workspace}</div>
-        <NavLink to="/" end onClick={() => setMenuOpen(false)} title={c.overview}>
+        <NavLink to="/" end onClick={() => setMenuOpen(false)} title={`${c.overview} (G O)`}>
           <House /><span className="nav-text">{c.overview}</span>
         </NavLink>
-        <div className="nav-label">{c.gatewayGroup}</div>
-        <NavLink to="/models" onClick={() => setMenuOpen(false)} title={c.models}>
-          <Grid2X2 /><span className="nav-text">{c.models}</span>
-        </NavLink>
-        <NavLink to="/keys" onClick={() => setMenuOpen(false)} title={c.keys}>
-          <KeyRound /><span className="nav-text">{c.keys}</span>
-        </NavLink>
-        <div className="nav-label">{c.system}</div>
-        <NavLink to="/logs" onClick={() => setMenuOpen(false)} title={c.logs}>
+
+        <div className="nav-label">{c.resourcesGroup}</div>
+        <div className="nav-row">
+          <NavLink to="/models" onClick={() => setMenuOpen(false)} title={`${c.models} (G M)`}>
+            <Grid2X2 /><span className="nav-text">{c.models}</span>
+          </NavLink>
+          {modelsQuery.data !== undefined && (
+            <span className="nav-count num" aria-hidden="true">{modelsQuery.data.length}</span>
+          )}
+        </div>
+        <div className="nav-row">
+          <NavLink to="/keys" onClick={() => setMenuOpen(false)} title={`${c.keys} (G K)`}>
+            <KeyRound /><span className="nav-text">{c.keys}</span>
+          </NavLink>
+          {keysQuery.data !== undefined && (
+            <span className="nav-count num" aria-hidden="true">{keysQuery.data.length}</span>
+          )}
+        </div>
+
+        <div className="nav-label">{c.activityGroup}</div>
+        <NavLink to="/logs" onClick={() => setMenuOpen(false)} title={`${c.logs} (G L)`}>
           <FileText /><span className="nav-text">{c.logs}</span>
         </NavLink>
-        <NavLink to="/settings" onClick={() => setMenuOpen(false)} title={c.settings}>
+
+        <div className="nav-spacer" />
+
+        <NavLink to="/settings" onClick={() => setMenuOpen(false)} title={`${c.settings} (G S)`}>
           <Settings2 /><span className="nav-text">{c.settings}</span>
         </NavLink>
       </nav>
 
       <div className="rail-foot">
+        <div className="status-card" title={`${c.gatewayOnline} · ${hostLabel}`}>
+          <div className="status-row">
+            <span className="status-indicator">
+              <span className="pulse" aria-hidden="true" />
+              <span>{c.gatewayOnline}</span>
+            </span>
+            {version.data && <span className="brand-badge" title={version.data.version}>v{version.data.version}</span>}
+          </div>
+          <div className="status-meta">{hostLabel}</div>
+        </div>
+
         <div className="rail-controls">
           {language}
           <div className="rail-actions">
@@ -270,56 +279,31 @@ function Workspace({
   );
 
   return (
-    <div className={"app" + (menuOpen ? " nav-open" : "") + (railCollapsed ? " rail-collapsed" : "")}>
+    <div className={"app" + (menuOpen ? " nav-open" : "")}>
       {menuOpen && <button className="nav-shade" aria-label={c.close} onClick={() => setMenuOpen(false)} />}
       <aside ref={sidebar} id="sidebar">{nav}</aside>
       <div className="main-shell" inert={menuOpen}>
-        <header className="topbar">
-          <div className="topbar-left">
-            <button
-              ref={menuButton}
-              className="icon-button mobile-toggle"
-              aria-label={c.menu}
-              aria-controls="sidebar"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              <Menu />
-            </button>
-            <button
-              className="icon-button desktop-only"
-              type="button"
-              aria-label={c.toggleSidebar}
-              title={`${c.toggleSidebar} ([)`}
-              onClick={() => setRailCollapsed(prev => !prev)}
-            >
-              <PanelLeft />
-            </button>
-            <div className="breadcrumb">
-              <span>{c.workspace}</span><ChevronRight /><strong>{title}</strong>
-            </div>
-          </div>
-          <div className="actions">
-            <span className="live-pill"><i aria-hidden="true" />15s</span>
-            <button
-              className="search-button"
-              type="button"
-              aria-label={c.commandPalette}
-              onClick={() => setPaletteOpen(true)}
-            >
-              <Search /><span>{c.searchLogs}</span>
-              <kbd>{/Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K"}</kbd>
-            </button>
-            <button
-              className="button primary"
-              type="button"
-              disabled={fetching > 0}
-              onClick={() => void client.invalidateQueries({ queryKey: ["console"] })}
-            >
-              <RefreshCw className={fetching > 0 ? "spin" : undefined} />{c.refresh}
-            </button>
-          </div>
-        </header>
+        <div className="mobile-bar">
+          <button
+            ref={menuButton}
+            className="icon-button mobile-toggle"
+            aria-label={c.menu}
+            aria-controls="sidebar"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            <Menu />
+          </button>
+          <span className="mobile-title">OpenLynx</span>
+          <button
+            type="button"
+            className="kbd-pill"
+            aria-label={c.commandPalette}
+            onClick={() => setPaletteOpen(true)}
+          >
+            {shortcutLabel}
+          </button>
+        </div>
         <main key={location.pathname}>
           <Routes>
             <Route index element={<Overview c={c} locale={locale} passwordSet={session.password_set} />} />
@@ -352,7 +336,6 @@ function Workspace({
         c={c}
         resolvedTheme={resolvedTheme}
         toggleTheme={toggleTheme}
-        toggleRail={() => setRailCollapsed(prev => !prev)}
       />
     </div>
   );

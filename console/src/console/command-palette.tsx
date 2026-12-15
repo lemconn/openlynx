@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Building2, Copy as CopyIcon, FileText, Grid2X2, House, KeyRound, Moon, PanelLeft, Search, Settings2, Sun,
+  Building2, Copy as CopyIcon, FileText, Grid2X2, House, KeyRound, Moon, Search, Settings2, Sun,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import type { Copy } from "./copy";
@@ -20,7 +20,6 @@ interface PaletteProps {
   c: Copy;
   resolvedTheme: "dark" | "light";
   toggleTheme: () => void;
-  toggleRail: () => void;
 }
 
 export function CommandPalette({
@@ -36,7 +35,6 @@ function CommandPaletteDialog({
   c,
   resolvedTheme,
   toggleTheme,
-  toggleRail,
 }: PaletteProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -69,11 +67,7 @@ function CommandPaletteDialog({
       icon: resolvedTheme === "dark" ? <Sun /> : <Moon />,
       run: toggleTheme,
     },
-    {
-      id: "act-rail", group: c.quickActions, label: c.toggleSidebar, hint: "[",
-      icon: <PanelLeft />, run: toggleRail,
-    },
-  ], [c, navigate, notify, origin, resolvedTheme, toggleRail, toggleTheme]);
+  ], [c, navigate, notify, origin, resolvedTheme, toggleTheme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
