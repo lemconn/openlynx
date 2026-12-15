@@ -32,13 +32,13 @@
 macOS 和 Linux：
 
 ```sh
-curl -fsSL https://get.lemconn.com/openlynx.sh | sh
+curl -fsSL https://openlynx.lemconn.com/install.sh | sh
 ```
 
 Windows（PowerShell）：
 
 ```powershell
-irm https://get.lemconn.com/openlynx.ps1 | iex
+irm https://openlynx.lemconn.com/install.ps1 | iex
 ```
 
 也可以在 [Releases](https://github.com/lemconn/openlynx/releases) 页面下载预编译的二进制文件。已安装后运行 `openlynx upgrade` 即可升级。

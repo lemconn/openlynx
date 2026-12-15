@@ -2,7 +2,7 @@
 .SYNOPSIS
 Installs the OpenLynx CLI for the current Windows user.
 .EXAMPLE
-irm https://get.lemconn.com/openlynx.ps1 | iex
+irm https://openlynx.lemconn.com/install.ps1 | iex
 .NOTES
 Set $env:VERSION to X.Y.Z or vX.Y.Z to select a release (default: latest).
 Set $env:OPENLYNX_INSTALL_DIR to choose the destination or $env:DRY_RUN to 1 to preview.
