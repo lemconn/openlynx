@@ -52,6 +52,7 @@ export function ResourceForm({
   c,
   onSave,
   onNamePreview,
+  onSwitchToProvider,
   cancel,
 }: {
   kind: ResourceKind;
@@ -63,6 +64,7 @@ export function ResourceForm({
   c: Copy;
   onSave: (body: object) => void;
   onNamePreview?: (name: string) => void;
+  onSwitchToProvider?: () => void;
   cancel: () => void;
 }) {
   const initialEndpoint = row?.api_base ? splitSavedEndpoint(row.api_base) : { baseUrl: "", api: "chat-completions" as ApiId };
@@ -198,6 +200,14 @@ export function ResourceForm({
       className={"resource-form" + (customProvider ? " custom-provider-form" : createModel ? " custom-model-form" : "")}
     >
       <fieldset className="resource-fields" disabled={busy}>
+        {createModel && customEndpointModel && onSwitchToProvider && (
+          <p className="form-note">
+            {c.preferProviderHint}{" "}
+            <button type="button" className="inline-link" onClick={onSwitchToProvider}>
+              {c.addProvider}
+            </button>
+          </p>
+        )}
         {customProvider ? (
           <label>
             {c.providerName}
@@ -244,13 +254,11 @@ export function ResourceForm({
                   placeholder="deepseek/deepseek-flash"
                   spellCheck={false}
                   aria-invalid={(!alias.trim() && nameConflict) || undefined}
-                  aria-describedby="custom-model-hint"
+                  aria-describedby={!alias.trim() && nameConflict ? "custom-model-hint" : undefined}
                 />
               </label>
-              {!alias.trim() && nameConflict ? (
+              {!alias.trim() && nameConflict && (
                 <small id="custom-model-hint" className="field-error">{c.aliasConflict}</small>
-              ) : (
-                <small id="custom-model-hint">{c.customModelIdHint}</small>
               )}
             </div>
             <div>
@@ -262,13 +270,11 @@ export function ResourceForm({
                   placeholder={effectiveUpstreamName || c.optional}
                   spellCheck={false}
                   aria-invalid={(Boolean(alias.trim()) && nameConflict) || undefined}
-                  aria-describedby="custom-alias-hint"
+                  aria-describedby={Boolean(alias.trim()) && nameConflict ? "custom-alias-hint" : undefined}
                 />
               </label>
-              {Boolean(alias.trim()) && nameConflict ? (
+              {Boolean(alias.trim()) && nameConflict && (
                 <small id="custom-alias-hint" className="field-error">{c.aliasConflict}</small>
-              ) : (
-                <small id="custom-alias-hint">{c.customAliasHint}</small>
               )}
             </div>
           </div>

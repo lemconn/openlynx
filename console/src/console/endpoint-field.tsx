@@ -2,7 +2,6 @@ import { useId } from "react";
 import type { ApiId } from "./api";
 import type { Copy } from "./copy";
 import { maskedEndpoint, protocols } from "./provider-endpoints";
-import { Select } from "./select";
 
 export function EndpointField({
   value,
@@ -49,75 +48,49 @@ export function EndpointField({
 
   return (
     <div className="endpoint-stack">
-      {multiApi ? (
-        <>
-          <div className="field-group">
-            <label htmlFor={inputId}>{c.baseUrl}</label>
-            <input
-              id={inputId}
-              type="text"
-              inputMode="url"
-              required
-              value={value}
-              spellCheck={false}
-              placeholder="https://api.example.com/v1"
-              aria-describedby={inputId + "-hint"}
-              onChange={event => onChange(event.target.value)}
-            />
-          </div>
-          <div className="field-group">
-            <span id={apiId} className="field-label">{c.apiProtocol}</span>
-            <div className="api-pills" role="group" aria-labelledby={apiId}>
-              {protocols.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="api-pill"
-                  aria-pressed={activeApis.includes(p.id)}
-                  onClick={() => toggleApi(p.id)}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        </>
-      ) : (
-        <div className="endpoint-row-fields">
-          <div className="field-group">
-            <label htmlFor={inputId}>{c.baseUrl}</label>
-            <input
-              id={inputId}
-              type="text"
-              inputMode="url"
-              required
-              value={value}
-              spellCheck={false}
-              placeholder="https://api.example.com/v1"
-              aria-describedby={inputId + "-hint"}
-              onChange={event => onChange(event.target.value)}
-            />
-          </div>
-          <div className="field-group">
-            <label htmlFor={apiId}>{c.apiProtocol}</label>
-            <Select
-              id={apiId}
-              value={api}
-              onChange={onApiChange}
-              options={protocols.map(p => ({ value: p.id, label: p.name }))}
-            />
-          </div>
+      <div className="field-group">
+        <label htmlFor={inputId}>{c.baseUrl}</label>
+        <input
+          id={inputId}
+          type="text"
+          inputMode="url"
+          required
+          value={value}
+          spellCheck={false}
+          placeholder="https://api.example.com/v1"
+          aria-describedby={previews.length > 0 || raw ? inputId + "-hint" : undefined}
+          onChange={event => onChange(event.target.value)}
+        />
+      </div>
+      <div className="field-group">
+        <span id={apiId} className="field-label">{c.apiProtocol}</span>
+        <div
+          className="api-pills"
+          role={multiApi ? "group" : "radiogroup"}
+          aria-labelledby={apiId}
+        >
+          {protocols.map(p => (
+            <button
+              key={p.id}
+              type="button"
+              className="api-pill"
+              aria-pressed={multiApi ? activeApis.includes(p.id) : api === p.id}
+              onClick={() => (multiApi ? toggleApi(p.id) : onApiChange(p.id))}
+            >
+              {p.name}
+            </button>
+          ))}
         </div>
-      )}
+      </div>
       {previews.length > 0 ? (
         <output aria-label={c.effectiveEndpoint} className="endpoint-preview" id={inputId + "-hint"}>
           {previews.map(url => maskedEndpoint(url, keptQuery)).join("\n")}
         </output>
-      ) : (
-        <small id={inputId + "-hint"} className={raw ? "field-error" : undefined}>
+      ) : raw ? (
+        <small id={inputId + "-hint"} className="field-error">
           {c.baseUrlHint}
         </small>
-      )}
+      ) : null}
     </div>
   );
 }

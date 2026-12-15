@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ChevronRight, FileText, Search } from "lucide-react";
+import { ChevronRight, FileText, Search, X } from "lucide-react";
 import { formatDuration } from "../lib/format";
 import type { Locale } from "../lib/messages";
 import { getLogs, type RequestLog } from "./api";
@@ -8,6 +8,7 @@ import { count, type Copy } from "./copy";
 import { Dialog } from "./dialog";
 import { protocolDisplayName } from "./provider-endpoints";
 import { ProviderTile } from "./provider-logo";
+import { RefreshButton } from "./refresh-button";
 
 interface Language { c: Copy; locale: Locale }
 
@@ -45,7 +46,7 @@ export function QueryError({ error, retry, c }: { error: Error; retry: () => voi
   );
 }
 
-function Details({ log, c, locale, close }: Language & { log: RequestLog; close: () => void }) {
+function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
   const fields: [string, string | number | null][] = [
     ["ID", "#" + log.id],
     [c.time, new Date(log.timestamp_ms).toLocaleString(locale)],
@@ -62,7 +63,7 @@ function Details({ log, c, locale, close }: Language & { log: RequestLog; close:
   ];
   const hasSplit = log.input_tokens !== null && log.output_tokens !== null && (log.input_tokens + log.output_tokens) > 0;
   return (
-    <Dialog title={c.details} closeLabel={c.close} onClose={close}>
+    <>
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
         <ProviderTile provider={target(log)} kind="model" />
         <strong className="mono" style={{ fontSize: "14px", overflowWrap: "anywhere" }}>{target(log)}</strong>
@@ -77,8 +78,8 @@ function Details({ log, c, locale, close }: Language & { log: RequestLog; close:
             <i style={{ flex: Math.max(log.output_tokens!, (log.input_tokens! || 1) * 0.02) }} />
           </div>
           <div className="tokleg">
-            <span><i style={{ background: "var(--series-2)" }} />{c.input}: <strong className="mono">{count(log.input_tokens, locale)}</strong></span>
-            <span><i style={{ background: "var(--accent)" }} />{c.output}: <strong className="mono">{count(log.output_tokens, locale)}</strong></span>
+            <span><i style={{ background: "var(--line-strong)" }} />{c.input}: <strong className="mono">{count(log.input_tokens, locale)}</strong></span>
+            <span><i style={{ background: "var(--text)" }} />{c.output}: <strong className="mono">{count(log.output_tokens, locale)}</strong></span>
           </div>
         </div>
       )}
@@ -92,7 +93,7 @@ function Details({ log, c, locale, close }: Language & { log: RequestLog; close:
       </dl>
       {log.usage_state === "missing" && <p style={{ fontSize: "12.5px", color: "var(--text-3)" }}>{c.missing}</p>}
       {log.usage_state === "partial" && <p style={{ fontSize: "12.5px", color: "var(--text-3)" }}>{c.partial}</p>}
-    </Dialog>
+    </>
   );
 }
 
@@ -100,6 +101,19 @@ export function LogTable({ rows, c, locale, searched = false, embedded = false }
   rows: RequestLog[]; searched?: boolean; embedded?: boolean;
 }) {
   const [selected, select] = useState<RequestLog | null>(null);
+
+  useEffect(() => {
+    if (embedded || !selected) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]")) {
+        event.preventDefault();
+        select(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [embedded, selected]);
+
   const content = rows.length ? (
     <div className="table-scroll">
       <table>
@@ -117,8 +131,9 @@ export function LogTable({ rows, c, locale, searched = false, embedded = false }
           {rows.map(log => {
             const time = new Date(log.timestamp_ms);
             const durPct = Math.min(100, Math.max(4, log.duration_ms / 60));
+            const isSelected = !embedded && selected?.id === log.id;
             return (
-              <tr key={log.id} onClick={() => select(log)}>
+              <tr key={log.id} className={isSelected ? "selected" : undefined} onClick={() => select(log)}>
                 <td>
                   <button
                     type="button"
@@ -165,11 +180,36 @@ export function LogTable({ rows, c, locale, searched = false, embedded = false }
     </div>
   );
 
+  if (embedded) {
+    return (
+      <>
+        {content}
+        {selected && (
+          <Dialog title={c.details} closeLabel={c.close} onClose={() => select(null)}>
+            <DetailsContent log={selected} c={c} locale={locale} />
+          </Dialog>
+        )}
+      </>
+    );
+  }
+
   return (
-    <>
-      {embedded ? content : <div className="panel">{content}</div>}
-      {selected && <Details log={selected} c={c} locale={locale} close={() => select(null)} />}
-    </>
+    <div className="logs-layout">
+      <div className="panel logs-table-pane">{content}</div>
+      {selected && (
+        <aside className="inspector-pane" role="dialog" aria-label={c.details}>
+          <div className="inspector-head">
+            <h3>{c.details}</h3>
+            <button type="button" className="icon-button sm" aria-label={c.close} onClick={() => select(null)}>
+              <X />
+            </button>
+          </div>
+          <div className="inspector-body">
+            <DetailsContent log={selected} c={c} locale={locale} />
+          </div>
+        </aside>
+      )}
+    </div>
   );
 }
 
@@ -194,11 +234,14 @@ export function Logs({ c, locale }: Language) {
   });
 
   return (
-    <section className="page-wrap">
+    <section className="page-wrap page-full">
       <header className="page-heading">
         <div>
           <h1>{c.requestsTitle}</h1>
           <p>{c.requestsInfo}</p>
+        </div>
+        <div className="actions">
+          <RefreshButton c={c} />
         </div>
       </header>
       <div className="toolbar">

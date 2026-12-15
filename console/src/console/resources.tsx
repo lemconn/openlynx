@@ -24,6 +24,7 @@ import { useToast } from "./toast-context";
 
 type Selection =
   | { mode: "create" }
+  | { mode: "createProvider" }
   | { mode: "addModels"; providerId?: string }
   | { mode: "connect"; provider: ProviderOption }
   | { mode: "detail" | "edit" | "delete" | "rotate"; row: Resource }
@@ -98,7 +99,8 @@ export function Resources({ kind, c }: {
     .filter(({ row, view }) => !term || [row.id, row.alias ?? "", view.title, ...view.columns].flat().some(value => value.toLowerCase().includes(term)));
   const row = selection && "row" in selection ? selection.row : undefined;
   const detail = row && viewResource(kind, row, providers, c);
-  const customProviderForm = kind === "providers" && (selection?.mode === "create" || (selection?.mode === "edit" && Boolean(row?.api_base)));
+  const customProviderForm = selection?.mode === "createProvider"
+    || (kind === "providers" && (selection?.mode === "create" || (selection?.mode === "edit" && Boolean(row?.api_base))));
   const queries = modelSection ? [list, related] : [list];
   const ready = queries.every(query => query.data !== undefined);
   const failed = queries.find(query => query.isError);
@@ -244,8 +246,14 @@ export function Resources({ kind, c }: {
 
       {modelSection && (
         <nav className="resource-tabs" aria-label={c.modelViews}>
-          <NavLink to="/models" end>{c.models}</NavLink>
-          <NavLink to="/models/providers">{c.providers}</NavLink>
+          <NavLink to="/models" end aria-label={c.models}>
+            <span>{c.models}</span>
+            <span className="tab-count num" aria-hidden="true">{models.length}</span>
+          </NavLink>
+          <NavLink to="/models/providers" aria-label={c.providers}>
+            <span>{c.providers}</span>
+            <span className="tab-count num" aria-hidden="true">{providers.length}</span>
+          </NavLink>
         </nav>
       )}
 
@@ -481,6 +489,7 @@ export function Resources({ kind, c }: {
             selection.mode === "delete" ? c.confirmDelete :
             selection.mode === "rotate" ? c.rotateTitle :
             selection.mode === "copy" ? c.copyKey :
+            selection.mode === "createProvider" ? c.addProvider :
             selection.mode === "create" ? config.add :
             customProviderForm && detail ? c.editProvider(detail.title) :
             detail?.title ?? config.title
@@ -525,7 +534,21 @@ export function Resources({ kind, c }: {
               onAdd={batchAddModels}
               onCancel={() => open(null)}
               onClearError={() => setError("")}
+              onAddProvider={() => open({ mode: "createProvider" })}
               onCustom={body => void write(() => createResource("models", body), c.saved)}
+            />
+          )}
+          {selection.mode === "createProvider" && (
+            <ResourceForm
+              kind="providers"
+              providers={providers}
+              models={models}
+              busy={busy}
+              error={error}
+              c={c}
+              cancel={() => open(null)}
+              onNamePreview={setNamePreview}
+              onSave={addProvider}
             />
           )}
           {selection.mode === "copy" && (

@@ -174,7 +174,7 @@ async function configureLlm(page: Page, port: number, upstream: string) {
   await dialog.getByRole("button", { name: "Save key", exact: true }).click();
   await dialog.getByRole("button", { name: "Add models", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: primary.name, exact: true })).toBeVisible();
-  await expect(dialog.getByRole("tab", { name: "Select provider" })).toHaveAttribute("aria-selected", "true");
+  await expect(dialog.getByRole("tab", { name: "From a provider" })).toHaveAttribute("aria-selected", "true");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(cards.first().getByRole("heading")).toHaveText(primary.name);
   await expect(openrouter.getByText("Configured", { exact: true })).toBeVisible();
@@ -185,7 +185,7 @@ async function configureLlm(page: Page, port: number, upstream: string) {
   await expect(openrouter.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Add models", exact: true }).click();
-  const catalogPanel = dialog.getByRole("tabpanel", { name: "Select provider" });
+  const catalogPanel = dialog.getByRole("tabpanel", { name: "From a provider" });
   await dialog.getByRole("button", { name: secondary.name, exact: true }).click();
   await catalogPanel.getByLabel("API Key", { exact: true }).fill("discard-on-provider-change");
   await dialog.getByRole("button", { name: primary.name, exact: true }).click();
@@ -203,12 +203,11 @@ async function configureLlm(page: Page, port: number, upstream: string) {
   await expect(page.getByRole("button", { name: "example/unlisted", exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Add models", exact: true }).click();
-  await dialog.getByRole("tab", { name: "Custom endpoint" }).click();
+  await dialog.getByRole("tab", { name: "From a URL" }).click();
   await dialog.getByLabel("Model ID", { exact: true }).fill(PUBLIC_MODEL);
   const endpoint = upstream + "/v1/chat/completions";
   await dialog.getByLabel("Base URL").fill(endpoint + "?fixture=secret&hint=/messages");
-  await expect(dialog.getByLabel("API", { exact: true })).toHaveAttribute("data-value", "chat-completions");
-  await expect(dialog.getByLabel("API", { exact: true })).toContainText("Chat Completions");
+  await expect(dialog.getByRole("button", { name: "Chat Completions", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByLabel("Authentication header")).toHaveText(/^Authorization:\s*Bearer [•*]+$/i);
   await expect(dialog.getByRole("button", { name: "Add model", exact: true })).toBeDisabled();
   await dialog.getByLabel("API Key", { exact: true }).fill(VENDOR_KEY);
@@ -218,7 +217,7 @@ async function configureLlm(page: Page, port: number, upstream: string) {
   await expect(dialog.getByLabel("Model ID", { exact: true })).toHaveValue(PUBLIC_MODEL);
   await expect(dialog.getByLabel("Alias")).toHaveValue("");
   await expect(dialog.getByLabel("Base URL")).toHaveValue(upstream + "/v1");
-  await expect(dialog.getByLabel("API", { exact: true })).toHaveAttribute("data-value", "chat-completions");
+  await expect(dialog.getByRole("button", { name: "Chat Completions", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByLabel("API Key", { exact: true })).toHaveValue("");
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(dialog).toHaveCount(0);
@@ -549,7 +548,7 @@ test("two models share a custom provider and its rotated key across a restart", 
       const createdJson = await created.json();
       expect(createdJson.id).toMatch(/^openlynx-[0-9a-f]{8}$/);
       const createdId: string = createdJson.id;
-      await expect(dialog.getByRole("tab", { name: "Select provider" })).toHaveAttribute("aria-selected", "true");
+      await expect(dialog.getByRole("tab", { name: "From a provider" })).toHaveAttribute("aria-selected", "true");
       await expect(dialog.getByRole("heading", { name: displayName, exact: true })).toBeVisible();
       await dialog.getByRole("searchbox", { name: "Find a provider…" }).fill(displayName);
       await expect(dialog.getByRole("button", { name: displayName })).toHaveAttribute("aria-pressed", "true");
@@ -636,7 +635,6 @@ test("the protocol path picker resolves base URLs and preserves query parameters
     withConsole(directory, "protocols", join(directory, "gateway.db"), async (_port, origin) => {
       const dialog = page.getByRole("dialog");
       const endpoint = dialog.getByLabel("Base URL");
-      const apiSelect = dialog.getByLabel("API", { exact: true });
       const effective = dialog.getByLabel("Effective endpoint");
       await page.setViewportSize({ width: 320, height: 620 });
       await page.goto(origin + "/console/models/providers");
@@ -652,18 +650,13 @@ test("the protocol path picker resolves base URLs and preserves query parameters
 
       await page.goto(origin + "/console/models");
       await page.getByRole("button", { name: "Add models", exact: true }).first().click();
-      await dialog.getByRole("tab", { name: "Custom endpoint" }).click();
+      await dialog.getByRole("tab", { name: "From a URL" }).click();
       await dialog.getByLabel("Model ID", { exact: true }).fill("upstream-model");
       await dialog.getByLabel("Alias").fill("my-model");
-      await dialog.getByRole("tabpanel", { name: "Custom endpoint" }).getByLabel("API Key", { exact: true }).fill("fixture-key");
+      await dialog.getByRole("tabpanel", { name: "From a URL" }).getByLabel("API Key", { exact: true }).fill("fixture-key");
       await endpoint.fill(origin);
-      await apiSelect.click();
-      await expect(dialog.getByRole("listbox")).toBeVisible();
-      await page.keyboard.press("Escape");
-      await expect(dialog).toBeVisible();
-      await expect(dialog.getByRole("listbox")).toHaveCount(0);
-      await apiSelect.click();
-      await dialog.getByRole("option", { name: "Generate Content", exact: true }).click();
+      await dialog.getByRole("button", { name: "Generate Content", exact: true }).click();
+      await expect(dialog.getByRole("button", { name: "Generate Content", exact: true })).toHaveAttribute("aria-pressed", "true");
       await expect(effective).toContainText(origin + "/v1beta/models/upstream-model:generateContent");
       await expect(dialog.getByLabel("Authentication header")).toHaveText(/^x-goog-api-key:\s*[•*]+$/i);
       await expect(dialog.getByRole("button", { name: "Add model" })).toBeEnabled();
@@ -727,14 +720,19 @@ test("select models across providers on mobile and retry only unsaved models", a
       await dialog.getByRole("button", { name: "Select all" }).click();
       await expect(dialog.getByRole("button", { name: "Add 1 model" })).toBeEnabled();
       await provider.click();
+      await expect(dialog.getByRole("listbox")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("listbox")).toHaveCount(0);
+      await provider.click();
       await dialog.getByRole("textbox", { name: "Find a provider…" }).fill(second.name);
       await dialog.getByRole("option", { name: second.name, exact: true }).click();
       const unlisted = "fixture/mobile-model";
       await filter.fill(unlisted);
       await dialog.getByRole("checkbox", { name: /fixture\/mobile-model/ }).check();
-      await dialog.getByRole("tab", { name: "Select provider" }).press("End");
-      await expect(dialog.getByRole("tab", { name: "Custom endpoint" })).toBeFocused();
-      await dialog.getByRole("tab", { name: "Custom endpoint" }).press("Home");
+      await dialog.getByRole("tab", { name: "From a provider" }).press("End");
+      await expect(dialog.getByRole("tab", { name: "From a URL" })).toBeFocused();
+      await dialog.getByRole("tab", { name: "From a URL" }).press("Home");
       await expect(dialog.getByRole("button", { name: "Add 2 models" })).toBeEnabled();
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 

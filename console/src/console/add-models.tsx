@@ -32,6 +32,7 @@ interface AddModelsProps {
   onConnect: (id: string, secret: string) => void;
   onAdd: (items: SelectedModelItem[]) => void;
   onCustom: (body: object) => void;
+  onAddProvider?: () => void;
   onCancel: () => void;
   onClearError: () => void;
 }
@@ -46,6 +47,7 @@ export function AddModels({
   onConnect,
   onAdd,
   onCustom,
+  onAddProvider,
   onCancel,
   onClearError,
 }: AddModelsProps) {
@@ -217,7 +219,17 @@ export function AddModels({
         </footer>
       </div>
       <div role="tabpanel" id={baseId + "custom-panel"} aria-labelledby={baseId + "custom"} hidden={tab !== "custom"}>
-        <ResourceForm kind="models" providers={providers} models={models} busy={busy} error={error} c={c} onSave={onCustom} cancel={onCancel} />
+        <ResourceForm
+          kind="models"
+          providers={providers}
+          models={models}
+          busy={busy}
+          error={error}
+          c={c}
+          onSave={onCustom}
+          onSwitchToProvider={onAddProvider}
+          cancel={onCancel}
+        />
       </div>
     </>
   );

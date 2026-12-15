@@ -11,6 +11,7 @@ export interface SelectOption<T extends string = string> {
 export function Select<T extends string = string>({
   id,
   label,
+  ariaLabel,
   value,
   options,
   onChange,
@@ -21,6 +22,7 @@ export function Select<T extends string = string>({
 }: {
   id?: string;
   label?: string;
+  ariaLabel?: string;
   value: T;
   options: readonly SelectOption<T>[];
   onChange: (value: T) => void;
@@ -164,6 +166,7 @@ export function Select<T extends string = string>({
         className="select-trigger"
         disabled={disabled}
         data-value={value}
+        aria-label={!label ? ariaLabel : undefined}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={open ? listboxId : undefined}

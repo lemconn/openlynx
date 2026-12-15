@@ -3,7 +3,9 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { clearPassword, ConsoleApiError, getSettings, savePassword, saveSettings } from "./api";
 import { OpenLynxMark } from "./brand-logo";
 import type { Copy } from "./copy";
+import { RefreshButton } from "./refresh-button";
 import { QueryError } from "./request-logs";
+import { Select } from "./select";
 import type { ThemeMode } from "./theme";
 import { useToast } from "./toast-context";
 
@@ -61,66 +63,70 @@ function PasswordForm({ c, passwordSet, onPasswordChanged }: PasswordProps) {
   }
 
   return (
-    <section className="settings-section">
-      <div>
+    <section className="card settings-card">
+      <div className="card-head">
         <h2 id="password-heading">{c.consolePassword}</h2>
-        <p id="password-hint" className="settings-desc">{removing ? c.removePasswordHint : passwordSet ? c.changePasswordHint : c.setPasswordHint}</p>
       </div>
-      <form className="settings-body" aria-labelledby="password-heading" aria-describedby="password-hint" onSubmit={submit}>
-        <fieldset className="resource-fields" disabled={busy} onChange={() => setError(null)}>
-          {passwordSet && (
-            <label>
-              {c.currentPassword}
-              <input
-                ref={currentInput}
-                name="current_password"
-                type="password"
-                autoComplete="current-password"
-                required
-                aria-invalid={error === "incorrectCurrent"}
-                aria-describedby={error === "incorrectCurrent" ? "password-error" : undefined}
-              />
-            </label>
-          )}
-          {!removing && (
-            <>
-              <label>
-                {c.newPassword}
-                <input
-                  name="new_password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  aria-invalid={error === "passwordTooLong"}
-                  aria-describedby={error === "passwordTooLong" ? "password-error" : undefined}
-                />
-              </label>
-              <label>
-                {c.confirmPassword}
-                <input
-                  name="confirm_password"
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  aria-invalid={error === "passwordMismatch"}
-                  aria-describedby={error === "passwordMismatch" ? "password-error" : undefined}
-                />
-              </label>
-            </>
-          )}
-          {error && <p id="password-error" className="form-error" role="alert">{c[error]}</p>}
-          <div className="form-actions">
-            <button type="submit" className={removing ? "button danger" : "button primary"}>
-              {removing ? c.removePassword : passwordSet ? c.changePassword : c.setPassword}
-            </button>
+      <div className="card-body">
+        <p id="password-hint" className="settings-desc" style={{ marginBottom: 14 }}>
+          {removing ? c.removePasswordHint : passwordSet ? c.changePasswordHint : c.setPasswordHint}
+        </p>
+        <form className="settings-body" aria-labelledby="password-heading" aria-describedby="password-hint" onSubmit={submit}>
+          <fieldset className="resource-fields" disabled={busy} onChange={() => setError(null)}>
             {passwordSet && (
-              <button type="button" className={removing ? "button" : "button danger"} onClick={toggleRemoval}>
-                {removing ? c.cancel : c.removePassword}
-              </button>
+              <label>
+                {c.currentPassword}
+                <input
+                  ref={currentInput}
+                  name="current_password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  aria-invalid={error === "incorrectCurrent"}
+                  aria-describedby={error === "incorrectCurrent" ? "password-error" : undefined}
+                />
+              </label>
             )}
-          </div>
-        </fieldset>
-      </form>
+            {!removing && (
+              <>
+                <label>
+                  {c.newPassword}
+                  <input
+                    name="new_password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    aria-invalid={error === "passwordTooLong"}
+                    aria-describedby={error === "passwordTooLong" ? "password-error" : undefined}
+                  />
+                </label>
+                <label>
+                  {c.confirmPassword}
+                  <input
+                    name="confirm_password"
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    aria-invalid={error === "passwordMismatch"}
+                    aria-describedby={error === "passwordMismatch" ? "password-error" : undefined}
+                  />
+                </label>
+              </>
+            )}
+            {error && <p id="password-error" className="form-error" role="alert">{c[error]}</p>}
+            <div className="form-actions">
+              <button type="submit" className={removing ? "button danger" : "button primary"}>
+                {removing ? c.removePassword : passwordSet ? c.changePassword : c.setPassword}
+              </button>
+              {passwordSet && (
+                <button type="button" className={removing ? "button" : "button danger"} onClick={toggleRemoval}>
+                  {removing ? c.cancel : c.removePassword}
+                </button>
+              )}
+            </div>
+          </fieldset>
+        </form>
+      </div>
     </section>
   );
 }
@@ -168,107 +174,111 @@ export function Settings({
   }
 
   return (
-    <section className="page-wrap">
+    <section className="page-wrap page-narrow">
       <header className="page-heading">
         <div>
           <h1>{c.settings}</h1>
           <p>{c.settingsSummary}</p>
         </div>
+        <div className="actions">
+          <RefreshButton c={c} />
+        </div>
       </header>
 
       <div className="settings-stack">
-        <section className="settings-section">
-          <div>
+        <section className="card settings-card">
+          <div className="card-head">
             <h2>{c.retentionTitle}</h2>
-            <p className="settings-desc">{c.retentionHint}</p>
           </div>
-          {query.isError ? (
-            <QueryError error={query.error} retry={() => void query.refetch()} c={c} />
-          ) : !query.data ? (
-            <p className="loading" role="status">{c.loading}</p>
-          ) : (
-            <form className="settings-body" onSubmit={submit}>
-              <fieldset className="resource-fields" disabled={busy}>
-                <div className="retention-row">
-                  <label htmlFor="retention-days">{c.retentionDays}</label>
-                  <div className="retention-inputs">
-                    <input
-                      type="range"
-                      min={1}
-                      max={90}
-                      value={numericDays}
-                      aria-hidden="true"
-                      tabIndex={-1}
-                      onChange={e => { setDraft(e.target.value); setSaved(false); setError(""); }}
-                    />
-                    <input
-                      id="retention-days"
-                      type="number"
-                      required
-                      min={1}
-                      max={4294967295}
-                      step={1}
-                      aria-describedby="retention-hint"
-                      value={days}
-                      onChange={e => { setDraft(e.target.value); setSaved(false); setError(""); }}
-                    />
+          <div className="card-body">
+            <p className="settings-desc" style={{ marginBottom: 14 }}>{c.retentionHint}</p>
+            {query.isError ? (
+              <QueryError error={query.error} retry={() => void query.refetch()} c={c} />
+            ) : !query.data ? (
+              <p className="loading" role="status">{c.loading}</p>
+            ) : (
+              <form className="settings-body" onSubmit={submit}>
+                <fieldset className="resource-fields" disabled={busy}>
+                  <div className="retention-row">
+                    <label htmlFor="retention-days">{c.retentionDays}</label>
+                    <div className="retention-inputs">
+                      <input
+                        type="range"
+                        min={1}
+                        max={90}
+                        value={numericDays}
+                        aria-hidden="true"
+                        tabIndex={-1}
+                        onChange={e => { setDraft(e.target.value); setSaved(false); setError(""); }}
+                      />
+                      <input
+                        id="retention-days"
+                        type="number"
+                        required
+                        min={1}
+                        max={4294967295}
+                        step={1}
+                        value={days}
+                        onChange={e => { setDraft(e.target.value); setSaved(false); setError(""); }}
+                      />
+                    </div>
                   </div>
-                  <small id="retention-hint">{c.retentionHint}</small>
-                </div>
-                <div className="form-actions">
-                  <button className="button primary" type="submit" disabled={Number(days) === query.data.log_retention_days}>
-                    {c.saveChanges}
-                  </button>
-                  <span role="status" className="toolbar-status">{saved && c.saved}</span>
-                </div>
-              </fieldset>
-              {error && <p role="alert" className="form-error">{error}</p>}
-            </form>
-          )}
+                  <div className="form-actions">
+                    <button className="button primary" type="submit" disabled={Number(days) === query.data.log_retention_days}>
+                      {c.saveChanges}
+                    </button>
+                    <span role="status" className="toolbar-status">{saved && c.saved}</span>
+                  </div>
+                </fieldset>
+                {error && <p role="alert" className="form-error">{error}</p>}
+              </form>
+            )}
+          </div>
         </section>
 
         <PasswordForm c={c} passwordSet={passwordSet} onPasswordChanged={onPasswordChanged} />
 
-        <section className="settings-section">
-          <div>
+        <section className="card settings-card">
+          <div className="card-head">
             <h2>{c.appearance}</h2>
-            <p className="settings-desc">{c.appearanceHint}</p>
           </div>
-          <div className="settings-body">
-            <div className="theme-grid" role="group" aria-label={c.appearance}>
-              {([
-                ["dark", c.themeDark],
-                ["light", c.themeLight],
-                ["system", c.themeSystem],
-              ] as const).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  className="theme-opt"
-                  aria-pressed={themeMode === mode}
-                  onClick={() => setThemeMode(mode)}
-                >
-                  <div className={"theme-pv " + mode}><i /></div>
-                  <span>{label}</span>
-                </button>
-              ))}
+          <div className="setting-row">
+            <div>
+              <div className="setting-label">{c.appearance}</div>
+              <div className="setting-help">{c.appearanceHint}</div>
+            </div>
+            <div style={{ width: 168 }}>
+              <Select
+                id="theme-select"
+                ariaLabel={c.appearance}
+                value={themeMode}
+                onChange={setThemeMode}
+                options={[
+                  { value: "system", label: c.themeSystem },
+                  { value: "light", label: c.themeLight },
+                  { value: "dark", label: c.themeDark },
+                ]}
+              />
             </div>
           </div>
         </section>
 
-        <section className="settings-section">
-          <div>
+        <section className="card settings-card">
+          <div className="card-head">
             <h2>{c.about}</h2>
-            <p className="settings-desc">{c.aboutHint}</p>
           </div>
-          <dl className="about-dl settings-body">
-            <dt>OpenLynx</dt>
-            <dd><span className="about-brand"><OpenLynxMark />Personal AI Gateway</span></dd>
-            <dt>{c.endpoint}</dt>
-            <dd>{origin.replace(/^https?:\/\//, "")}</dd>
-            <dt>{c.storage}</dt>
-            <dd>{c.sqliteLocal}</dd>
-          </dl>
+          <div className="setting-row">
+            <div className="setting-label">OpenLynx</div>
+            <span className="about-brand"><OpenLynxMark />Personal AI Gateway</span>
+          </div>
+          <div className="setting-row">
+            <div className="setting-label">{c.endpoint}</div>
+            <span className="mono">{origin.replace(/^https?:\/\//, "")}</span>
+          </div>
+          <div className="setting-row">
+            <div className="setting-label">{c.storage}</div>
+            <span className="tag">{c.sqliteLocal}</span>
+          </div>
         </section>
       </div>
     </section>

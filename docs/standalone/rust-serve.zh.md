@@ -6,17 +6,17 @@
 
 运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。运行 `openlynx upgrade`（支持 `--check` 与 `--version X.Y.Z`）可下载、校验 SHA-256 并就地升级二进制，并在后台网关运行时自动重启切换到新版本。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
 
-在本机浏览器打开 `http://127.0.0.1:19530/console/`。OpenLynx 标志旁显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
+在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧状态卡片中显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
 在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content` 或 `embeddings`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
 
-在 **添加厂商** 和 **添加模型 → 自定义端点** 中，填入基础地址（如 `https://llm.example.com/gateway/v1`）并选择 **API** 协议即可自动拼接完整端点（也可以直接粘贴完整端点 URL，系统会自动识别对应协议）。例如给 `https://llm.example.com/gateway/v1` 选择 `messages` 会得到 `https://llm.example.com/gateway/v1/messages`。只填域名时会自动补上 HTTPS。
+在 **添加厂商** 和 **添加模型 → 从地址添加** 中，填入基础地址（如 `https://llm.example.com/gateway/v1`）并选择 **API** 协议即可自动拼接完整端点（也可以直接粘贴完整端点 URL，系统会自动识别对应协议）。例如给 `https://llm.example.com/gateway/v1` 选择 `messages` 会得到 `https://llm.example.com/gateway/v1/messages`。只填域名时会自动补上 HTTPS。
 
 保存自定义厂商后会自动打开 **添加模型** 并选中该厂商，输入要使用的上游模型 ID（按回车即可快速勾选加入），并可按需设置客户端**别名**。这些模型共用厂商的端点和密钥。
 
 已配置的厂商排在前面。点击 **管理** 可查看模型或编辑凭证。厂商密钥只需轮换一次，其下所有模型的新请求都会使用新密钥。删除厂商前，先移除或重新分配引用它的模型。
 
-在 **模型** 或 **厂商** 页都可点击 **添加模型**。选择 **选择厂商** 后，可勾选内置模型，也可手动输入未收录的上游模型 ID（当厂商同时支持对话与向量协议时，可选择模型**类型**为`对话`或`向量`）。可以跨厂商勾选后一起保存。选择 **自定义端点** 时，填写上游**模型 ID**、可选**别名**、上游 URL 和 API 密钥。
+在 **模型** 或 **厂商** 页都可点击 **添加模型**。选择 **从厂商添加** 后，可勾选内置模型，也可手动输入未收录的上游模型 ID（当厂商同时支持对话与向量协议时，可选择模型**类型**为`对话`或`向量`）。可以跨厂商勾选后一起保存。选择 **从地址添加** 时，填写上游**模型 ID**、可选**别名**、上游 URL 和 API 密钥。
 
 在 **密钥** 页，点击目标行的 **复制密钥**，然后粘贴到客户端。重启网关后仍可复制同一把密钥。
 
