@@ -2,14 +2,16 @@
 //! crossing a protocol boundary still requires the original strict codec.
 use super::Failure;
 use crate::{
-    Request, Usage,
+    EmbeddingUsage, Request, Usage,
     codec::{
         ChatFormat, DecisionFormat, anthropic as anthropic_codec, decision as decision_codec,
-        gemini as gemini_codec, interactions as interactions_codec, openai as openai_codec,
+        embed_content as embed_content_codec, gemini as gemini_codec,
+        interactions as interactions_codec, openai as openai_codec,
     },
 };
 mod anthropic;
 mod decision;
+mod embed_content;
 mod gemini;
 mod interactions;
 mod openai;
@@ -66,6 +68,12 @@ impl Input {
     pub(super) fn native_decision_for(&self, format: DecisionFormat) -> bool {
         matches!(self, Self::Native(request) if request.decision_format() == Some(format))
     }
+    pub(super) fn native_embed_content(&self) -> Option<bool> {
+        match self {
+            Self::Native(request) => request.embed_content_batch(),
+            Self::Typed(_) => None,
+        }
+    }
     pub(super) fn typed(&self) -> Option<Request> {
         match self {
             Self::Typed(request) => Some(request.clone()),
@@ -92,6 +100,12 @@ impl Input {
                     decision_codec::decode_request(fmt, request.value.clone())
                         .map(Request::Decision)
                 }
+                NativeKind::EmbedContent { batch } => embed_content_codec::decode_embedding(
+                    request.value.clone(),
+                    &request.model,
+                    batch,
+                )
+                .map(Request::Embedding),
             }
             .ok(),
         }
@@ -102,6 +116,7 @@ impl Input {
 pub(super) enum NativeKind {
     Chat(ChatFormat),
     Decision(DecisionFormat),
+    EmbedContent { batch: bool },
 }
 
 pub(super) struct NativeRequest {
@@ -115,19 +130,37 @@ impl NativeRequest {
     pub(super) fn chat_format(&self) -> Option<ChatFormat> {
         match self.kind {
             NativeKind::Chat(fmt) => Some(fmt),
-            NativeKind::Decision(_) => None,
+            NativeKind::Decision(_) | NativeKind::EmbedContent { .. } => None,
         }
     }
     pub(super) fn decision_format(&self) -> Option<DecisionFormat> {
         match self.kind {
             NativeKind::Decision(fmt) => Some(fmt),
-            NativeKind::Chat(_) => None,
+            NativeKind::Chat(_) | NativeKind::EmbedContent { .. } => None,
+        }
+    }
+    pub(super) fn embed_content_batch(&self) -> Option<bool> {
+        match self.kind {
+            NativeKind::EmbedContent { batch } => Some(batch),
+            _ => None,
         }
     }
     pub(super) fn parse(
         value: Value,
         endpoint: &super::endpoint::Endpoint,
     ) -> Result<Self, Failure> {
+        if endpoint.api == crate::config::Api::EmbedContent {
+            embed_content::validate_request(&value, endpoint.batch)?;
+            return Ok(Self {
+                kind: NativeKind::EmbedContent {
+                    batch: endpoint.batch,
+                },
+                value,
+                model: endpoint.model.clone().expect("Gemini path model"),
+                streaming: false,
+                include_usage: false,
+            });
+        }
         if let Some(format) = endpoint.api.decision_format() {
             decision::validate_request(&value, format)?;
             let model = value
@@ -231,6 +264,21 @@ impl NativeRequest {
                 }
             }
             NativeKind::Chat(ChatFormat::GenerateContent) => {}
+            NativeKind::EmbedContent { batch } => {
+                let resource = format!("models/{}", model.strip_prefix("models/").unwrap_or(model));
+                if batch {
+                    if let Some(requests) = value.get_mut("requests").and_then(Value::as_array_mut)
+                    {
+                        for item in requests {
+                            if item.get("model").is_some() {
+                                item["model"] = json!(resource);
+                            }
+                        }
+                    }
+                } else if value.get("model").is_some() {
+                    value["model"] = json!(resource);
+                }
+            }
             _ => {
                 value["model"] = json!(model);
             }
@@ -283,6 +331,13 @@ pub(super) fn decision_response(
     format: DecisionFormat,
 ) -> Result<(Value, Option<Usage>), Failure> {
     decision::response(value, model, format)
+}
+
+pub(super) fn embed_content_response(
+    value: Value,
+    batch: bool,
+) -> Result<(Value, EmbeddingUsage), Failure> {
+    embed_content::response(value, batch)
 }
 
 pub(super) enum Stream {

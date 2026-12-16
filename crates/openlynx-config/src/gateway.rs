@@ -590,7 +590,10 @@ fn expand_custom_provider_urls(
         .find('/')
         .map(|i| &after_scheme[i..])
         .unwrap_or("");
-    let prefix = if primary_api == openlynx_provider::Api::GenerateContent {
+    let prefix = if matches!(
+        primary_api,
+        openlynx_provider::Api::GenerateContent | openlynx_provider::Api::EmbedContent
+    ) {
         raw_path
             .rfind("/models/")
             .map(|i| &raw_path[..i])
@@ -635,6 +638,7 @@ const fn to_provider_api(api: llm::Api) -> openlynx_provider::Api {
         llm::Api::GenerateContent => openlynx_provider::Api::GenerateContent,
         llm::Api::Interactions => openlynx_provider::Api::Interactions,
         llm::Api::Embeddings => openlynx_provider::Api::Embeddings,
+        llm::Api::EmbedContent => openlynx_provider::Api::EmbedContent,
         llm::Api::SystemOne => openlynx_provider::Api::SystemOne,
         llm::Api::Decisions => openlynx_provider::Api::Decisions,
         llm::Api::GeminiDecisions => openlynx_provider::Api::GeminiDecisions,
@@ -649,6 +653,7 @@ const fn to_llm_api(api: openlynx_provider::Api) -> llm::Api {
         openlynx_provider::Api::GenerateContent => llm::Api::GenerateContent,
         openlynx_provider::Api::Interactions => llm::Api::Interactions,
         openlynx_provider::Api::Embeddings => llm::Api::Embeddings,
+        openlynx_provider::Api::EmbedContent => llm::Api::EmbedContent,
         openlynx_provider::Api::SystemOne => llm::Api::SystemOne,
         openlynx_provider::Api::Decisions => llm::Api::Decisions,
         openlynx_provider::Api::GeminiDecisions => llm::Api::GeminiDecisions,

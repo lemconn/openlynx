@@ -8,7 +8,7 @@
 
 在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧状态卡片中显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
-在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content`、`interactions`、`embeddings`、`systemone`、`decisions` 或 `gemini-decisions`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
+在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content`、`interactions`、`embeddings`、`embed-content`、`systemone`、`decisions` 或 `gemini-decisions`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
 
 在 **添加厂商** 和 **添加模型 → 从地址添加** 中，填入基础地址（如 `https://llm.example.com/gateway/v1`）并选择 **API** 协议即可自动拼接完整端点（也可以直接粘贴完整端点 URL，系统会自动识别对应协议）。例如给 `https://llm.example.com/gateway/v1` 选择 `messages` 会得到 `https://llm.example.com/gateway/v1/messages`。只填域名时会自动补上 HTTPS。
 

@@ -21,6 +21,11 @@ const API_META = {
   },
   interactions: { variant: "Api::Interactions", suffix: "/interactions", workload: "chat" },
   embeddings: { variant: "Api::Embeddings", suffix: "/embeddings", workload: "embedding" },
+  "embed-content": {
+    variant: "Api::EmbedContent",
+    suffix: "/models/{model}:embedContent",
+    workload: "embedding",
+  },
   systemone: { variant: "Api::SystemOne", suffix: "/systemone", workload: "decision" },
   decisions: { variant: "Api::Decisions", suffix: "/decisions", workload: "decision" },
   "gemini-decisions": {
@@ -31,6 +36,7 @@ const API_META = {
 };
 
 const CHAT_TIEBREAK = ["interactions", "generate-content", "responses", "messages", "chat-completions"];
+const EMBEDDING_TIEBREAK = ["embed-content", "embeddings"];
 const DECISION_TIEBREAK = ["systemone", "decisions", "gemini-decisions"];
 const MAX_RESOURCE_ID_BYTES = 2048;
 
@@ -225,7 +231,12 @@ function buildProviderData(data) {
       (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
       CHAT_TIEBREAK.indexOf(a) - CHAT_TIEBREAK.indexOf(b),
   );
-  const embeddingApis = apiBases.has("embeddings") ? ["embeddings"] : [];
+  const embeddingApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "embedding");
+  embeddingApis.sort(
+    (a, b) =>
+      (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
+      EMBEDDING_TIEBREAK.indexOf(a) - EMBEDDING_TIEBREAK.indexOf(b),
+  );
   const decisionApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "decision");
   decisionApis.sort(
     (a, b) =>

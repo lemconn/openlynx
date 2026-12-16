@@ -39,6 +39,7 @@ pub struct Part {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Blob {
+    #[serde(alias = "mime_type")]
     pub mime_type: String,
     pub data: String,
 }
@@ -190,4 +191,106 @@ pub enum ThinkingLevel {
     High,
     #[serde(rename = "XHIGH", alias = "xhigh")]
     Xhigh,
+}
+
+pub mod embed {
+    use serde::{Deserialize, Serialize};
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct FileData {
+        #[serde(default, alias = "mime_type", skip_serializing_if = "Option::is_none")]
+        pub mime_type: Option<String>,
+        #[serde(alias = "file_uri")]
+        pub file_uri: String,
+    }
+
+    #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct Part {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub text: Option<String>,
+        #[serde(
+            default,
+            alias = "inline_data",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub inline_data: Option<super::Blob>,
+        #[serde(default, alias = "file_data", skip_serializing_if = "Option::is_none")]
+        pub file_data: Option<FileData>,
+    }
+
+    #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct Content {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub role: Option<String>,
+        pub parts: Vec<Part>,
+    }
+
+    #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct EmbedRequest {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub model: Option<String>,
+        pub content: Content,
+        #[serde(default, alias = "task_type", skip_serializing_if = "Option::is_none")]
+        pub task_type: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub title: Option<String>,
+        #[serde(
+            default,
+            alias = "output_dimensionality",
+            skip_serializing_if = "Option::is_none"
+        )]
+        pub output_dimensionality: Option<u32>,
+    }
+
+    #[derive(Debug, Default, Clone, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct BatchEmbedRequest {
+        pub requests: Vec<EmbedRequest>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct ContentEmbedding {
+        pub values: Vec<f64>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct PromptTokenDetail {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub modality: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub token_count: Option<u64>,
+    }
+
+    #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct EmbedUsage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub prompt_token_count: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub total_token_count: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub prompt_token_details: Option<Vec<PromptTokenDetail>>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct EmbedResponse {
+        pub embedding: ContentEmbedding,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub usage_metadata: Option<EmbedUsage>,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(rename_all = "camelCase", deny_unknown_fields)]
+    pub struct BatchEmbedResponse {
+        pub embeddings: Vec<ContentEmbedding>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub usage_metadata: Option<EmbedUsage>,
+    }
 }

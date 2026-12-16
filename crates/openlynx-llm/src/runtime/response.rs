@@ -2,7 +2,10 @@
 use super::{Failure, Runtime, endpoint::Endpoint, json_response, stream::StreamState};
 use crate::{
     Workload,
-    codec::{ChatFormat, anthropic, decision, gemini, interactions, openai},
+    codec::{
+        ChatFormat, EmbeddingFormat, anthropic, decision, embed_content, gemini, interactions,
+        openai,
+    },
     health::Attempt,
     observation::AttemptObservation,
     provider::Driver,
@@ -37,7 +40,10 @@ impl Runtime {
             provider.api == endpoint.api && request.native_for(fmt) && provider.native_chat
         })) || (endpoint.api.decision_format().is_some_and(|fmt| {
             provider.api == endpoint.api && request.native_decision_for(fmt) && provider.native_chat
-        }));
+        })) || (endpoint.api == crate::config::Api::EmbedContent
+            && provider.api == endpoint.api
+            && request.native_embed_content().is_some()
+            && provider.native_chat);
         if streaming {
             let upstream_format = provider.api.chat_format().expect("chat stream");
             let downstream_format = endpoint.api.chat_format().expect("chat stream");
@@ -113,6 +119,19 @@ impl Runtime {
         }
         let payload: Value = serde_json::from_slice(&bytes).map_err(|_| Failure::upstream())?;
         if native {
+            if endpoint.api == crate::config::Api::EmbedContent {
+                let (payload, usage) =
+                    super::native::embed_content_response(payload, endpoint.batch)?;
+                if let Some(attempt) = attempt.as_mut() {
+                    attempt
+                        .observe_embedding(&usage)
+                        .map_err(|_| Failure::upstream())?;
+                }
+                if let Some(mut attempt) = attempt.take() {
+                    attempt.complete();
+                }
+                return Ok(json_response(StatusCode::OK, payload));
+            }
             let (payload, usage) = if let Some(format) = endpoint.api.chat_format() {
                 super::native::response(payload, &public_model, format)?
             } else {
@@ -159,8 +178,16 @@ impl Runtime {
                 }
             }
             Workload::Embedding => {
-                let mut response =
-                    openai::decode_embedding_response(payload).map_err(|_| Failure::upstream())?;
+                let upstream_format = provider.api.embedding_format().expect("embedding response");
+                let downstream_format =
+                    endpoint.api.embedding_format().expect("embedding response");
+                let mut response = match upstream_format {
+                    EmbeddingFormat::Embeddings => openai::decode_embedding_response(payload),
+                    EmbeddingFormat::EmbedContent => {
+                        embed_content::decode_embedding_response(payload)
+                    }
+                }
+                .map_err(|_| Failure::upstream())?;
                 if let Some(attempt) = attempt.as_mut() {
                     attempt
                         .observe_embedding(&response.usage)
@@ -170,7 +197,12 @@ impl Runtime {
                     attempt.complete();
                 }
                 response.model = public_model;
-                openai::encode_embedding_response(&response)
+                match downstream_format {
+                    EmbeddingFormat::Embeddings => openai::encode_embedding_response(&response),
+                    EmbeddingFormat::EmbedContent => {
+                        embed_content::encode_embedding_response(&response, endpoint.batch)
+                    }
+                }
             }
             Workload::Decision => {
                 let upstream_format = provider.api.decision_format().expect("decision response");

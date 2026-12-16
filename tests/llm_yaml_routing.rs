@@ -39,6 +39,10 @@ async fn upstream(
     } else if uri.path().ends_with("/embeddings") {
         json!({"object":"list","model":model,"data":[{"object":"embedding","index":0,"embedding":[0.25]}],
             "usage":{"prompt_tokens":1,"total_tokens":1}})
+    } else if uri.path().ends_with(":embedContent") {
+        json!({"embedding":{"values":[0.25]},"usageMetadata":{"promptTokenCount":1,"totalTokenCount":1}})
+    } else if uri.path().ends_with(":batchEmbedContents") {
+        json!({"embeddings":[{"values":[0.25]}],"usageMetadata":{"promptTokenCount":1,"totalTokenCount":1}})
     } else if uri.path().ends_with("/interactions") {
         json!({
             "id":"int_1",
@@ -480,6 +484,22 @@ keys:
             .status(),
         400
     );
+    let embed_req = Request::post("/v1beta/models/gemini-embedding-001:embedContent")
+        .header("content-type", "application/json")
+        .header("x-goog-api-key", "client-secret")
+        .body(Body::from(r#"{"content":{"parts":[{"text":"hello"}]}}"#))
+        .unwrap();
+    let embed_res = runtime.handle(embed_req, CancellationToken::new()).await;
+    assert_eq!(embed_res.status(), 200);
+    let (uri, headers, body) = captured.try_recv().unwrap();
+    assert_eq!(
+        uri.path(),
+        "/v1beta/models/gemini-embedding-001:embedContent"
+    );
+    assert_eq!(headers["x-goog-api-key"], "google-key");
+    assert!(!headers.contains_key("authorization"));
+    assert!(body["content"]["parts"][0]["text"] == "hello");
+
     assert!(captured.try_recv().is_err());
     mock.abort();
 }

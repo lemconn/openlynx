@@ -23,11 +23,17 @@ struct Endpoint {
     path: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     stream: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    batch: Option<&'static str>,
 }
 
 impl Endpoint {
     fn at(path: &'static str) -> Self {
-        Self { path, stream: None }
+        Self {
+            path,
+            stream: None,
+            batch: None,
+        }
     }
 }
 
@@ -44,11 +50,22 @@ fn protocols(workload: Workload) -> Protocols {
                 Endpoint {
                     path: paths::GENERATE_CONTENT,
                     stream: Some(paths::STREAM_GENERATE_CONTENT),
+                    batch: None,
                 },
             ),
             ("interactions", Endpoint::at(paths::INTERACTIONS)),
         ]),
-        Workload::Embedding => Protocols::from([("embeddings", Endpoint::at(paths::EMBEDDINGS))]),
+        Workload::Embedding => Protocols::from([
+            (
+                "embed-content",
+                Endpoint {
+                    path: paths::EMBED_CONTENT,
+                    stream: None,
+                    batch: Some(paths::BATCH_EMBED_CONTENTS),
+                },
+            ),
+            ("embeddings", Endpoint::at(paths::EMBEDDINGS)),
+        ]),
         Workload::Decision => Protocols::from([
             ("decisions", Endpoint::at(paths::DECISIONS)),
             ("gemini-decisions", Endpoint::at(paths::GEMINI_DECISIONS)),
@@ -139,6 +156,9 @@ impl Directory {
                 writeln!(out, "{name}: POST {origin}{}", endpoint.path)?;
                 if let Some(stream) = endpoint.stream {
                     writeln!(out, "{name} (stream): POST {origin}{stream}")?;
+                }
+                if let Some(batch) = endpoint.batch {
+                    writeln!(out, "{name} (batch): POST {origin}{batch}")?;
                 }
             }
         }

@@ -343,10 +343,24 @@ keys: [{id: local, key: env.OPENLYNX_SMOKE_CLIENT_KEY}]
         public_origin: Some("https://gw.test:8443"),
         endpoints: json!({
             "models": "/v1/models",
-            "embedding": {"embeddings": {"path": "/v1/embeddings"}},
+            "embedding": {
+                "embed-content": {
+                    "path": "/v1beta/models/{model}:embedContent",
+                    "batch": "/v1beta/models/{model}:batchEmbedContents"
+                },
+                "embeddings": {"path": "/v1/embeddings"}
+            },
             "mcp": "/mcp/{id}"
         }),
-        terminal_paths: &["/", "/v1", "/v1/models", "/v1/embeddings", "/mcp/docs"],
+        terminal_paths: &[
+            "/",
+            "/v1",
+            "/v1/models",
+            "/v1beta/models/{model}:embedContent",
+            "/v1beta/models/{model}:batchEmbedContents",
+            "/v1/embeddings",
+            "/mcp/docs",
+        ],
     };
     terminal_key(
         &mut yaml(home, mixed),

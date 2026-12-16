@@ -1,7 +1,7 @@
 use super::Failure;
 use crate::{
     Request, Workload,
-    codec::{anthropic, decision, gemini, interactions, openai},
+    codec::{anthropic, decision, embed_content, gemini, interactions, openai},
     config::Api,
 };
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
@@ -14,6 +14,8 @@ pub mod paths {
     pub const RESPONSES: &str = "/v1/responses";
     pub const MESSAGES: &str = "/v1/messages";
     pub const EMBEDDINGS: &str = "/v1/embeddings";
+    pub const EMBED_CONTENT: &str = "/v1beta/models/{model}:embedContent";
+    pub const BATCH_EMBED_CONTENTS: &str = "/v1beta/models/{model}:batchEmbedContents";
     pub const SYSTEMONE: &str = "/v1/systemone";
     pub const DECISIONS: &str = "/v1/decisions";
     pub const GEMINI_DECISIONS: &str = "/v1beta/decisions";
@@ -27,6 +29,7 @@ pub(super) struct Endpoint {
     pub workload: Workload,
     pub(super) model: Option<String>,
     pub(super) streaming: bool,
+    pub(super) batch: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -49,7 +52,11 @@ impl Route {
             paths::MESSAGES => Self::Inference(Api::Messages),
             paths::INTERACTIONS | "/v1/interactions" => Self::Inference(Api::Interactions),
             path if path.starts_with("/v1beta/models/") || path.starts_with("/v1/models/") => {
-                Self::Inference(Api::GenerateContent)
+                if path.ends_with(":embedContent") || path.ends_with(":batchEmbedContents") {
+                    Self::Inference(Api::EmbedContent)
+                } else {
+                    Self::Inference(Api::GenerateContent)
+                }
             }
             _ => Self::Unknown,
         }
@@ -79,7 +86,7 @@ impl Route {
             ));
         };
         let workload = api.workload();
-        let (model, streaming) = if api == Api::GenerateContent {
+        let (model, streaming, batch) = if matches!(api, Api::GenerateContent | Api::EmbedContent) {
             let (_, model_path) = uri
                 .path()
                 .split_once("/models/")
@@ -98,9 +105,11 @@ impl Route {
             {
                 return Err(Failure::invalid("Invalid Gemini model alias"));
             }
-            let streaming = match action {
-                "generateContent" => false,
-                "streamGenerateContent" => true,
+            let (streaming, batch) = match (api, action) {
+                (Api::GenerateContent, "generateContent") => (false, false),
+                (Api::GenerateContent, "streamGenerateContent") => (true, false),
+                (Api::EmbedContent, "embedContent") => (false, false),
+                (Api::EmbedContent, "batchEmbedContents") => (false, true),
                 _ => {
                     return Err(Failure::new(
                         StatusCode::NOT_FOUND,
@@ -109,9 +118,9 @@ impl Route {
                     ));
                 }
             };
-            (Some(model.into_owned()), streaming)
+            (Some(model.into_owned()), streaming, batch)
         } else {
-            (None, false)
+            (None, false, false)
         };
         if method != Method::POST {
             return Err(Failure::new(
@@ -126,6 +135,7 @@ impl Route {
             workload,
             model,
             streaming,
+            batch,
         })
     }
 }
@@ -134,6 +144,12 @@ impl Endpoint {
     pub(super) fn decode(&self, value: Value) -> Result<Request, Failure> {
         let result = match self.api {
             Api::Embeddings => openai::decode_embedding(value).map(Request::Embedding),
+            Api::EmbedContent => embed_content::decode_embedding(
+                value,
+                self.model.as_deref().expect("Gemini path model"),
+                self.batch,
+            )
+            .map(Request::Embedding),
             Api::ChatCompletions => openai::decode_chat(value).map(Request::Chat),
             Api::Responses => openai::responses::decode_chat(value).map(Request::Chat),
             Api::Messages => anthropic::decode_chat(value).map(Request::Chat),
@@ -180,7 +196,12 @@ pub(super) fn credential(api: Option<Api>, headers: &HeaderMap) -> Result<Option
         "x-goog-api-key"
             if matches!(
                 api,
-                Some(Api::GenerateContent | Api::Interactions | Api::GeminiDecisions)
+                Some(
+                    Api::GenerateContent
+                        | Api::EmbedContent
+                        | Api::Interactions
+                        | Api::GeminiDecisions
+                )
             ) =>
         {
             value

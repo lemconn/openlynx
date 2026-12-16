@@ -28,6 +28,7 @@ pub enum Api {
     GenerateContent,
     Interactions,
     Embeddings,
+    EmbedContent,
     #[serde(rename = "systemone")]
     SystemOne,
     Decisions,
@@ -43,6 +44,7 @@ impl Api {
             Self::GenerateContent => "generate-content",
             Self::Interactions => "interactions",
             Self::Embeddings => "embeddings",
+            Self::EmbedContent => "embed-content",
             Self::SystemOne => "systemone",
             Self::Decisions => "decisions",
             Self::GeminiDecisions => "gemini-decisions",
@@ -57,6 +59,7 @@ impl Api {
             Self::GenerateContent => "Generate Content",
             Self::Interactions => "Interactions",
             Self::Embeddings => "Embeddings",
+            Self::EmbedContent => "Embed Content",
             Self::SystemOne => "SystemOne",
             Self::Decisions => "Decisions",
             Self::GeminiDecisions => "Gemini Decisions",
@@ -65,7 +68,7 @@ impl Api {
 
     pub const fn workload(self) -> Workload {
         match self {
-            Self::Embeddings => Workload::Embedding,
+            Self::Embeddings | Self::EmbedContent => Workload::Embedding,
             Self::ChatCompletions
             | Self::Responses
             | Self::Messages
@@ -83,7 +86,20 @@ impl Api {
             Self::Messages => Some(ChatFormat::Messages),
             Self::GenerateContent => Some(ChatFormat::GenerateContent),
             Self::Interactions => Some(ChatFormat::Interactions),
-            Self::Embeddings | Self::SystemOne | Self::Decisions | Self::GeminiDecisions => None,
+            Self::Embeddings
+            | Self::EmbedContent
+            | Self::SystemOne
+            | Self::Decisions
+            | Self::GeminiDecisions => None,
+        }
+    }
+
+    pub(crate) const fn embedding_format(self) -> Option<crate::codec::EmbeddingFormat> {
+        use crate::codec::EmbeddingFormat;
+        match self {
+            Self::Embeddings => Some(EmbeddingFormat::Embeddings),
+            Self::EmbedContent => Some(EmbeddingFormat::EmbedContent),
+            _ => None,
         }
     }
 
@@ -475,14 +491,17 @@ impl Config {
                 if !supports {
                     return Err(ConfigError::UnsupportedWorkload { model: id.clone() });
                 }
-                let allows_gemini = model.workload == Workload::Chat
-                    && (backend.apis.is_empty() || backend.apis.contains(&Api::GenerateContent));
+                let allows_gemini = (model.workload == Workload::Chat
+                    && (backend.apis.is_empty() || backend.apis.contains(&Api::GenerateContent)))
+                    || (model.workload == Workload::Embedding
+                        && (backend.apis.is_empty() || backend.apis.contains(&Api::EmbedContent)));
                 let needs_gemini_name = allows_gemini
                     && ((provider.endpoints.is_empty()
-                        && provider.api == Some(Api::GenerateContent))
+                        && matches!(provider.api, Some(Api::GenerateContent | Api::EmbedContent)))
                         || provider
                             .endpoints
                             .iter()
+                            .filter(|p| p.workload() == model.workload)
                             .any(EndpointPath::uses_backend_model));
                 if needs_gemini_name && !valid_gemini_upstream_model(&backend.upstream_model) {
                     return Err(ConfigError::InvalidGeminiModel { model: id.clone() });

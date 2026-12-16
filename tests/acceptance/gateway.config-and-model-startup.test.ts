@@ -12,7 +12,13 @@ const chat = {
   'generate-content': { path: '/v1beta/models/{model}:generateContent', stream: '/v1beta/models/{model}:streamGenerateContent' },
   interactions: { path: '/v1beta/interactions' },
 };
-const embedding = { embeddings: { path: '/v1/embeddings' } };
+const embedding = {
+  'embed-content': {
+    path: '/v1beta/models/{model}:embedContent',
+    batch: '/v1beta/models/{model}:batchEmbedContents',
+  },
+  embeddings: { path: '/v1/embeddings' },
+};
 const decision = {
   decisions: { path: '/v1/decisions' },
   'gemini-decisions': { path: '/v1beta/decisions' },

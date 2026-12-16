@@ -28,6 +28,7 @@ export type ApiId =
   | "generate-content"
   | "interactions"
   | "embeddings"
+  | "embed-content"
   | "systemone"
   | "decisions"
   | "gemini-decisions";

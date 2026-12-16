@@ -37,16 +37,18 @@ pub struct Response {
     pub object: String,
     pub model: String,
     pub data: Vec<Embedding>,
+    #[serde(default)]
     pub usage: Usage,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Embedding {
     pub object: String,
+    #[serde(default)]
     pub index: u32,
     pub embedding: Vector,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Usage {
     pub prompt_tokens: u64,
