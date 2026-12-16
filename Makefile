@@ -3,8 +3,14 @@
 
 PNPM ?= pnpm
 
+ifeq ($(OS),Windows_NT)
+DEVNULL := NUL
+else
+DEVNULL := /dev/null
+endif
+
 console:
-	$(PNPM) -C console install --frozen-lockfile
+	$(PNPM) -C console install --frozen-lockfile < $(DEVNULL)
 	$(PNPM) -C console build
 
 openlynx-console: console
@@ -22,7 +28,7 @@ fmt-check:
 	cargo fmt --all -- --check
 
 acceptance-deps:
-	$(PNPM) -C tests/acceptance install --frozen-lockfile
+	$(PNPM) -C tests/acceptance install --frozen-lockfile < $(DEVNULL)
 
 check: fmt-check console acceptance-deps
 	$(PNPM) -C console lint
