@@ -160,7 +160,7 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-embedding-2",
             r#type: ModelType::Embedding,
-            apis: &[Api::Embeddings],
+            apis: &[Api::Embeddings, Api::EmbedContent],
             context: Some(8192),
             output: Some(1),
             reasoning: false,
@@ -264,6 +264,10 @@ pub const PROVIDER: Provider = Provider {
         ProviderEndpoint {
             api: Api::ChatCompletions,
             url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        },
+        ProviderEndpoint {
+            api: Api::EmbedContent,
+            url: "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
         },
         ProviderEndpoint {
             api: Api::Embeddings,

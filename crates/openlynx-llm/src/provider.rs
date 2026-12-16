@@ -1,7 +1,7 @@
 //! Provider-owned URLs and credentials; caller headers never cross this boundary.
 use crate::{
     Request,
-    codec::{CodecError, anthropic, decision, gemini, interactions, openai},
+    codec::{CodecError, anthropic, decision, embed_content, gemini, interactions, openai},
     config::{Api, EndpointPath, Provider},
     runtime::BuildError,
 };
@@ -86,9 +86,10 @@ impl Driver {
                     | Api::SystemOne
                     | Api::Decisions => ("authorization", format!("Bearer {secret}")),
                     Api::Messages => ("x-api-key", secret.clone()),
-                    Api::GenerateContent | Api::Interactions | Api::GeminiDecisions => {
-                        ("x-goog-api-key", secret.clone())
-                    }
+                    Api::GenerateContent
+                    | Api::EmbedContent
+                    | Api::Interactions
+                    | Api::GeminiDecisions => ("x-goog-api-key", secret.clone()),
                 };
                 let mut value = HeaderValue::from_str(&value).map_err(|_| BuildError)?;
                 value.set_sensitive(true);
@@ -110,6 +111,9 @@ impl Driver {
             (Api::ChatCompletions, Request::Chat(request)) => openai::encode_chat(request),
             (Api::Responses, Request::Chat(request)) => openai::responses::encode_chat(request),
             (Api::Embeddings, Request::Embedding(request)) => openai::encode_embedding(request),
+            (Api::EmbedContent, Request::Embedding(request)) => {
+                embed_content::encode_embedding(request)
+            }
             (Api::Messages, Request::Chat(request)) => anthropic::encode_chat(request),
             (Api::GenerateContent, Request::Chat(request)) => gemini::encode_chat(request),
             (Api::Interactions, Request::Chat(request)) => interactions::encode_chat(request),
@@ -132,7 +136,12 @@ impl Driver {
         streaming: bool,
         body: &Value,
     ) -> Result<reqwest::Response, reqwest::Error> {
-        let url = self.request_url(model, streaming);
+        let variant = if self.api == Api::EmbedContent {
+            body.get("requests").is_some()
+        } else {
+            streaming
+        };
+        let url = self.request_url(model, variant);
         let mut builder = self.client.post(url).json(body);
         if let Some((name, value)) = &self.credential {
             builder = builder.header(name, value);
@@ -146,10 +155,10 @@ impl Driver {
         builder.send().await
     }
 
-    fn request_url(&self, model: &str, streaming: bool) -> Url {
+    fn request_url(&self, model: &str, variant: bool) -> Url {
         let mut url = self.base.clone();
         if let Some(endpoint) = &self.endpoint {
-            return endpoint.resolve(url, model, streaming);
+            return endpoint.resolve(url, model, variant);
         }
         // Model names are validated as a single safe segment during candidate construction.
         let endpoint = match self.api {
@@ -163,15 +172,24 @@ impl Driver {
             Api::GenerateContent => format!(
                 "models/{}:{}",
                 model.strip_prefix("models/").unwrap_or(model),
-                if streaming {
+                if variant {
                     "streamGenerateContent"
                 } else {
                     "generateContent"
                 }
             ),
+            Api::EmbedContent => format!(
+                "models/{}:{}",
+                model.strip_prefix("models/").unwrap_or(model),
+                if variant {
+                    "batchEmbedContents"
+                } else {
+                    "embedContent"
+                }
+            ),
         };
         url.set_path(&format!("{}{endpoint}", self.base.path()));
-        if self.api == Api::GenerateContent && streaming {
+        if self.api == Api::GenerateContent && variant {
             url.query_pairs_mut().append_pair("alt", "sse");
         }
         url

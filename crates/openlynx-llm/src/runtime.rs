@@ -312,7 +312,9 @@ impl Runtime {
                         .is_some_and(|fmt| Some(fmt) == provider.api.chat_format())
                         || request
                             .decision_format()
-                            .is_some_and(|fmt| Some(fmt) == provider.api.decision_format()))
+                            .is_some_and(|fmt| Some(fmt) == provider.api.decision_format())
+                        || (request.embed_content_batch().is_some()
+                            && provider.api == config::Api::EmbedContent))
                 {
                     return Some(request.encode(&backend.upstream_model));
                 }
@@ -444,7 +446,9 @@ impl Runtime {
         }
         let value: Value =
             serde_json::from_slice(&input).map_err(|_| Failure::invalid("Invalid JSON request"))?;
-        let native = (workload == Workload::Chat || workload == Workload::Decision)
+        let native = (workload == Workload::Chat
+            || workload == Workload::Decision
+            || endpoint.api == config::Api::EmbedContent)
             && endpoint
                 .model
                 .as_deref()
@@ -820,6 +824,7 @@ impl Failure {
             }
             Some(
                 config::Api::GenerateContent
+                | config::Api::EmbedContent
                 | config::Api::Interactions
                 | config::Api::GeminiDecisions,
             ) => {

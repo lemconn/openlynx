@@ -47,6 +47,7 @@ fn native_chat_requires_supported_matching_protocol_capability() {
         ("responses", true),
         ("messages", true),
         ("generate-content", true),
+        ("embed-content", false),
         ("embeddings", false),
     ] {
         let value = json!({"providers":{"p":{"api":api,"base_url":"http://localhost/v1","native_chat":true}},
@@ -176,6 +177,8 @@ fn api_selector_matches_workloads_and_endpoints_cannot_conflict() {
         ("messages", "embedding", false),
         ("generate-content", "chat", true),
         ("generate-content", "embedding", false),
+        ("embed-content", "chat", false),
+        ("embed-content", "embedding", true),
         ("embeddings", "chat", false),
         ("embeddings", "embedding", true),
     ] {

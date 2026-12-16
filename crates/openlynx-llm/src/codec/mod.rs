@@ -14,8 +14,15 @@ impl From<serde_json::Error> for CodecError {
 
 pub mod anthropic;
 pub mod decision;
+pub mod embed_content;
 pub mod gemini;
 pub mod interactions;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum EmbeddingFormat {
+    Embeddings,
+    EmbedContent,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DecisionFormat {

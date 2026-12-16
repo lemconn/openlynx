@@ -13,7 +13,7 @@ pub struct EndpointPath {
 
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "api_base must be a complete HTTP(S) endpoint for chat/completions, responses, messages, interactions, embeddings, decisions, systemone, or models/<id>:generateContent"
+    "api_base must be a complete HTTP(S) endpoint for chat/completions, responses, messages, interactions, embeddings, decisions, systemone, models/<id>:generateContent, or models/<id>:embedContent"
 )]
 pub struct InvalidEndpoint;
 
@@ -46,15 +46,26 @@ impl EndpointPath {
             .map_or(&*self.raw, |(path, _)| path)
     }
 
-    fn gemini_target(&self) -> Option<(&str, &str)> {
-        self.path()
-            .strip_suffix(":generateContent")?
-            .rsplit_once("/models/")
+    fn gemini_target(&self) -> Option<(&str, &str, Api)> {
+        if let Some(rest) = self.path().strip_suffix(":generateContent") {
+            return rest
+                .rsplit_once("/models/")
+                .map(|(prefix, model)| (prefix, model, Api::GenerateContent));
+        }
+        if let Some(rest) = self.path().strip_suffix(":embedContent") {
+            return rest
+                .rsplit_once("/models/")
+                .map(|(prefix, model)| (prefix, model, Api::EmbedContent));
+        }
+        None
     }
 
     /// A provider URL can take its model segment from the validated backend binding.
     pub fn uses_backend_model(&self) -> bool {
-        matches!(self.gemini_target(), Some((_, "%7Bmodel%7D" | "{model}")))
+        matches!(
+            self.gemini_target(),
+            Some((_, "%7Bmodel%7D" | "{model}", _))
+        )
     }
 
     pub fn api(&self) -> Api {
@@ -63,8 +74,8 @@ impl EndpointPath {
         }
         if self.path().ends_with("/messages") {
             Api::Messages
-        } else if self.gemini_target().is_some() {
-            Api::GenerateContent
+        } else if let Some((_, _, api)) = self.gemini_target() {
+            api
         } else if self.path().ends_with("/responses") {
             Api::Responses
         } else if self.path().ends_with("/interactions") {
@@ -104,21 +115,23 @@ impl EndpointPath {
         self.api().workload()
     }
 
-    pub(crate) fn resolve(&self, mut origin: Url, model: &str, streaming: bool) -> Url {
+    pub(crate) fn resolve(&self, mut origin: Url, model: &str, variant: bool) -> Url {
         origin.set_query(self.raw.split_once('?').map(|(_, query)| query));
-        if let Some((prefix, target)) = self.gemini_target() {
+        if let Some((prefix, target, api)) = self.gemini_target() {
             let target = if self.uses_backend_model() {
                 model.strip_prefix("models/").unwrap_or(model)
             } else {
                 target
             };
-            let method = if streaming {
-                "streamGenerateContent"
-            } else {
-                "generateContent"
+            let method = match (api, variant) {
+                (Api::GenerateContent, true) => "streamGenerateContent",
+                (Api::GenerateContent, false) => "generateContent",
+                (Api::EmbedContent, true) => "batchEmbedContents",
+                (Api::EmbedContent, false) => "embedContent",
+                _ => unreachable!(),
             };
             origin.set_path(&format!("{prefix}/models/{target}:{method}"));
-            if streaming {
+            if api == Api::GenerateContent && variant {
                 origin.query_pairs_mut().append_pair("alt", "sse");
             }
         } else {
@@ -145,10 +158,11 @@ impl TryFrom<String> for EndpointPath {
         {
             return Err(InvalidEndpoint);
         }
-        if let Some((_, model)) = endpoint.gemini_target() {
-            let reserved_query = endpoint.raw.split_once('?').is_some_and(|(_, query)| {
-                url::form_urlencoded::parse(query.as_bytes()).any(|(name, _)| name == "alt")
-            });
+        if let Some((_, model, api)) = endpoint.gemini_target() {
+            let reserved_query = api == Api::GenerateContent
+                && endpoint.raw.split_once('?').is_some_and(|(_, query)| {
+                    url::form_urlencoded::parse(query.as_bytes()).any(|(name, _)| name == "alt")
+                });
             if (!endpoint.uses_backend_model() && !valid_gemini_model(model)) || reserved_query {
                 return Err(InvalidEndpoint);
             }

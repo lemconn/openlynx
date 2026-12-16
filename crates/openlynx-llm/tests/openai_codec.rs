@@ -118,6 +118,19 @@ fn invalid_generation_and_nested_unknown_fields_fail_explicitly() {
     );
     assert!(decode_chat_response(json!({"error":{"message":"upstream failed"}})).is_err());
     assert!(decode_embedding_response(json!({"error":{"message":"upstream failed"}})).is_err());
+
+    let protojson_embed = decode_embedding_response(json!({
+        "object": "list",
+        "model": "gemini-embedding-2",
+        "data": [
+            {"object": "embedding", "embedding": [0.1, 0.2]},
+            {"object": "embedding", "index": 1, "embedding": [0.3, 0.4]}
+        ]
+    }))
+    .unwrap();
+    assert_eq!(protojson_embed.data[0].index, 0);
+    assert_eq!(protojson_embed.data[1].index, 1);
+    assert_eq!(protojson_embed.usage.prompt_tokens, 0);
 }
 #[test]
 fn stream_obfuscation_is_preserved_when_requested() {

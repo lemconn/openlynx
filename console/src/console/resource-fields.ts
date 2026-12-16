@@ -94,7 +94,7 @@ export function providerProtocols(provider: ProviderOption): ApiId[] {
 }
 
 export function apiWorkload(api: ApiId): ModelWorkload {
-  if (api === "embeddings") return "embedding";
+  if (api === "embeddings" || api === "embed-content") return "embedding";
   if (api === "systemone" || api === "decisions" || api === "gemini-decisions") return "decision";
   return "chat";
 }
