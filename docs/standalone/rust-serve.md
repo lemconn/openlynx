@@ -2,7 +2,7 @@
 
 [中文](rust-serve.zh.md)
 
-## Personal SQLite gateway
+## SQLite gateway
 
 Run `openlynx` or `openlynx serve` to open `~/.openlynx/data/openlynx.db` in the foreground, or run `openlynx start` to run the SQLite gateway in the background (`openlynx status`, `openlynx restart`, and `openlynx stop` manage the background instance, writing runtime state to `~/.openlynx/run/openlynx.json` and size-rotated logs to `~/.openlynx/logs/openlynx.log`). Run `openlynx upgrade` (or `--check` / `--version X.Y.Z`) to verify and install a newer release binary and restart any active background gateway onto it. The gateway and local JSON management API share `127.0.0.1:19530`. Use `--database PATH` to choose a different SQLite file and `--listen HOST:PORT` to change the listener. A new database starts with an empty model list and a generated client key.
 
@@ -93,7 +93,7 @@ Under `/console/api/v1/`, the collections are `providers`, `models`, `mcps`, and
 
 URL-encode the configured ID when addressing an item. For example, `models/openlynx%2Fmy-chat` addresses the resource created above. A SQLite resource ID can occupy up to 2048 UTF-8 bytes. The complete IDs `.` and `..` are reserved.
 
-Requests use the same provider, model and MCP fields as personal YAML. SQLite takes `api_key` literally, including a value such as `env.MY_KEY`. Reads expose `has_api_key` for upstream credentials. On PUT, omitting `api_key` keeps its current value for the same provider ID and endpoint origin. To rotate a provider key, send its current fields with the replacement `api_key`. Use an explicit `null` to clear an optional credential, such as an MCP bearer token. Client key list, detail, create and update responses contain only `id`. Deleting the last client key returns 409.
+Requests use the same provider, model and MCP fields as YAML. SQLite takes `api_key` literally, including a value such as `env.MY_KEY`. Reads expose `has_api_key` for upstream credentials. On PUT, omitting `api_key` keeps its current value for the same provider ID and endpoint origin. To rotate a provider key, send its current fields with the replacement `api_key`. Use an explicit `null` to clear an optional credential, such as an MCP bearer token. Client key list, detail, create and update responses contain only `id`. Deleting the last client key returns 409.
 
 You can edit a custom provider’s display name while its models are in use. On PUT, send the provider’s current fields with the new `name`. Omitting `name` from the replacement restores the ID as the display label. Changing the provider’s `id` or deleting it while it has models attached returns 409.
 
@@ -136,7 +136,7 @@ openlynx --model my-chat --api-base https://llm.example.com/v1/messages
 
 Quick mode reads the upstream credential from the provider's declared environment variable, or from `OPENLYNX_API_KEY` when the provider has no declared variable. The selected variable must be set and nonempty. Clients use `OPENLYNX_CLIENT_KEY` if set, or the temporary key displayed in the terminal at startup. As in YAML mode, the model and health APIs listen at `127.0.0.1:19530`. Use `--listen` to change the address and Ctrl-C to stop.
 
-The `serve` subcommand is optional. The personal `--model`, `--config`, and `--database` options are mutually exclusive. Both `--model` and `--config` serve only the gateway and return 404 for console paths. Use `openlynx serve --help` for all startup options.
+The `serve` subcommand is optional. The `--model`, `--config`, and `--database` options are mutually exclusive. Both `--model` and `--config` serve only the gateway and return 404 for console paths. Use `openlynx serve --help` for all startup options.
 
 ## Find the client endpoints
 
@@ -174,7 +174,7 @@ The gateway selects the matching chat API when available. Otherwise it converts 
 
 For `google`, Interactions requests use `/v1beta/interactions` and native Gemini generateContent requests use the model-qualified generateContent or streamGenerateContent endpoint. OpenAI-compatible chat and embedding requests use Google's `/v1beta/openai/` endpoints. [Gemini API](https://ai.google.dev/api/generate-content) · [Google's OpenAI compatibility guide](https://ai.google.dev/gemini-api/docs/openai)
 
-## Personal YAML gateway
+## YAML gateway
 
 Save this as `gateway.yaml` to expose a custom model through a complete upstream Messages endpoint.
 

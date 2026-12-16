@@ -1,6 +1,6 @@
 # OpenLynx SQLite schema
 
-## Personal SQLite gateway, schema version 2
+## SQLite gateway, schema version 2
 
 `openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates six SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 2`, and verifies the identity, tables and indexes on reopen. Existing schema version 1 databases are upgraded in place to version 2 inside an exclusive transaction while preserving all rows. For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
 
