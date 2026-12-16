@@ -1048,3 +1048,63 @@ async fn model_aliases_persist_across_reopen_and_normalize_identical_names() {
     );
     reopened.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn decision_providers_and_models_persist_without_schema_bump() {
+    use openlynx_config::gateway::{Api, ModelType};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("gateway.db");
+    let mut store = Store::open(&path, || "client-key".into()).await.unwrap();
+    let mut state = store.load().await.unwrap();
+    state.providers.push(Provider {
+        id: "decision-lab".into(),
+        name: Some("Decision Lab".into()),
+        api_key: "upstream-key".into(),
+        api_base: Some("https://decision.example/v1/decisions".into()),
+        apis: vec![Api::SystemOne, Api::Decisions, Api::GeminiDecisions],
+    });
+    state.models.push(Model {
+        id: "decision-lab/jev-custom".into(),
+        alias: None,
+        r#type: Some(ModelType::Decision),
+        api_base: None,
+        api_key: None,
+    });
+    store.save(&state).await.unwrap();
+    store.close().await.unwrap();
+
+    let mut db = connect(&path).await;
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(version, 1);
+    db.close().await.unwrap();
+
+    let mut reopened = Store::open(&path, || unreachable!()).await.unwrap();
+    let loaded = reopened.load().await.unwrap();
+    assert_eq!(
+        loaded.providers[0].apis,
+        vec![Api::SystemOne, Api::Decisions, Api::GeminiDecisions]
+    );
+    assert_eq!(loaded.models[0].r#type, Some(ModelType::Decision));
+    let compiled = loaded.compile().unwrap();
+    assert_eq!(
+        format!("{:?}", compiled.llm.models["jev-custom"].workload),
+        "Decision"
+    );
+    assert_eq!(
+        compiled.llm.providers["decision-lab"].endpoints[0]
+            .api()
+            .as_str(),
+        "systemone"
+    );
+    assert_eq!(
+        compiled.llm.providers["decision-lab"].endpoints[2]
+            .api()
+            .as_str(),
+        "gemini-decisions"
+    );
+    reopened.close().await.unwrap();
+}

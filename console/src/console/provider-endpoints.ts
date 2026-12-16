@@ -16,6 +16,13 @@ const gemini: ProtocolDef = {
   header: "x-goog-api-key: ••••",
 };
 
+const geminiDecisions: ProtocolDef = {
+  id: "gemini-decisions",
+  name: "Gemini Decisions",
+  suffix: "decisions",
+  header: "x-goog-api-key: ••••",
+};
+
 export const protocols: ProtocolDef[] = [
   { id: "chat-completions", name: "Chat Completions", suffix: "chat/completions", header: bearerHeader },
   { id: "responses", name: "Responses", suffix: "responses", header: bearerHeader },
@@ -23,6 +30,9 @@ export const protocols: ProtocolDef[] = [
   gemini,
   { id: "interactions", name: "Interactions", suffix: "interactions", header: "x-goog-api-key: ••••" },
   { id: "embeddings", name: "Embeddings", suffix: "embeddings", header: bearerHeader },
+  { id: "systemone", name: "SystemOne", suffix: "systemone", header: bearerHeader },
+  { id: "decisions", name: "Decisions", suffix: "decisions", header: bearerHeader },
+  geminiDecisions,
 ];
 
 export function protocolById(id: ApiId): ProtocolDef {
@@ -56,7 +66,8 @@ function geminiTarget(path: string) {
 function protocolForPath(path: string, query: string) {
   const target = geminiTarget(path);
   if (target && target.path.toLowerCase() === path.toLowerCase() && !new URLSearchParams(query).has("alt")) return gemini;
-  return protocols.find(p => p !== gemini && path.endsWith("/" + p.suffix));
+  if (path.endsWith("/v1beta/decisions")) return geminiDecisions;
+  return protocols.find(p => p !== gemini && p !== geminiDecisions && path.endsWith("/" + p.suffix));
 }
 
 export function detectProtocol(raw: string) {
@@ -75,6 +86,16 @@ function draftEndpoint(raw: string) {
   if (/^(?:localhost|[\w-]+(?:\.[\w-]+)+|\[[\da-f:]+\])(?=[:/?]|$)/i.test(raw)) {
     return parseEndpoint("https://" + raw);
   }
+}
+
+function adjustDecisionsPrefix(prefix: string, target: ProtocolDef): string {
+  if (target === geminiDecisions && !prefix.endsWith("/v1beta")) {
+    return prefix.endsWith("/v1") ? prefix.slice(0, -3) + "/v1beta" : prefix + "/v1beta";
+  }
+  if (target.id === "decisions" && prefix.endsWith("/v1beta")) {
+    return prefix.slice(0, -7) + "/v1";
+  }
+  return prefix;
 }
 
 export function resolveEndpointUrl(
@@ -110,9 +131,10 @@ export function resolveEndpointUrl(
       }
       return parsed.origin + parsed.path + parsed.query;
     }
-    const prefix = current === gemini
+    const rawPrefix = current === gemini
       ? parsed.path.slice(0, parsed.path.lastIndexOf("/models/"))
       : parsed.path.slice(0, -current.suffix.length - 1);
+    const prefix = adjustDecisionsPrefix(rawPrefix, targetMeta);
     const suffix = api === "generate-content" && validSingleGeminiModel
       ? `models/${cleanGeminiModel}:generateContent`
       : targetMeta.suffix;
@@ -123,7 +145,9 @@ export function resolveEndpointUrl(
   }
 
   const cleanPath = parsed.path.replace(/\/+$/, "");
-  const prefix = cleanPath || (api === "generate-content" || api === "interactions" ? "/v1beta" : "/v1");
+  const isV1Beta = api === "generate-content" || api === "interactions" || api === "gemini-decisions";
+  const rawPrefix = cleanPath || (isV1Beta ? "/v1beta" : "/v1");
+  const prefix = adjustDecisionsPrefix(rawPrefix, targetMeta);
   if (api === "generate-content" && singleModelUpstream !== undefined) {
     if (!validSingleGeminiModel) return undefined;
     return `${parsed.origin}${prefix}/models/${cleanGeminiModel}:generateContent${parsed.query}`;
@@ -167,7 +191,7 @@ export function endpointSuggestions(raw: string, browse = false) {
   if (current) {
     if (!browse) return absolute ? [] : [option(current.name, path)];
     const prefix = current === gemini ? path.slice(0, path.lastIndexOf("/models/")) : path.slice(0, -current.suffix.length - 1);
-    return available.map(p => option(p.name, p === current ? path : prefix + "/" + p.suffix));
+    return available.map(p => option(p.name, p === current ? path : adjustDecisionsPrefix(prefix, p) + "/" + p.suffix));
   }
   const target = geminiTarget(path);
   const directory = endpoint.path.endsWith("/");
@@ -178,7 +202,7 @@ export function endpointSuggestions(raw: string, browse = false) {
   }
   let choices = available.map(protocol => ({
     protocol,
-    prefix: path || (protocol === gemini || protocol.id === "interactions" ? "/v1beta" : "/v1"),
+    prefix: path || (protocol === gemini || protocol.id === "interactions" || protocol === geminiDecisions ? "/v1beta" : "/v1"),
   }));
   const lastSlash = path.lastIndexOf("/");
   for (const slash of [path.lastIndexOf("/", lastSlash - 1), lastSlash]) {
@@ -193,7 +217,9 @@ export function endpointSuggestions(raw: string, browse = false) {
     }
   }
   return choices.map(({ protocol, prefix }) => {
-    const fullPath = protocol === gemini && target ? target.path : prefix + "/" + protocol.suffix;
+    const fullPath = protocol === gemini && target
+      ? target.path
+      : adjustDecisionsPrefix(prefix, protocol) + "/" + protocol.suffix;
     return option(protocol.name, fullPath);
   });
 }

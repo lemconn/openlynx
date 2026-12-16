@@ -3,5 +3,6 @@ pub mod framing;
 pub mod openai;
 
 pub mod anthropic;
+pub mod decision;
 pub mod gemini;
 pub mod interactions;

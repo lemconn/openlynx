@@ -4,11 +4,12 @@ use super::Failure;
 use crate::{
     Request, Usage,
     codec::{
-        ChatFormat, anthropic as anthropic_codec, gemini as gemini_codec,
-        interactions as interactions_codec, openai as openai_codec,
+        ChatFormat, DecisionFormat, anthropic as anthropic_codec, decision as decision_codec,
+        gemini as gemini_codec, interactions as interactions_codec, openai as openai_codec,
     },
 };
 mod anthropic;
+mod decision;
 mod gemini;
 mod interactions;
 mod openai;
@@ -60,47 +61,94 @@ impl Input {
         }
     }
     pub(super) fn native_for(&self, format: ChatFormat) -> bool {
-        matches!(self, Self::Native(request) if request.format == format)
+        matches!(self, Self::Native(request) if request.chat_format() == Some(format))
+    }
+    pub(super) fn native_decision_for(&self, format: DecisionFormat) -> bool {
+        matches!(self, Self::Native(request) if request.decision_format() == Some(format))
     }
     pub(super) fn typed(&self) -> Option<Request> {
         match self {
             Self::Typed(request) => Some(request.clone()),
-            Self::Native(request) => match request.format {
-                ChatFormat::Messages => anthropic_codec::decode_chat(request.value.clone()),
-                ChatFormat::GenerateContent => gemini_codec::decode_chat(
+            Self::Native(request) => match request.kind {
+                NativeKind::Chat(ChatFormat::Messages) => {
+                    anthropic_codec::decode_chat(request.value.clone()).map(Request::Chat)
+                }
+                NativeKind::Chat(ChatFormat::GenerateContent) => gemini_codec::decode_chat(
                     request.value.clone(),
                     &request.model,
                     request.streaming,
-                ),
-                ChatFormat::Interactions => interactions_codec::decode_chat(request.value.clone()),
-                ChatFormat::Responses => {
-                    openai_codec::responses::decode_chat(request.value.clone())
+                )
+                .map(Request::Chat),
+                NativeKind::Chat(ChatFormat::Interactions) => {
+                    interactions_codec::decode_chat(request.value.clone()).map(Request::Chat)
                 }
-                ChatFormat::ChatCompletions => openai_codec::decode_chat(request.value.clone()),
+                NativeKind::Chat(ChatFormat::Responses) => {
+                    openai_codec::responses::decode_chat(request.value.clone()).map(Request::Chat)
+                }
+                NativeKind::Chat(ChatFormat::ChatCompletions) => {
+                    openai_codec::decode_chat(request.value.clone()).map(Request::Chat)
+                }
+                NativeKind::Decision(fmt) => {
+                    decision_codec::decode_request(fmt, request.value.clone())
+                        .map(Request::Decision)
+                }
             }
-            .ok()
-            .map(Request::Chat),
+            .ok(),
         }
     }
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(super) enum NativeKind {
+    Chat(ChatFormat),
+    Decision(DecisionFormat),
+}
+
 pub(super) struct NativeRequest {
-    pub(super) format: ChatFormat,
+    pub(super) kind: NativeKind,
     value: Value,
     model: String,
     streaming: bool,
     include_usage: bool,
 }
 impl NativeRequest {
+    pub(super) fn chat_format(&self) -> Option<ChatFormat> {
+        match self.kind {
+            NativeKind::Chat(fmt) => Some(fmt),
+            NativeKind::Decision(_) => None,
+        }
+    }
+    pub(super) fn decision_format(&self) -> Option<DecisionFormat> {
+        match self.kind {
+            NativeKind::Decision(fmt) => Some(fmt),
+            NativeKind::Chat(_) => None,
+        }
+    }
     pub(super) fn parse(
         value: Value,
         endpoint: &super::endpoint::Endpoint,
     ) -> Result<Self, Failure> {
+        if let Some(format) = endpoint.api.decision_format() {
+            decision::validate_request(&value, format)?;
+            let model = value
+                .get("model")
+                .and_then(Value::as_str)
+                .filter(|model| !model.trim().is_empty())
+                .ok_or_else(|| Failure::invalid("Invalid native Decision request envelope"))?
+                .to_owned();
+            return Ok(Self {
+                kind: NativeKind::Decision(format),
+                value,
+                model,
+                streaming: false,
+                include_usage: false,
+            });
+        }
         let format = endpoint.api.chat_format().expect("chat endpoint");
         if format == ChatFormat::GenerateContent {
             gemini::validate_request(&value)?;
             return Ok(Self {
-                format,
+                kind: NativeKind::Chat(format),
                 value,
                 model: endpoint.model.clone().expect("Gemini path model"),
                 streaming: endpoint.streaming,
@@ -118,7 +166,7 @@ impl NativeRequest {
         if format == ChatFormat::Responses {
             responses::validate_request(&value, streaming)?;
             return Ok(Self {
-                format,
+                kind: NativeKind::Chat(format),
                 value,
                 model,
                 streaming,
@@ -128,7 +176,7 @@ impl NativeRequest {
         if format == ChatFormat::Interactions {
             interactions::validate_request(&value, streaming)?;
             return Ok(Self {
-                format,
+                kind: NativeKind::Chat(format),
                 value,
                 model,
                 streaming,
@@ -165,7 +213,7 @@ impl NativeRequest {
             _ => return Err(invalid()),
         };
         Ok(Self {
-            format,
+            kind: NativeKind::Chat(format),
             value,
             model,
             streaming,
@@ -174,16 +222,23 @@ impl NativeRequest {
     }
     pub(super) fn encode(&self, model: &str) -> Value {
         let mut value = self.value.clone();
-        if self.format == ChatFormat::Interactions {
-            value["model"] = json!(model.strip_prefix("models/").unwrap_or(model));
-            value["store"] = json!(false);
-        } else if self.format != ChatFormat::GenerateContent {
-            value["model"] = json!(model);
+        match self.kind {
+            NativeKind::Chat(ChatFormat::Interactions)
+            | NativeKind::Decision(DecisionFormat::GeminiDecisions) => {
+                value["model"] = json!(model.strip_prefix("models/").unwrap_or(model));
+                if matches!(self.kind, NativeKind::Chat(ChatFormat::Interactions)) {
+                    value["store"] = json!(false);
+                }
+            }
+            NativeKind::Chat(ChatFormat::GenerateContent) => {}
+            _ => {
+                value["model"] = json!(model);
+            }
         }
-        if self.format == ChatFormat::Responses {
+        if self.kind == NativeKind::Chat(ChatFormat::Responses) {
             value["store"] = json!(false);
         }
-        if self.streaming && self.format == ChatFormat::ChatCompletions {
+        if self.streaming && self.kind == NativeKind::Chat(ChatFormat::ChatCompletions) {
             if value["stream_options"].is_null() {
                 value["stream_options"] = json!({});
             }
@@ -220,6 +275,14 @@ pub(super) fn response(
         ChatFormat::Interactions => interactions::response(value, model),
         ChatFormat::Responses => responses::response(value, model),
     }
+}
+
+pub(super) fn decision_response(
+    value: Value,
+    model: &str,
+    format: DecisionFormat,
+) -> Result<(Value, Option<Usage>), Failure> {
+    decision::response(value, model, format)
 }
 
 pub(super) enum Stream {

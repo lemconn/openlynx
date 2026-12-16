@@ -1,7 +1,7 @@
 //! Provider-owned URLs and credentials; caller headers never cross this boundary.
 use crate::{
     Request,
-    codec::{CodecError, anthropic, gemini, interactions, openai},
+    codec::{CodecError, anthropic, decision, gemini, interactions, openai},
     config::{Api, EndpointPath, Provider},
     runtime::BuildError,
 };
@@ -80,11 +80,15 @@ impl Driver {
             .as_ref()
             .map(|secret| {
                 let (name, value) = match api {
-                    Api::ChatCompletions | Api::Responses | Api::Embeddings => {
-                        ("authorization", format!("Bearer {secret}"))
-                    }
+                    Api::ChatCompletions
+                    | Api::Responses
+                    | Api::Embeddings
+                    | Api::SystemOne
+                    | Api::Decisions => ("authorization", format!("Bearer {secret}")),
                     Api::Messages => ("x-api-key", secret.clone()),
-                    Api::GenerateContent | Api::Interactions => ("x-goog-api-key", secret.clone()),
+                    Api::GenerateContent | Api::Interactions | Api::GeminiDecisions => {
+                        ("x-goog-api-key", secret.clone())
+                    }
                 };
                 let mut value = HeaderValue::from_str(&value).map_err(|_| BuildError)?;
                 value.set_sensitive(true);
@@ -109,6 +113,15 @@ impl Driver {
             (Api::Messages, Request::Chat(request)) => anthropic::encode_chat(request),
             (Api::GenerateContent, Request::Chat(request)) => gemini::encode_chat(request),
             (Api::Interactions, Request::Chat(request)) => interactions::encode_chat(request),
+            (
+                Api::SystemOne | Api::Decisions | Api::GeminiDecisions,
+                Request::Decision(request),
+            ) => decision::encode_request(
+                self.api
+                    .decision_format()
+                    .expect("decision api has decision format"),
+                request,
+            ),
             _ => Err(CodecError("provider does not support this workload".into())),
         }
     }
@@ -145,6 +158,8 @@ impl Driver {
             Api::Responses => "responses".to_owned(),
             Api::Messages => "messages".to_owned(),
             Api::Interactions => "interactions".to_owned(),
+            Api::SystemOne => "systemone".to_owned(),
+            Api::Decisions | Api::GeminiDecisions => "decisions".to_owned(),
             Api::GenerateContent => format!(
                 "models/{}:{}",
                 model.strip_prefix("models/").unwrap_or(model),

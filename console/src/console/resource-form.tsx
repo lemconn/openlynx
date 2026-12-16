@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
-import type { ApiId, Resource, ResourceKind } from "./api";
+import type { ApiId, ModelWorkload, Resource, ResourceKind } from "./api";
 import type { Copy } from "./copy";
 import { EndpointField } from "./endpoint-field";
 import {
@@ -11,8 +11,9 @@ import {
   splitSavedEndpoint,
 } from "./provider-endpoints";
 import {
+  apiWorkload,
   modelName,
-  providerSupportsBothWorkloads,
+  providerWorkloads,
   publicModelName,
   resolveModelWorkload,
   type ProviderOption,
@@ -78,7 +79,7 @@ export function ResourceForm({
   const [alias, setAlias] = useState(() => (
     !row || kind !== "models" ? "" : initialCustomEndpointModel ? (row.alias ?? "") : (row.alias ?? modelName(row.id).name)
   ));
-  const [modelType, setModelType] = useState<"chat" | "embedding">(() => (
+  const [modelType, setModelType] = useState<ModelWorkload>(() => (
     row ? resolveModelWorkload(row, providers) : "chat"
   ));
   const [base, setBase] = useState(initialEndpoint.baseUrl);
@@ -110,9 +111,14 @@ export function ResourceForm({
   const providerOption = !hasEndpoint ? providers.find(p => p.id === namespace) : undefined;
   const provider = providerOption?.catalog;
   const lookupModelName = namespace === "google" ? effectiveUpstreamName.replace(/^models\//, "") : effectiveUpstreamName;
-  const isCatalogModel = Boolean(provider?.models.some(m => m.id === lookupModelName));
+  const catalogEntry = provider?.models.find(m => m.id === lookupModelName);
+  const isCatalogModel = Boolean(catalogEntry);
+  const catalogMultiWorkload = catalogEntry?.apis
+    ? new Set(catalogEntry.apis.map(apiWorkload)).size > 1
+    : false;
+  const availableWorkloads = providerOption ? providerWorkloads(providerOption) : ["chat" as const];
   const showModelTypeEdit = Boolean(
-    providerBoundModelEdit && providerOption && !isCatalogModel && providerSupportsBothWorkloads(providerOption),
+    providerBoundModelEdit && providerOption && (!isCatalogModel || catalogMultiWorkload) && availableWorkloads.length > 1,
   );
   const keepCredential = row?.has_api_key && (kind === "providers"
     ? row.id === effectiveId && (!customProvider || sameOrigin(row.api_base, resolvedEndpoint))
@@ -165,7 +171,7 @@ export function ResourceForm({
       }
       if (providerBoundModelEdit) {
         if (showModelTypeEdit) {
-          if (modelType === "embedding") body.type = "embedding";
+          if (modelType === "embedding" || modelType === "decision") body.type = modelType;
         } else if (row?.type && (!providerOption || isCatalogModel)) {
           body.type = row.type;
         }
@@ -316,11 +322,11 @@ export function ResourceForm({
               <Select
                 label={c.modelType}
                 value={modelType}
-                onChange={setModelType}
-                options={[
-                  { value: "chat", label: c.typeChat },
-                  { value: "embedding", label: c.typeEmbedding },
-                ]}
+                onChange={value => setModelType(value as ModelWorkload)}
+                options={availableWorkloads.map(kind => ({
+                  value: kind,
+                  label: kind === "chat" ? c.typeChat : kind === "embedding" ? c.typeEmbedding : c.typeDecision,
+                }))}
               />
             )}
           </>

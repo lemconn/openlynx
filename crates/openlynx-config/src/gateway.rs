@@ -88,8 +88,17 @@ impl Provider {
             return upstream(&[url], &self.api_key);
         }
         let urls = expand_custom_provider_urls(url, &self.apis)?;
-        let refs: Vec<&str> = urls.iter().map(String::as_str).collect();
-        upstream(&refs, &self.api_key)
+        let mut provider = upstream(
+            &urls.iter().map(String::as_str).collect::<Vec<_>>(),
+            &self.api_key,
+        )?;
+        for (endpoint, &api) in provider.endpoints.iter_mut().zip(&self.apis) {
+            *endpoint = endpoint
+                .clone()
+                .with_api(to_llm_api(api))
+                .map_err(|_| anyhow::anyhow!(INVALID_MODEL_ENDPOINT))?;
+        }
+        Ok(provider)
     }
 
     /// A redacted edit may reuse this credential only for the same provider and upstream origin.
@@ -442,8 +451,14 @@ fn compile_resources(
                 .any(|path| path.workload() == Workload::Chat)
             {
                 Workload::Chat
-            } else {
+            } else if provider
+                .endpoints
+                .iter()
+                .any(|path| path.workload() == Workload::Embedding)
+            {
                 Workload::Embedding
+            } else {
+                Workload::Decision
             };
             ensure!(
                 provider
@@ -452,22 +467,21 @@ fn compile_resources(
                     .any(|path| path.workload() == workload),
                 "provider does not support this model type"
             );
-            let allowed_apis = if workload == Workload::Chat
-                && let Some(info) = catalog_model
-                && model_type_workload(info.r#type) == Workload::Chat
+            let allowed_apis = if let Some(info) = catalog_model
+                && model_type_workload(info.r#type) == workload
             {
-                let provider_chat_apis: Vec<llm::Api> = provider
+                let provider_apis: Vec<llm::Api> = provider
                     .endpoints
                     .iter()
                     .map(llm::EndpointPath::api)
-                    .filter(|api| api.workload() == Workload::Chat)
+                    .filter(|api| api.workload() == workload)
                     .collect();
-                let filtered: Vec<llm::Api> = provider_chat_apis
+                let filtered: Vec<llm::Api> = provider_apis
                     .iter()
                     .copied()
                     .filter(|api| info.apis.contains(&to_provider_api(*api)))
                     .collect();
-                if !filtered.is_empty() && filtered != provider_chat_apis {
+                if !filtered.is_empty() && filtered != provider_apis {
                     filtered
                 } else {
                     Vec::new()
@@ -558,6 +572,7 @@ fn expand_custom_provider_urls(
         );
     }
     let (origin, primary_path) = llm::EndpointPath::split_url(primary_url)?;
+    let primary_path = primary_path.with_api(to_llm_api(apis[0]))?;
     let primary_api = to_provider_api(primary_path.api());
     ensure!(
         apis[0] == primary_api,
@@ -580,6 +595,11 @@ fn expand_custom_provider_urls(
             .rfind("/models/")
             .map(|i| &raw_path[..i])
             .context("invalid Gemini api_base path")?
+    } else if primary_api == openlynx_provider::Api::SystemOne {
+        raw_path
+            .strip_suffix("/systemone")
+            .or_else(|| raw_path.strip_suffix("/decisions"))
+            .context("api_base path does not match primary api")?
     } else {
         raw_path
             .strip_suffix(primary_api.endpoint_suffix())
@@ -588,8 +608,19 @@ fn expand_custom_provider_urls(
     let mut urls = Vec::with_capacity(apis.len());
     urls.push(primary_url.to_owned());
     for &extra in &apis[1..] {
+        let adjusted_prefix =
+            if extra == openlynx_provider::Api::GeminiDecisions && !prefix.ends_with("/v1beta") {
+                prefix.strip_suffix("/v1").map_or_else(
+                    || format!("{prefix}/v1beta"),
+                    |base| format!("{base}/v1beta"),
+                )
+            } else if extra == openlynx_provider::Api::Decisions && prefix.ends_with("/v1beta") {
+                format!("{}/v1", &prefix[..prefix.len() - "/v1beta".len()])
+            } else {
+                prefix.to_owned()
+            };
         urls.push(format!(
-            "{origin}{prefix}{}{query}",
+            "{origin}{adjusted_prefix}{}{query}",
             extra.endpoint_suffix()
         ));
     }
@@ -604,6 +635,23 @@ const fn to_provider_api(api: llm::Api) -> openlynx_provider::Api {
         llm::Api::GenerateContent => openlynx_provider::Api::GenerateContent,
         llm::Api::Interactions => openlynx_provider::Api::Interactions,
         llm::Api::Embeddings => openlynx_provider::Api::Embeddings,
+        llm::Api::SystemOne => openlynx_provider::Api::SystemOne,
+        llm::Api::Decisions => openlynx_provider::Api::Decisions,
+        llm::Api::GeminiDecisions => openlynx_provider::Api::GeminiDecisions,
+    }
+}
+
+const fn to_llm_api(api: openlynx_provider::Api) -> llm::Api {
+    match api {
+        openlynx_provider::Api::ChatCompletions => llm::Api::ChatCompletions,
+        openlynx_provider::Api::Responses => llm::Api::Responses,
+        openlynx_provider::Api::Messages => llm::Api::Messages,
+        openlynx_provider::Api::GenerateContent => llm::Api::GenerateContent,
+        openlynx_provider::Api::Interactions => llm::Api::Interactions,
+        openlynx_provider::Api::Embeddings => llm::Api::Embeddings,
+        openlynx_provider::Api::SystemOne => llm::Api::SystemOne,
+        openlynx_provider::Api::Decisions => llm::Api::Decisions,
+        openlynx_provider::Api::GeminiDecisions => llm::Api::GeminiDecisions,
     }
 }
 
@@ -611,6 +659,7 @@ const fn model_type_workload(kind: openlynx_provider::ModelType) -> Workload {
     match kind {
         openlynx_provider::ModelType::Chat => Workload::Chat,
         openlynx_provider::ModelType::Embedding => Workload::Embedding,
+        openlynx_provider::ModelType::Decision => Workload::Decision,
     }
 }
 

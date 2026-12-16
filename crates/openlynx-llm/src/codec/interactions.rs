@@ -868,7 +868,7 @@ fn validate_response_envelope(r: &w::Response) -> Result<(), CodecError> {
     Ok(())
 }
 
-fn decode_usage(usage: Option<w::Usage>) -> Result<Option<Usage>, CodecError> {
+pub(crate) fn decode_usage(usage: Option<w::Usage>) -> Result<Option<Usage>, CodecError> {
     let Some(u) = usage else { return Ok(None) };
     if u.total_tool_use_tokens.is_some_and(|n| n != 0) {
         return Err(bad("tool_use_tokens are unsupported"));
@@ -912,7 +912,7 @@ fn decode_usage(usage: Option<w::Usage>) -> Result<Option<Usage>, CodecError> {
     }))
 }
 
-fn encode_usage(u: &Usage) -> Result<w::Usage, CodecError> {
+pub(crate) fn encode_usage(u: &Usage) -> Result<w::Usage, CodecError> {
     if u.cache_creation.is_some() {
         return Err(bad("Interactions cannot represent cache creation usage"));
     }

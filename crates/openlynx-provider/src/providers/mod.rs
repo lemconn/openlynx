@@ -5,10 +5,12 @@ mod anthropic;
 mod deepseek;
 mod google;
 mod openai;
+mod typesafe;
 
 pub const PROVIDERS: &[&Provider] = &[
     &anthropic::PROVIDER,
     &deepseek::PROVIDER,
     &google::PROVIDER,
     &openai::PROVIDER,
+    &typesafe::PROVIDER,
 ];

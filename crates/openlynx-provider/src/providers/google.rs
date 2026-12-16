@@ -148,6 +148,16 @@ pub const PROVIDER: Provider = Provider {
             vision: true,
         },
         ModelInfo {
+            id: "gemini-decision-1",
+            r#type: ModelType::Decision,
+            apis: &[Api::GeminiDecisions],
+            context: Some(262144),
+            output: Some(1),
+            reasoning: false,
+            tools: false,
+            vision: true,
+        },
+        ModelInfo {
             id: "gemini-embedding-2",
             r#type: ModelType::Embedding,
             apis: &[Api::Embeddings],
@@ -258,6 +268,10 @@ pub const PROVIDER: Provider = Provider {
         ProviderEndpoint {
             api: Api::Embeddings,
             url: "https://generativelanguage.googleapis.com/v1beta/openai/embeddings",
+        },
+        ProviderEndpoint {
+            api: Api::GeminiDecisions,
+            url: "https://generativelanguage.googleapis.com/v1beta/decisions",
         },
     ],
 };

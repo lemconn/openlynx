@@ -13,8 +13,16 @@ impl From<serde_json::Error> for CodecError {
 }
 
 pub mod anthropic;
+pub mod decision;
 pub mod gemini;
 pub mod interactions;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DecisionFormat {
+    SystemOne,
+    Decisions,
+    GeminiDecisions,
+}
 
 /// Guard the single-content projection used by tool results and Chat wire fields.
 fn validate_message_items(items: &[crate::ir::MessageItem]) -> Result<(), CodecError> {

@@ -9,11 +9,11 @@ The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 | Table | Other columns | Stored values |
 |---|---|---|
 | `providers` | `api_key TEXT NOT NULL`, `api_base TEXT`, `name TEXT`, `apis TEXT` | Literal upstream key, complete custom primary endpoint, optional custom display name and optional JSON array of enabled wire APIs |
-| `models` | `api_base TEXT`, `api_key TEXT`, `alias TEXT`, `type TEXT` | Nullable complete endpoint and upstream key for a custom model, optional public client model alias and optional explicit model type (`chat` or `embedding`) |
+| `models` | `api_base TEXT`, `api_key TEXT`, `alias TEXT`, `type TEXT` | Nullable complete endpoint and upstream key for a custom model, optional public client model alias and optional explicit model type (`chat`, `embedding` or `decision`) |
 | `mcps` | `url TEXT NOT NULL`, `api_key TEXT`, `allowed_tools TEXT NOT NULL` | Streamable HTTP endpoint, optional bearer token and a JSON array of permitted tool names |
 | `keys` | `secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)` | Client key value, available for copying in the local console |
 
-Built-in providers store NULL in `api_base`, `apis` and `name`. Custom providers authenticate using each selected protocol's standard credential header (`Authorization: Bearer` for OpenAI-compatible protocols, `x-api-key` for Messages, and `x-goog-api-key` for Generate Content and Interactions), and may store a JSON array of wire API identifiers in `apis` (such as `["chat-completions","embeddings"]`) when multiple protocols share the same base URL. Models reference `providers.id`, so changing `providers.name` preserves their bindings.
+Built-in providers store NULL in `api_base`, `apis` and `name`. Custom providers authenticate using each selected protocol's standard credential header (`Authorization: Bearer` for OpenAI-compatible protocols and `systemone`, `x-api-key` for Messages, and `x-goog-api-key` for Generate Content, Interactions and Gemini Decisions), and may store a JSON array of wire API identifiers in `apis` (such as `["chat-completions","embeddings"]`) when multiple protocols share the same base URL. Models reference `providers.id`, so changing `providers.name` preserves their bindings.
 
 The first transaction creates the schema and saves the generated default client key. The database and its backups contain both client keys and upstream credentials in plaintext. Restrict access to these files to the gateway owner. The gateway compiles client keys into an in-memory authentication index when it activates the configuration. [Local resource API](../standalone/rust-serve.md#managing-resources)
 

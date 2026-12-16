@@ -12,6 +12,9 @@
 | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | Gemini 单候选生成，可用流式 SSE。同时接受 `/v1/models/` 前缀 |
 | `POST /v1beta/interactions` | 无状态 Gemini Interactions，客户端随请求提供历史，支持 JSON 和 SSE。同时接受 `/v1/interactions` |
 | `POST /v1/embeddings` | OpenAI 兼容向量接口，使用声明了 embeddings 端点的模型 |
+| `POST /v1/systemone` | TypeSafe SystemOne 决策接口（`state` + `questions` 字典），非流式 JSON |
+| `POST /v1/decisions` | OpenAI Decisions 决策接口（`input` + `questions` 数组），非流式 JSON |
+| `POST /v1beta/decisions` | Google Gemini Decisions 决策接口（`input` + `questions` 字典），非流式 JSON |
 | `GET /v1/models` | 使用客户端身份列出可调用的公共模型 |
 
 个人配置令每个模型直连一个目标。厂商可声明多个协议端点，运行时从相应工作负载中优先选择匹配客户端协议的端点。模型名及上游认证由配置决定，客户端密钥只用于访问网关。[入口解析](../../../crates/openlynx-llm/src/runtime/endpoint.rs) · [真实 YAML 路由测试](../../../tests/llm_yaml_routing.rs)
@@ -30,5 +33,6 @@
 | 推理和签名 | 两种 OpenAI API 可映射兼容的 reasoning effort。签名、加密历史和厂商专属推理块保留各自的协议语义。普通文本中的 `<think>` 标签按文本处理。[推理边界测试](../../../crates/openlynx-llm/tests/reasoning_boundary_codec.rs) |
 | 图片 | 行内图片保留 MIME 类型和顺序。远程 URL、detail 和工具结果内的图片受来源、角色和目标协议约束。[用户图片](../../../crates/openlynx-llm/tests/image_codec.rs) · [工具结果图片](../../../crates/openlynx-llm/tests/tool_image_boundary_codec.rs) |
 | 缓存 | 读写计数按协议校验，目标须能表达缓存断点的位置及语义。[缓存用量](../../../crates/openlynx-llm/tests/cache_usage_codec.rs) · [缓存断点](../../../crates/openlynx-llm/tests/cache_breakpoint_codec.rs) |
+| 决策工作负载 | 支持 `SystemOne`（`noul`/`choice`/`score`/`box`）、OpenAI `Decisions`（`predicate`/`choice`/`score`）与 Google `Gemini Decisions`（`noul`/`choice`/`score`）的原生透传和 3×3 跨协议转换；无法表示的题型（如 `box`）、越界量表档位、缺失指令或被拦截结果会显式拒绝。[决策编解码](../../../crates/openlynx-llm/tests/decision_codec.rs) · [决策矩阵](../../../crates/openlynx-llm/tests/decision_matrix.rs) |
 
 早期 IR 设计的版本记录保存在[历史变更日志](CHANGELOG.md)。

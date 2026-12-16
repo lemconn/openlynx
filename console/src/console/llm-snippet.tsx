@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Copy as CopyIcon } from "lucide-react";
+import type { ModelWorkload } from "./api";
 import type { Copy } from "./copy";
 import { useToast } from "./toast-context";
 
@@ -9,9 +10,43 @@ function renderLlmSnippet(
   tab: LlmSnip,
   origin: string,
   model: string,
-  workload: "chat" | "embedding",
+  workload: ModelWorkload,
 ): { text: string; node: ReactNode } {
   const key = "$OPENLYNX_KEY";
+  if (workload === "decision") {
+    if (tab === "Python") {
+      const text = `import requests\n\nreply = requests.post(\n    "${origin}/v1/systemone",\n    headers={"Authorization": f"Bearer ${key}"},\n    json={\n        "model": "${model}",\n        "state": "Requesting a refund for a duplicate charge.",\n        "questions": {"refund": {"type": "noul", "instructions": "Is this a refund request?"}},\n    },\n).json()`;
+      return {
+        text,
+        node: (
+          <>
+            <span className="t-k">import</span> requests{"\n\n"}
+            reply = requests.<span className="t-f">post</span>({"\n"}
+            {"    "}<span className="t-s">"{origin}/v1/systemone"</span>,{"\n"}
+            {"    "}headers=&#123;<span className="t-s">"Authorization"</span>: <span className="t-s">f"Bearer <span className="t-v">{key}</span>"</span>&#125;,{"\n"}
+            {"    "}json=&#123;{"\n"}
+            {"        "}<span className="t-s">"model"</span>: <span className="t-s">"{model}"</span>,{"\n"}
+            {"        "}<span className="t-s">"state"</span>: <span className="t-s">"Requesting a refund for a duplicate charge."</span>,{"\n"}
+            {"        "}<span className="t-s">"questions"</span>: &#123;<span className="t-s">"refund"</span>: &#123;<span className="t-s">"type"</span>: <span className="t-s">"noul"</span>, <span className="t-s">"instructions"</span>: <span className="t-s">"Is this a refund request?"</span>&#125;&#125;,{"\n"}
+            {"    "}&#125;,{"\n"}).<span className="t-f">json</span>()
+          </>
+        ),
+      };
+    }
+    const payload = `{"model": "${model}", "state": "Hello", "questions": {"ok": {"type": "noul", "instructions": "Is this valid?"}}}`;
+    const text = `curl ${origin}/v1/systemone \\\n  -H "Authorization: Bearer ${key}" \\\n  -H "Content-Type: application/json" \\\n  -d '${payload}'`;
+    return {
+      text,
+      node: (
+        <>
+          <span className="t-f">curl</span> {origin}/v1/systemone \{"\n"}
+          {"  "}<span className="t-k">-H</span> <span className="t-s">"Authorization: Bearer <span className="t-v">{key}</span>"</span> \{"\n"}
+          {"  "}<span className="t-k">-H</span> <span className="t-s">"Content-Type: application/json"</span> \{"\n"}
+          {"  "}<span className="t-k">-d</span> <span className="t-s">'{payload}'</span>
+        </>
+      ),
+    };
+  }
   if (workload === "embedding") {
     if (tab === "Python") {
       const text = `from openai import OpenAI\n\nclient = OpenAI(base_url="${origin}/v1", api_key="${key}")\nreply = client.embeddings.create(\n    model="${model}",\n    input="Hello",\n)`;
@@ -107,10 +142,10 @@ export function LlmSnippetBox({
   origin: string;
   model: string;
   c: Copy;
-  workload?: "chat" | "embedding";
+  workload?: ModelWorkload;
   tabs?: readonly LlmSnip[];
 }) {
-  const effectiveTabs = workload === "embedding"
+  const effectiveTabs = workload === "embedding" || workload === "decision"
     ? tabs.filter(t => t === "cURL" || t === "Python")
     : tabs;
   const [llmTab, setLlmTab] = useState<LlmSnip>(effectiveTabs[0] ?? "cURL");

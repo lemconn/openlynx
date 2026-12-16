@@ -6,11 +6,14 @@ use serde::{Deserialize, Serialize};
 /// A protocol-specific, absolute path on a provider's origin, including its query.
 #[derive(Clone, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
-pub struct EndpointPath(String);
+pub struct EndpointPath {
+    raw: String,
+    api_override: Option<Api>,
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "api_base must be a complete HTTP(S) endpoint for chat/completions, responses, messages, interactions, embeddings, or models/<id>:generateContent"
+    "api_base must be a complete HTTP(S) endpoint for chat/completions, responses, messages, interactions, embeddings, decisions, systemone, or models/<id>:generateContent"
 )]
 pub struct InvalidEndpoint;
 
@@ -38,7 +41,9 @@ impl EndpointPath {
     }
 
     fn path(&self) -> &str {
-        self.0.split_once('?').map_or(&*self.0, |(path, _)| path)
+        self.raw
+            .split_once('?')
+            .map_or(&*self.raw, |(path, _)| path)
     }
 
     fn gemini_target(&self) -> Option<(&str, &str)> {
@@ -53,6 +58,9 @@ impl EndpointPath {
     }
 
     pub fn api(&self) -> Api {
+        if let Some(api) = self.api_override {
+            return api;
+        }
         if self.path().ends_with("/messages") {
             Api::Messages
         } else if self.gemini_target().is_some() {
@@ -63,9 +71,33 @@ impl EndpointPath {
             Api::Interactions
         } else if self.path().ends_with("/embeddings") {
             Api::Embeddings
+        } else if self.path().ends_with("/systemone") {
+            Api::SystemOne
+        } else if self.path().ends_with("/v1beta/decisions") {
+            Api::GeminiDecisions
+        } else if self.path().ends_with("/decisions") {
+            Api::Decisions
         } else {
             Api::ChatCompletions
         }
+    }
+
+    pub fn with_api(mut self, api: Api) -> Result<Self, InvalidEndpoint> {
+        let compatible = match api {
+            Api::SystemOne => {
+                self.path().ends_with("/systemone") || self.path().ends_with("/decisions")
+            }
+            Api::Decisions | Api::GeminiDecisions => self.path().ends_with("/decisions"),
+            _ => {
+                self.api_override = None;
+                self.api() == api
+            }
+        };
+        if !compatible {
+            return Err(InvalidEndpoint);
+        }
+        self.api_override = Some(api);
+        Ok(self)
     }
 
     pub fn workload(&self) -> Workload {
@@ -73,7 +105,7 @@ impl EndpointPath {
     }
 
     pub(crate) fn resolve(&self, mut origin: Url, model: &str, streaming: bool) -> Url {
-        origin.set_query(self.0.split_once('?').map(|(_, query)| query));
+        origin.set_query(self.raw.split_once('?').map(|(_, query)| query));
         if let Some((prefix, target)) = self.gemini_target() {
             let target = if self.uses_backend_model() {
                 model.strip_prefix("models/").unwrap_or(model)
@@ -100,18 +132,21 @@ impl TryFrom<String> for EndpointPath {
     type Error = InvalidEndpoint;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        let endpoint = Self(value);
-        if !endpoint.0.starts_with('/')
-            || endpoint.0.contains(['#', '\\'])
+        let endpoint = Self {
+            raw: value,
+            api_override: None,
+        };
+        if !endpoint.raw.starts_with('/')
+            || endpoint.raw.contains(['#', '\\'])
             || endpoint
-                .0
+                .raw
                 .chars()
                 .any(|c| c.is_whitespace() || c.is_control())
         {
             return Err(InvalidEndpoint);
         }
         if let Some((_, model)) = endpoint.gemini_target() {
-            let reserved_query = endpoint.0.split_once('?').is_some_and(|(_, query)| {
+            let reserved_query = endpoint.raw.split_once('?').is_some_and(|(_, query)| {
                 url::form_urlencoded::parse(query.as_bytes()).any(|(name, _)| name == "alt")
             });
             if (!endpoint.uses_backend_model() && !valid_gemini_model(model)) || reserved_query {
@@ -123,6 +158,8 @@ impl TryFrom<String> for EndpointPath {
             "/messages",
             "/interactions",
             "/embeddings",
+            "/systemone",
+            "/decisions",
         ]
         .iter()
         .any(|suffix| endpoint.path().ends_with(suffix))
@@ -147,6 +184,6 @@ fn valid_gemini_model(name: &str) -> bool {
 
 impl From<EndpointPath> for String {
     fn from(path: EndpointPath) -> Self {
-        path.0
+        path.raw
     }
 }

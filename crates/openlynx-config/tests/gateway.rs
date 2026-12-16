@@ -439,7 +439,7 @@ fn quick_model_errors_reject_invalid_sources_and_never_substitute_a_different_ke
 
 #[test]
 fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
-    use openlynx_llm::Workload::{Chat, Embedding};
+    use openlynx_llm::Workload::{Chat, Decision, Embedding};
     for provider in openlynx_provider::PROVIDERS {
         let variable = provider.key_env.expect("built-in provider key_env");
         let id = format!("{}/future-model", provider.id);
@@ -452,21 +452,38 @@ fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
         .unwrap();
         let (_, public) = id.split_once('/').unwrap();
         let model = &config.llm.models[public];
-        assert_eq!(model.workload, Chat);
+        let expected_workload = if provider.id == "typesafe" {
+            Decision
+        } else {
+            Chat
+        };
+        assert_eq!(
+            model.workload, expected_workload,
+            "provider {}",
+            provider.id
+        );
         assert_eq!(model.backends[0].upstream_model, public);
         assert!(model.backends[0].apis.is_empty());
     }
 
-    // Built-in catalog embedding & per-model API filtering on OpenAI
+    // Built-in catalog embedding, decision & per-model API filtering
     let yaml = "providers:
   - {id: openai, api_key: openai-key}
   - {id: anthropic, api_key: anthropic-key}
+  - {id: google, api_key: google-key}
+  - {id: typesafe, api_key: typesafe-key}
+  - {id: vendor, api_base: https://api.vendor.test/v1/decisions, apis: [systemone, chat-completions], api_key: vendor-key}
 models:
   - {id: openai/text-embedding-3-small}
   - {id: openai/gpt-5.2-pro}
   - {id: openai/gpt-5-search-api}
+  - {id: openai/gpt-6-luna}
+  - {id: openai/gpt-6-luna, alias: luna-decision, type: decision}
   - {id: openai/custom-embed, type: embedding}
-  - {id: anthropic/claude-sonnet-4-6}";
+  - {id: anthropic/claude-sonnet-4-6}
+  - {id: google/gemini-decision-1}
+  - {id: typesafe/jev-latest}
+  - {id: vendor/jev-custom, type: decision}";
     let compiled = load(yaml).unwrap();
     assert_eq!(
         compiled.llm.models["text-embedding-3-small"].workload,
@@ -481,9 +498,38 @@ models:
         compiled.llm.models["gpt-5-search-api"].backends[0].apis,
         vec![openlynx_llm::config::Api::ChatCompletions]
     );
+    assert_eq!(compiled.llm.models["gpt-6-luna"].workload, Chat);
+    assert_eq!(compiled.llm.models["luna-decision"].workload, Decision);
+    assert!(
+        compiled.llm.models["luna-decision"].backends[0]
+            .apis
+            .is_empty()
+    );
     assert_eq!(compiled.llm.models["claude-sonnet-4-6"].workload, Chat);
+    assert_eq!(compiled.llm.models["gemini-decision-1"].workload, Decision);
+    assert!(
+        compiled.llm.models["gemini-decision-1"].backends[0]
+            .apis
+            .is_empty()
+    );
+    assert_eq!(compiled.llm.models["jev-latest"].workload, Decision);
+    assert_eq!(compiled.llm.models["jev-custom"].workload, Decision);
+    assert!(
+        compiled.llm.models["jev-custom"].backends[0]
+            .apis
+            .is_empty()
+    );
+    let vendor_endpoints = &compiled.llm.providers["vendor"].endpoints;
+    assert_eq!(
+        vendor_endpoints[0].api(),
+        openlynx_llm::config::Api::SystemOne
+    );
+    assert_eq!(
+        vendor_endpoints[1].api(),
+        openlynx_llm::config::Api::ChatCompletions
+    );
 
-    // Conflicting explicit type on Anthropic or inline endpoint fails
+    // Conflicting explicit type on Anthropic, inline endpoint, or decision on chat endpoint fails
     assert!(
         load(
             "providers: [{id: anthropic, api_key: k}]\nmodels: [{id: anthropic/c, type: embedding}]"
@@ -491,7 +537,16 @@ models:
         .is_err()
     );
     assert!(
+        load(
+            "providers: [{id: anthropic, api_key: k}]\nmodels: [{id: anthropic/c, type: decision}]"
+        )
+        .is_err()
+    );
+    assert!(
         load("models: [{id: openlynx/c, type: embedding, api_base: https://example.test/v1/chat/completions, api_key: k}]").is_err()
+    );
+    assert!(
+        load("models: [{id: openlynx/c, type: decision, api_base: https://example.test/v1/chat/completions, api_key: k}]").is_err()
     );
 }
 
