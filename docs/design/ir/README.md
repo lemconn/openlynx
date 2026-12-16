@@ -17,7 +17,7 @@
 | `POST /v1beta/decisions` | Google Gemini Decisions 决策接口（`input` + `questions` 字典），非流式 JSON |
 | `GET /v1/models` | 使用客户端身份列出可调用的公共模型 |
 
-个人配置令每个模型直连一个目标。厂商可声明多个协议端点，运行时从相应工作负载中优先选择匹配客户端协议的端点。模型名及上游认证由配置决定，客户端密钥只用于访问网关。[入口解析](../../../crates/openlynx-llm/src/runtime/endpoint.rs) · [真实 YAML 路由测试](../../../tests/llm_yaml_routing.rs)
+网关配置令每个模型直连一个目标。厂商可声明多个协议端点，运行时从相应工作负载中优先选择匹配客户端协议的端点。模型名及上游认证由配置决定，客户端密钥只用于访问网关。[入口解析](../../../crates/openlynx-llm/src/runtime/endpoint.rs) · [真实 YAML 路由测试](../../../tests/llm_yaml_routing.rs)
 
 ## 原生聊天与类型化转换
 

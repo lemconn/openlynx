@@ -7,7 +7,7 @@
   </a>
 </p>
 
-<p align="center">A self-hosted LLM and MCP gateway in a single binary.</p>
+<p align="center">A lightweight, self-hosted LLM and MCP gateway.</p>
 
 <p align="center">
   <a href="https://github.com/lemconn/openlynx/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lemconn/openlynx"></a>
@@ -20,7 +20,7 @@
 
 ## Features
 
-- **One binary, local console.** The gateway, management API and web console share `127.0.0.1:19530`. Configuration and request logs are stored in a local SQLite database.
+- **Self-contained, built-in console.** The gateway, management API and web console share `127.0.0.1:19530`. Configuration and request logs are stored in a local SQLite database.
 - **Multi-protocol clients.** Accepts OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Gemini generateContent, and Gemini Interactions, and converts requests when the upstream uses a different protocol. OpenAI-compatible embeddings, Gemini `embed-content` (`:embedContent` / `:batchEmbedContents`), and structured decision protocols (`systemone`, OpenAI `decisions`, and `gemini-decisions`) are also supported.
 - **Built-in and custom providers.** Anthropic, DeepSeek, Google and OpenAI are built in. Any upstream that speaks a supported protocol can be added as a custom provider.
 - **MCP gateway.** Each MCP service is exposed at `/mcp/{id}` with an explicit tool allowlist and uses the same client keys as model requests.

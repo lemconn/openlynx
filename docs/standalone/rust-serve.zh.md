@@ -2,7 +2,7 @@
 
 [English](rust-serve.md)
 
-## 个人 SQLite 网关
+## SQLite 网关
 
 运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。运行 `openlynx upgrade`（支持 `--check` 与 `--version X.Y.Z`）可下载、校验 SHA-256 并就地升级二进制，并在后台网关运行时自动重启切换到新版本。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
 
@@ -93,7 +93,7 @@ OpenLynx 自动生成的客户端密钥以 `sk-` 开头，后接 64 个小写十
 
 访问单个资源时，对配置中的完整 ID 进行 URL 编码。例如，`models/openlynx%2Fmy-chat` 对应上面创建的模型。SQLite 资源 ID 的 UTF-8 编码最长为 2048 字节。`.` 和 `..` 不能单独用作 ID。
 
-厂商、模型和 MCP 的字段与个人 YAML 配置相同。通过 API 设置的 `api_key` 按字面值保存，`env.MY_KEY` 也会作为实际密钥。读取时用 `has_api_key` 表示是否已配置上游密钥。PUT 编辑同一厂商且端点同源时，省略 `api_key` 可保留原值。轮换厂商密钥时，提交当前资源字段并填入新的 `api_key`。显式传 `null` 可以清除可选凭证，例如 MCP 的 Bearer token。客户端密钥的列表、详情、创建和更新接口均只返回 `id`。删除最后一个客户端密钥会返回 409。
+厂商、模型和 MCP 的字段与 YAML 配置相同。通过 API 设置的 `api_key` 按字面值保存，`env.MY_KEY` 也会作为实际密钥。读取时用 `has_api_key` 表示是否已配置上游密钥。PUT 编辑同一厂商且端点同源时，省略 `api_key` 可保留原值。轮换厂商密钥时，提交当前资源字段并填入新的 `api_key`。显式传 `null` 可以清除可选凭证，例如 MCP 的 Bearer token。客户端密钥的列表、详情、创建和更新接口均只返回 `id`。删除最后一个客户端密钥会返回 409。
 
 即使已有模型引用，自定义厂商也可以修改显示名称。PUT 时将新的 `name` 与厂商的当前字段一起提交。替换资源时省略 `name`，则恢复显示厂商 ID。更换仍被模型引用的厂商 `id` 或删除该厂商会返回 409。
 
@@ -136,7 +136,7 @@ openlynx --model my-chat --api-base https://llm.example.com/v1/messages
 
 快速模式从厂商声明的环境变量中读取上游凭证。厂商未声明变量名时使用 `OPENLYNX_API_KEY`，选中的变量必须有值。客户端使用 `OPENLYNX_CLIENT_KEY` 指定的密钥，或启动时终端显示的临时密钥。快速模式与 YAML 模式提供相同的模型和健康检查接口，默认监听 `127.0.0.1:19530`。可用 `--listen` 指定地址，按 Ctrl-C 停止。
 
-`serve` 子命令可以省略。个人模式的 `--model`、`--config` 和 `--database` 互斥。`--model` 与 `--config` 都只提供网关，控制台路径返回 404。完整启动参数见 `openlynx serve --help`。
+`serve` 子命令可以省略。`--model`、`--config` 和 `--database` 互斥。`--model` 与 `--config` 都只提供网关，控制台路径返回 404。完整启动参数见 `openlynx serve --help`。
 
 ## 查看客户端接入地址
 
@@ -174,7 +174,7 @@ YAML 和 `--model` 共用离线目录，第一个斜线前是厂商 ID。例如�
 
 `google` 的 Interactions 请求使用 `/v1beta/interactions` 端点，原生 Gemini generateContent 请求使用带模型名的 generateContent 或 streamGenerateContent 端点。OpenAI 兼容的聊天和向量请求使用 Google 的 `/v1beta/openai/` 端点。[Gemini API](https://ai.google.dev/api/generate-content) · [Google 的 OpenAI 兼容接口](https://ai.google.dev/gemini-api/docs/openai)
 
-## 个人 YAML 网关
+## YAML 网关
 
 将以下内容保存为 `gateway.yaml`，即可通过上游的完整 Messages 端点提供自定义模型。
 
