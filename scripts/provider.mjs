@@ -15,10 +15,11 @@ const API_META = {
   responses: { variant: "Api::Responses", suffix: "/responses" },
   messages: { variant: "Api::Messages", suffix: "/messages" },
   "generate-content": { variant: "Api::GenerateContent", suffix: "/models/{model}:generateContent" },
+  interactions: { variant: "Api::Interactions", suffix: "/interactions" },
   embeddings: { variant: "Api::Embeddings", suffix: "/embeddings" },
 };
 
-const CHAT_TIEBREAK = ["generate-content", "responses", "messages", "chat-completions"];
+const CHAT_TIEBREAK = ["interactions", "generate-content", "responses", "messages", "chat-completions"];
 const MAX_RESOURCE_ID_BYTES = 2048;
 
 function usage() {
@@ -149,6 +150,13 @@ function buildProviderData(data) {
   for (const model of rawModels) {
     if (model.status === "deprecated") continue;
     if (model.type !== "chat" && model.type !== "embedding") continue;
+    if (
+      model.family === "gemini-deep-research" ||
+      model.id.startsWith("deep-research-") ||
+      model.id.startsWith("antigravity-")
+    ) {
+      continue;
+    }
     const apiMap = model.api ?? {};
     const supportedApis = Object.keys(apiMap)
       .filter((key) => Object.hasOwn(API_META, key))

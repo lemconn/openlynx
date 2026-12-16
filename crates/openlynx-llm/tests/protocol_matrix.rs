@@ -20,7 +20,7 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
-const FORMATS: [&str; 3] = ["openai", "anthropic", "gemini"];
+const FORMATS: [&str; 4] = ["openai", "anthropic", "gemini", "interactions"];
 
 fn response(format: &str) -> Value {
     match format {
@@ -29,6 +29,9 @@ fn response(format: &str) -> Value {
         }
         "anthropic" => {
             json!({"id":"answer","type":"message","role":"assistant","model":"internal","content":[{"type":"text","text":"Hello"}],"stop_reason":"end_turn","stop_sequence":null,"usage":{"input_tokens":3,"output_tokens":2}})
+        }
+        "interactions" => {
+            json!({"id":"answer","object":"interaction","model":"internal","status":"completed","steps":[{"type":"model_output","content":[{"type":"text","text":"Hello"}]}],"usage":{"total_input_tokens":3,"total_output_tokens":2,"total_tokens":5}})
         }
         _ => {
             json!({"responseId":"answer","modelVersion":"internal","candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Hello"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2,"totalTokenCount":5}})
@@ -49,6 +52,17 @@ fn frames(format: &str, truncated: bool) -> String {
             "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\",\"stop_sequence\":null},\"usage\":{\"output_tokens\":2}}\n\n",
             "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
         ).into()),
+        "interactions" => (
+            concat!(
+                "event: interaction.created\ndata: {\"event_type\":\"interaction.created\",\"interaction\":{\"id\":\"answer\",\"object\":\"interaction\",\"model\":\"internal\",\"status\":\"in_progress\"}}\n\n",
+                "event: step.start\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"model_output\",\"content\":[]}}\n\n",
+                "event: step.delta\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"text\",\"text\":\"Hello\"}}\n\n"
+            ).into(),
+            concat!(
+                "event: step.stop\ndata: {\"event_type\":\"step.stop\",\"index\":0}\n\n",
+                "event: interaction.completed\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"id\":\"answer\",\"object\":\"interaction\",\"model\":\"internal\",\"status\":\"completed\",\"usage\":{\"total_input_tokens\":3,\"total_output_tokens\":2,\"total_tokens\":5}}}\n\n"
+            ).into(),
+        ),
         _ => (format!("data: {}\n\n",json!({"responseId":"answer","modelVersion":"internal","candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"Hello"}]}}]})),
             format!("data: {}\n\n",json!({"responseId":"answer","modelVersion":"internal","candidates":[{"index":0,"content":{"role":"model","parts":[]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":2,"totalTokenCount":5}}))),
     };
@@ -139,9 +153,10 @@ fn runtime(fixture: &Fixture, format: &str, limit: ConcurrencyLimit, options: Op
         "openai" => "chat-completions",
         "anthropic" => "messages",
         "gemini" => "generate-content",
+        "interactions" => "interactions",
         other => other,
     };
-    let config:Config=serde_json::from_value(json!({"providers":{"upstream":{"api":api,"base_url":format!("{}/{}",fixture.base,if format=="gemini"{"v1beta"}else{"v1"}),"api_key":"upstream-secret"}},"models":{"public":{"provider":"upstream","upstream_model":"internal","workload":"chat","subjects":["alice"]}}})).unwrap();
+    let config:Config=serde_json::from_value(json!({"providers":{"upstream":{"api":api,"base_url":format!("{}/{}",fixture.base,if format=="gemini" || format=="interactions"{"v1beta"}else{"v1"}),"api_key":"upstream-secret"}},"models":{"public":{"provider":"upstream","upstream_model":"internal","workload":"chat","subjects":["alice"]}}})).unwrap();
     Runtime::new(
         config,
         Arc::new(
@@ -169,6 +184,11 @@ fn request(format: &str, streaming: bool) -> Request<Body> {
             "/v1/messages".into(),
             "x-api-key",
             json!({"model":"public","messages":[{"role":"user","content":"Hi"}],"max_tokens":32,"stream":streaming}),
+        ),
+        "interactions" => (
+            "/v1beta/interactions".into(),
+            "x-goog-api-key",
+            json!({"model":"public","input":"Hi","generation_config":{"max_output_tokens":32},"stream":streaming}),
         ),
         _ => (
             format!(
@@ -231,6 +251,7 @@ async fn three_by_three_chat_and_streaming_preserve_aliases_and_isolate_credenti
                     assert!(output.contains(match ingress {
                         "openai" => "[DONE]",
                         "anthropic" => "message_stop",
+                        "interactions" => "interaction.completed",
                         _ => "finishReason",
                     }));
                 } else {
@@ -239,6 +260,7 @@ async fn three_by_three_chat_and_streaming_preserve_aliases_and_isolate_credenti
                         match ingress {
                             "openai" => &output["usage"]["total_tokens"],
                             "anthropic" => &output["usage"]["output_tokens"],
+                            "interactions" => &output["usage"]["total_tokens"],
                             _ => &output["usageMetadata"]["totalTokenCount"],
                         },
                         &json!(if ingress == "anthropic" { 2 } else { 5 })
@@ -248,9 +270,9 @@ async fn three_by_three_chat_and_streaming_preserve_aliases_and_isolate_credenti
             }
         }
         let calls = fixture.calls.lock().unwrap();
-        assert_eq!(calls.len(), 6);
+        assert_eq!(calls.len(), 8);
         if upstream_format == "openai" {
-            for index in [3, 5] {
+            for index in [3, 5, 7] {
                 assert_eq!(
                     calls[index]["body"]["stream_options"]["include_usage"],
                     true
@@ -300,7 +322,7 @@ async fn native_credential_ambiguity_and_denial_never_dispatch() {
         ConcurrencyLimit::new(1).unwrap(),
         Options::default(),
     );
-    for format in ["anthropic", "gemini"] {
+    for format in ["anthropic", "gemini", "interactions"] {
         let mut ambiguous = request(format, false);
         ambiguous
             .headers_mut()
@@ -334,7 +356,7 @@ async fn native_credential_ambiguity_and_denial_never_dispatch() {
 
 #[tokio::test]
 async fn native_stream_truncation_timeout_drop_and_redirect_release_admission() {
-    for format in ["anthropic", "gemini"] {
+    for format in ["anthropic", "gemini", "interactions"] {
         for mode in ["truncated", "hang", "redirect"] {
             let fixture = upstream(format, mode).await;
             let limit = ConcurrencyLimit::new(1).unwrap();
@@ -379,6 +401,7 @@ fn native_providers_reject_embedding_configuration() {
         "responses",
         "messages",
         "generate-content",
+        "interactions",
     ] {
         let config:Config=serde_json::from_value(json!({"providers":{"p":{"api":api,"base_url":"https://example.test/v1"}},"models":{"m":{"provider":"p","upstream_model":"m","workload":"embedding"}}})).unwrap();
         assert!(config.validate().is_err());
@@ -395,6 +418,10 @@ fn tool_response(format: &str) -> Value {
         "anthropic" => {
             payload["content"] = json!([{"type":"tool_use","id":"call-next","name":"lookup","input":{"query":"next"}}]);
             payload["stop_reason"] = json!("tool_use");
+        }
+        "interactions" => {
+            payload["status"] = json!("requires_action");
+            payload["steps"] = json!([{"type":"function_call","id":"call-next","name":"lookup","arguments":{"query":"next"}}]);
         }
         _ => {
             payload["candidates"][0]["content"]["parts"] =
@@ -431,6 +458,14 @@ fn tool_frames(format: &str) -> String {
                 .map(|e| format!("event: {}\ndata: {e}\n\n", e["type"].as_str().unwrap()))
                 .collect()
         }
+        "interactions" => concat!(
+            "event: interaction.created\ndata: {\"event_type\":\"interaction.created\",\"interaction\":{\"id\":\"answer\",\"object\":\"interaction\",\"model\":\"internal\",\"status\":\"in_progress\"}}\n\n",
+            "event: step.start\ndata: {\"event_type\":\"step.start\",\"index\":0,\"step\":{\"type\":\"function_call\",\"id\":\"call-next\",\"name\":\"lookup\",\"arguments\":{}}}\n\n",
+            "event: step.delta\ndata: {\"event_type\":\"step.delta\",\"index\":0,\"delta\":{\"type\":\"arguments_delta\",\"arguments\":\"{\\\"query\\\":\\\"next\\\"}\"}}\n\n",
+            "event: step.stop\ndata: {\"event_type\":\"step.stop\",\"index\":0}\n\n",
+            "event: interaction.completed\ndata: {\"event_type\":\"interaction.completed\",\"interaction\":{\"id\":\"answer\",\"object\":\"interaction\",\"model\":\"internal\",\"status\":\"requires_action\",\"usage\":{\"total_input_tokens\":3,\"total_output_tokens\":2,\"total_tokens\":5}}}\n\n"
+        )
+        .into(),
         _ => format!("data: {response}\n\n"),
     }
 }
@@ -456,6 +491,14 @@ async fn tool_request(format: &str, streaming: bool) -> Request<Body> {
             value["messages"].as_array_mut().unwrap().extend([
                 json!({"role":"assistant","content":[{"type":"tool_use","id":"call-before","name":"lookup","input":{"query":"before"}}]}),
                 json!({"role":"user","content":[{"type":"tool_result","tool_use_id":"call-before","content":"{\"result\":\"found\"}"}]}),
+            ]);
+        }
+        "interactions" => {
+            value["tools"] = json!([{"type":"function","name":"lookup","parameters":schema}]);
+            value["input"] = json!([
+                {"type":"user_input","content":[{"type":"text","text":"Hi"}]},
+                {"type":"function_call","id":"call-before","name":"lookup","arguments":{"query":"before"}},
+                {"type":"function_result","call_id":"call-before","name":"lookup","result":"{\"result\":\"found\"}"}
             ]);
         }
         _ => {
@@ -506,6 +549,7 @@ async fn three_by_three_tools_preserve_definitions_results_and_streamed_argument
                     assert!(output.contains(match ingress {
                         "openai" => "[DONE]",
                         "anthropic" => "message_stop",
+                        "interactions" => "interaction.completed",
                         _ => "finishReason",
                     }));
                 }
@@ -513,7 +557,7 @@ async fn three_by_three_tools_preserve_definitions_results_and_streamed_argument
             }
         }
         let calls = fixture.calls.lock().unwrap();
-        assert_eq!(calls.len(), 6);
+        assert_eq!(calls.len(), 8);
         for call in calls.iter() {
             let body = &call["body"];
             assert!(body["tools"].is_array());
@@ -533,6 +577,8 @@ async fn native_paths_queries_and_unrepresentable_requests_fail_before_network()
     for path in [
         "/v1beta/models/public:generateContent?key=client-secret",
         "/v1beta/models/public:streamGenerateContent?%6bey=client-secret",
+        "/v1beta/interactions?key=client-secret",
+        "/v1/interactions?key=client-secret",
     ] {
         let mut input = request("gemini", false);
         *input.uri_mut() = path.parse().unwrap();
@@ -660,6 +706,17 @@ fn parallel_history_request(format: &str, streaming: bool, incomplete: bool) -> 
             {"role":"user","content":[{"type":"tool_result","tool_use_id":"b","content":"Tokyo"},
                 {"type":"tool_result","tool_use_id":"a","content":"Paris"},{"type":"text","text":"Summarize"}]}]}),
         ),
+        "interactions" => (
+            "/v1beta/interactions",
+            json!({"model":"public","generation_config":{"max_output_tokens":32},"input":[
+            {"type":"user_input","content":[{"type":"text","text":"Compare"}]},
+            {"type":"model_output","content":[{"type":"text","text":"Checking"}]},
+            {"type":"function_call","id":"a","name":"lookup","arguments":{"city":"Paris"}},
+            {"type":"function_call","id":"b","name":"lookup","arguments":{"city":"Tokyo"}},
+            {"type":"function_result","call_id":"b","name":"lookup","result":"Tokyo"},
+            {"type":"function_result","call_id":"a","name":"lookup","result":"Paris"},
+            {"type":"user_input","content":[{"type":"text","text":"Summarize"}]}]}),
+        ),
         _ => (
             if streaming {
                 "/v1beta/models/public:streamGenerateContent"
@@ -684,7 +741,7 @@ fn parallel_history_request(format: &str, streaming: bool, incomplete: bool) -> 
             "openai" => {
                 body["messages"].as_array_mut().unwrap().remove(3);
             }
-            "responses" => {
+            "responses" | "interactions" => {
                 body["input"].as_array_mut().unwrap().remove(5);
             }
             "anthropic" => {
@@ -715,7 +772,7 @@ async fn four_ingress_formats_preserve_parallel_history_as_one_anthropic_result_
     let fixture = upstream("anthropic", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let gateway = runtime(&fixture, "anthropic", limit.clone(), Options::default());
-    for format in ["openai", "responses", "anthropic", "gemini"] {
+    for format in ["openai", "responses", "anthropic", "gemini", "interactions"] {
         for streaming in [false, true] {
             let response = gateway
                 .handle(
@@ -754,7 +811,7 @@ async fn four_ingress_formats_preserve_parallel_history_as_one_anthropic_result_
             );
         }
     }
-    assert_eq!(fixture.calls.lock().unwrap().len(), 8);
+    assert_eq!(fixture.calls.lock().unwrap().len(), 10);
 }
 
 #[tokio::test]
@@ -762,7 +819,7 @@ async fn incomplete_parallel_results_are_rejected_before_anthropic_dispatch() {
     let fixture = upstream("anthropic", "normal").await;
     let limit = ConcurrencyLimit::new(1).unwrap();
     let gateway = runtime(&fixture, "anthropic", limit.clone(), Options::default());
-    for format in ["openai", "responses", "anthropic", "gemini"] {
+    for format in ["openai", "responses", "anthropic", "gemini", "interactions"] {
         let response = gateway
             .handle(
                 parallel_history_request(format, false, true),

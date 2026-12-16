@@ -39,6 +39,15 @@ async fn upstream(
     } else if uri.path().ends_with("/embeddings") {
         json!({"object":"list","model":model,"data":[{"object":"embedding","index":0,"embedding":[0.25]}],
             "usage":{"prompt_tokens":1,"total_tokens":1}})
+    } else if uri.path().ends_with("/interactions") {
+        json!({
+            "id":"int_1",
+            "object":"interaction",
+            "model":model,
+            "status":"completed",
+            "steps":[{"type":"model_output","content":[{"type":"text","text":"Hello"}]}],
+            "usage":{"total_input_tokens":1,"total_output_tokens":1,"total_tokens":2}
+        })
     } else if uri.path().ends_with(":generateContent")
         || uri.path().ends_with(":streamGenerateContent")
     {
@@ -172,6 +181,12 @@ keys:
         ),
         (
             "gemini-2.5-flash",
+            "/v1beta/interactions",
+            "/v1beta/interactions",
+            "google-key",
+        ),
+        (
+            "gemini-2.5-flash",
             "/v1beta/models/gemini-2.5-flash:generateContent",
             "/v1beta/models/gemini-2.5-flash:generateContent",
             "google-key",
@@ -191,8 +206,14 @@ keys:
         (
             "gemini-2.5-flash",
             "/v1/responses",
-            "/v1beta/models/gemini-2.5-flash:generateContent",
+            "/v1beta/interactions",
             "google-key",
+        ),
+        (
+            "gpt-4.1-mini",
+            "/v1beta/interactions",
+            "/v1/responses",
+            "openai-key",
         ),
         (
             "gemini-embedding-001",
@@ -204,6 +225,12 @@ keys:
             "openrouter/free",
             "/v1/messages",
             "/api/v1/messages",
+            "router-key",
+        ),
+        (
+            "acme/new-name",
+            "/v1/interactions",
+            "/api/v1/chat/completions",
             "router-key",
         ),
         (
@@ -304,7 +331,9 @@ keys:
         ),
     ] {
         let payload = match inbound {
-            "/v1/responses" => json!({"model":public,"input":"hello"}),
+            "/v1/responses" | "/v1beta/interactions" | "/v1/interactions" => {
+                json!({"model":public,"input":"hello"})
+            }
             "/v1/embeddings" => json!({"model":public,"input":"hello"}),
             path if path.starts_with("/v1beta/models/") => {
                 json!({"contents":[{"role":"user","parts":[{"text":"hello"}]}]})
@@ -382,6 +411,12 @@ keys:
             continue;
         }
         assert_eq!(body["model"], public);
+        if uri.path().ends_with("/interactions") {
+            assert_eq!(headers["x-goog-api-key"], credential);
+            assert!(!headers.contains_key("authorization"));
+            assert!(!headers.contains_key("x-api-key"));
+            continue;
+        }
         assert!(!headers.contains_key("x-goog-api-key"));
         if uri.path().ends_with("/messages") {
             assert_eq!(headers["anthropic-version"], "2023-06-01");

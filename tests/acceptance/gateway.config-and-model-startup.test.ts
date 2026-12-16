@@ -10,6 +10,7 @@ const chat = {
   'chat-completions': { path: '/v1/chat/completions' },
   responses: { path: '/v1/responses' }, messages: { path: '/v1/messages' },
   'generate-content': { path: '/v1beta/models/{model}:generateContent', stream: '/v1beta/models/{model}:streamGenerateContent' },
+  interactions: { path: '/v1beta/interactions' },
 };
 const embedding = { embeddings: { path: '/v1/embeddings' } };
 const upstreamKey = 'upstream-test-secret';

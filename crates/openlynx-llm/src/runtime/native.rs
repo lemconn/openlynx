@@ -4,11 +4,13 @@ use super::Failure;
 use crate::{
     Request, Usage,
     codec::{
-        ChatFormat, anthropic as anthropic_codec, gemini as gemini_codec, openai as openai_codec,
+        ChatFormat, anthropic as anthropic_codec, gemini as gemini_codec,
+        interactions as interactions_codec, openai as openai_codec,
     },
 };
 mod anthropic;
 mod gemini;
+mod interactions;
 mod openai;
 mod responses;
 use openlynx_protocol::framing::Event;
@@ -70,6 +72,7 @@ impl Input {
                     &request.model,
                     request.streaming,
                 ),
+                ChatFormat::Interactions => interactions_codec::decode_chat(request.value.clone()),
                 ChatFormat::Responses => {
                     openai_codec::responses::decode_chat(request.value.clone())
                 }
@@ -122,6 +125,16 @@ impl NativeRequest {
                 include_usage: false,
             });
         }
+        if format == ChatFormat::Interactions {
+            interactions::validate_request(&value, streaming)?;
+            return Ok(Self {
+                format,
+                value,
+                model,
+                streaming,
+                include_usage: false,
+            });
+        }
         let messages = value
             .get("messages")
             .and_then(Value::as_array)
@@ -161,7 +174,10 @@ impl NativeRequest {
     }
     pub(super) fn encode(&self, model: &str) -> Value {
         let mut value = self.value.clone();
-        if self.format != ChatFormat::GenerateContent {
+        if self.format == ChatFormat::Interactions {
+            value["model"] = json!(model.strip_prefix("models/").unwrap_or(model));
+            value["store"] = json!(false);
+        } else if self.format != ChatFormat::GenerateContent {
             value["model"] = json!(model);
         }
         if self.format == ChatFormat::Responses {
@@ -201,12 +217,17 @@ pub(super) fn response(
             anthropic::response(value, model).map(|(value, usage)| (value, Some(usage)))
         }
         ChatFormat::GenerateContent => gemini::response(value),
+        ChatFormat::Interactions => interactions::response(value, model),
         ChatFormat::Responses => responses::response(value, model),
     }
 }
 
 pub(super) enum Stream {
     Gemini(gemini::StreamDecoder),
+    Interactions {
+        model: String,
+        decoder: interactions::StreamDecoder,
+    },
     Responses {
         model: String,
         decoder: responses::StreamDecoder,
@@ -228,6 +249,10 @@ impl Stream {
     ) -> Result<Self, Failure> {
         match format {
             ChatFormat::GenerateContent => Ok(Self::Gemini(gemini::StreamDecoder::default())),
+            ChatFormat::Interactions => Ok(Self::Interactions {
+                model,
+                decoder: interactions::StreamDecoder::default(),
+            }),
             ChatFormat::ChatCompletions => Ok(Self::Openai {
                 model,
                 include_usage,
@@ -245,6 +270,7 @@ impl Stream {
     pub(super) fn finish(&self) -> Result<(), Failure> {
         match self {
             Self::Gemini(decoder) => decoder.finish(),
+            Self::Interactions { decoder, .. } => decoder.finish(),
             Self::Responses { decoder, .. } => decoder.finish(),
             _ => Err(Failure::upstream()),
         }
@@ -252,6 +278,7 @@ impl Stream {
     pub(super) fn push(&mut self, event: Event) -> Result<Frame, Failure> {
         match self {
             Self::Gemini(decoder) => decoder.push(event),
+            Self::Interactions { model, decoder } => decoder.push(event, model),
             Self::Responses { model, decoder } => decoder.push(event, model),
             Self::Openai {
                 model,

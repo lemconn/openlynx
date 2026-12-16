@@ -25,6 +25,7 @@ export type ApiId =
   | "responses"
   | "messages"
   | "generate-content"
+  | "interactions"
   | "embeddings";
 
 export interface Resource {

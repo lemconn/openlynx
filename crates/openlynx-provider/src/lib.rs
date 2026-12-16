@@ -14,6 +14,7 @@ pub enum Api {
     Responses,
     Messages,
     GenerateContent,
+    Interactions,
     Embeddings,
 }
 
@@ -24,6 +25,7 @@ impl Api {
             Self::Responses => "responses",
             Self::Messages => "messages",
             Self::GenerateContent => "generate-content",
+            Self::Interactions => "interactions",
             Self::Embeddings => "embeddings",
         }
     }
@@ -34,6 +36,7 @@ impl Api {
             Self::Responses => "Responses",
             Self::Messages => "Messages",
             Self::GenerateContent => "Generate Content",
+            Self::Interactions => "Interactions",
             Self::Embeddings => "Embeddings",
         }
     }
@@ -44,6 +47,7 @@ impl Api {
             Self::Responses => "/responses",
             Self::Messages => "/messages",
             Self::GenerateContent => "/models/{model}:generateContent",
+            Self::Interactions => "/interactions",
             Self::Embeddings => "/embeddings",
         }
     }
@@ -54,6 +58,7 @@ impl Api {
             "responses" => Some(Self::Responses),
             "messages" => Some(Self::Messages),
             "generate-content" => Some(Self::GenerateContent),
+            "interactions" => Some(Self::Interactions),
             "embeddings" => Some(Self::Embeddings),
             _ => None,
         }

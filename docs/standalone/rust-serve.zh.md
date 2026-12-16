@@ -8,7 +8,7 @@
 
 在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧状态卡片中显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
-在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content` 或 `embeddings`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
+在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content`、`interactions` 或 `embeddings`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
 
 在 **添加厂商** 和 **添加模型 → 从地址添加** 中，填入基础地址（如 `https://llm.example.com/gateway/v1`）并选择 **API** 协议即可自动拼接完整端点（也可以直接粘贴完整端点 URL，系统会自动识别对应协议）。例如给 `https://llm.example.com/gateway/v1` 选择 `messages` 会得到 `https://llm.example.com/gateway/v1/messages`。只填域名时会自动补上 HTTPS。
 
@@ -167,11 +167,11 @@ YAML 和 `--model` 共用离线目录，第一个斜线前是厂商 ID。例如�
 | `deepseek` | `DEEPSEEK_API_KEY` | Chat Completions、Responses、Messages | — |
 | `openai` | `OPENAI_API_KEY` | Responses、Chat Completions | 支持 |
 | `anthropic` | `ANTHROPIC_API_KEY` | Messages、Chat Completions | — |
-| `google` | `GOOGLE_API_KEY` | Gemini generateContent、Chat Completions | 支持 |
+| `google` | `GOOGLE_API_KEY` | Interactions、Gemini generateContent、Chat Completions | 支持 |
 
 聊天请求优先匹配客户端使用的协议。缺少同协议端点时，网关在请求可转换的情况下使用表中第一个聊天 API。向量请求直接走 Embeddings 端点。具体模型能执行哪些操作由厂商决定，用户可以填写目录快照发布之后的模型名。[models.dev](https://models.dev) · [OpenAI Responses](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Anthropic 的 OpenAI 兼容接口](https://platform.claude.com/docs/en/cli-sdks-libraries/libraries/openai-sdk)
 
-`google` 的原生 Gemini 请求使用带模型名的 generateContent 或 streamGenerateContent 端点。OpenAI 兼容的聊天和向量请求使用 Google 的 `/v1beta/openai/` 端点。[Gemini API](https://ai.google.dev/api/generate-content) · [Google 的 OpenAI 兼容接口](https://ai.google.dev/gemini-api/docs/openai)
+`google` 的 Interactions 请求使用 `/v1beta/interactions` 端点，原生 Gemini generateContent 请求使用带模型名的 generateContent 或 streamGenerateContent 端点。OpenAI 兼容的聊天和向量请求使用 Google 的 `/v1beta/openai/` 端点。[Gemini API](https://ai.google.dev/api/generate-content) · [Google 的 OpenAI 兼容接口](https://ai.google.dev/gemini-api/docs/openai)
 
 ## 个人 YAML 网关
 
@@ -197,7 +197,7 @@ curl http://127.0.0.1:19530/v1/models \
   -H "Authorization: Bearer $OPENLYNX_CLIENT_KEY"
 ```
 
-客户端使用的模型名为 `my-chat`。无前缀的 `my-chat` 也是自定义模型。完整 `api_base` 的路径末尾支持 `/chat/completions`、`/responses`、`/messages`、`/embeddings` 或 `/models/<上游模型名>:generateContent`。网关保留路径前缀和查询参数。配置 Gemini 时在 URL 中填写实际的上游模型名，`alt` 由网关管理。流式请求会自动使用 streamGenerateContent 并添加 `alt=sse`。解析后的公开模型名必须唯一。
+客户端使用的模型名为 `my-chat`。无前缀的 `my-chat` 也是自定义模型。完整 `api_base` 的路径末尾支持 `/chat/completions`、`/responses`、`/messages`、`/interactions`、`/embeddings` 或 `/models/<上游模型名>:generateContent`。网关保留路径前缀和查询参数。配置 Gemini 时在 URL 中填写实际的上游模型名，`alt` 由网关管理。流式请求会自动使用 streamGenerateContent 并添加 `alt=sse`。解析后的公开模型名必须唯一。
 
 在 YAML 中使用内置厂商时，在 `providers` 中填写厂商的 `id` 和 `api_key`，在 `models` 中添加模型，例如 `deepseek/deepseek-flash`（可选填 `alias` 字段映射对客户端暴露的模型名）。YAML 中的密钥可以引用自选的环境变量。[完整 YAML 示例](openlynx.yaml)
 
@@ -218,7 +218,7 @@ models:
 
 各厂商对客户端暴露的模型名必须唯一。厂商 ID 以 ASCII 小写字母或数字开头，后续可使用 ASCII 小写字母、数字、点、下划线和连字符。`openlynx` 和内置厂商 ID 为保留名称。YAML 将以 `env.` 开头的值解析为环境变量引用，填写字面 ID 时可用 `env-prod` 这样的名称。SQLite 和 YAML 模式均支持自定义厂商。
 
-每个端点始终按所选协议的标准认证头鉴权：OpenAI 兼容端点使用 `Authorization: Bearer`，Messages 使用 `x-api-key`，Generate Content 使用 `x-goog-api-key`。Gemini 厂商可在端点中使用 `/models/{model}:generateContent`，让每个模型请求对应的上游地址。在 URL 中填写具体模型名会固定上游目标。
+每个端点始终按所选协议的标准认证头鉴权：OpenAI 兼容端点使用 `Authorization: Bearer`，Messages 使用 `x-api-key`，Generate Content 与 Interactions 使用 `x-goog-api-key`。Gemini 厂商可在端点中使用 `/models/{model}:generateContent`，让每个模型请求对应的上游地址。在 URL 中填写具体模型名会固定上游目标。
 
 ### MCP 服务
 

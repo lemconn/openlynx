@@ -26,6 +26,7 @@ pub enum Api {
     Responses,
     Messages,
     GenerateContent,
+    Interactions,
     Embeddings,
 }
 
@@ -36,6 +37,7 @@ impl Api {
             Self::Responses => "responses",
             Self::Messages => "messages",
             Self::GenerateContent => "generate-content",
+            Self::Interactions => "interactions",
             Self::Embeddings => "embeddings",
         }
     }
@@ -46,6 +48,7 @@ impl Api {
             Self::Responses => "Responses",
             Self::Messages => "Messages",
             Self::GenerateContent => "Generate Content",
+            Self::Interactions => "Interactions",
             Self::Embeddings => "Embeddings",
         }
     }
@@ -53,9 +56,11 @@ impl Api {
     pub const fn workload(self) -> Workload {
         match self {
             Self::Embeddings => Workload::Embedding,
-            Self::ChatCompletions | Self::Responses | Self::Messages | Self::GenerateContent => {
-                Workload::Chat
-            }
+            Self::ChatCompletions
+            | Self::Responses
+            | Self::Messages
+            | Self::GenerateContent
+            | Self::Interactions => Workload::Chat,
         }
     }
 
@@ -66,6 +71,7 @@ impl Api {
             Self::Responses => Some(ChatFormat::Responses),
             Self::Messages => Some(ChatFormat::Messages),
             Self::GenerateContent => Some(ChatFormat::GenerateContent),
+            Self::Interactions => Some(ChatFormat::Interactions),
             Self::Embeddings => None,
         }
     }

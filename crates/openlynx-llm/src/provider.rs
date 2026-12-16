@@ -1,7 +1,7 @@
 //! Provider-owned URLs and credentials; caller headers never cross this boundary.
 use crate::{
     Request,
-    codec::{CodecError, anthropic, gemini, openai},
+    codec::{CodecError, anthropic, gemini, interactions, openai},
     config::{Api, EndpointPath, Provider},
     runtime::BuildError,
 };
@@ -84,7 +84,7 @@ impl Driver {
                         ("authorization", format!("Bearer {secret}"))
                     }
                     Api::Messages => ("x-api-key", secret.clone()),
-                    Api::GenerateContent => ("x-goog-api-key", secret.clone()),
+                    Api::GenerateContent | Api::Interactions => ("x-goog-api-key", secret.clone()),
                 };
                 let mut value = HeaderValue::from_str(&value).map_err(|_| BuildError)?;
                 value.set_sensitive(true);
@@ -108,6 +108,7 @@ impl Driver {
             (Api::Embeddings, Request::Embedding(request)) => openai::encode_embedding(request),
             (Api::Messages, Request::Chat(request)) => anthropic::encode_chat(request),
             (Api::GenerateContent, Request::Chat(request)) => gemini::encode_chat(request),
+            (Api::Interactions, Request::Chat(request)) => interactions::encode_chat(request),
             _ => Err(CodecError("provider does not support this workload".into())),
         }
     }
@@ -126,6 +127,9 @@ impl Driver {
         if self.api == Api::Messages {
             builder = builder.header("anthropic-version", "2023-06-01");
         }
+        if self.api == Api::Interactions && streaming {
+            builder = builder.header("accept", "text/event-stream");
+        }
         builder.send().await
     }
 
@@ -140,6 +144,7 @@ impl Driver {
             Api::ChatCompletions => "chat/completions".to_owned(),
             Api::Responses => "responses".to_owned(),
             Api::Messages => "messages".to_owned(),
+            Api::Interactions => "interactions".to_owned(),
             Api::GenerateContent => format!(
                 "models/{}:{}",
                 model.strip_prefix("models/").unwrap_or(model),
