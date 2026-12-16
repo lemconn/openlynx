@@ -21,6 +21,7 @@ export const protocols: ProtocolDef[] = [
   { id: "responses", name: "Responses", suffix: "responses", header: bearerHeader },
   { id: "messages", name: "Messages", suffix: "messages", header: "x-api-key: ••••" },
   gemini,
+  { id: "interactions", name: "Interactions", suffix: "interactions", header: "x-goog-api-key: ••••" },
   { id: "embeddings", name: "Embeddings", suffix: "embeddings", header: bearerHeader },
 ];
 
@@ -122,7 +123,7 @@ export function resolveEndpointUrl(
   }
 
   const cleanPath = parsed.path.replace(/\/+$/, "");
-  const prefix = cleanPath || (api === "generate-content" ? "/v1beta" : "/v1");
+  const prefix = cleanPath || (api === "generate-content" || api === "interactions" ? "/v1beta" : "/v1");
   if (api === "generate-content" && singleModelUpstream !== undefined) {
     if (!validSingleGeminiModel) return undefined;
     return `${parsed.origin}${prefix}/models/${cleanGeminiModel}:generateContent${parsed.query}`;
@@ -177,7 +178,7 @@ export function endpointSuggestions(raw: string, browse = false) {
   }
   let choices = available.map(protocol => ({
     protocol,
-    prefix: path || (protocol === gemini ? "/v1beta" : "/v1"),
+    prefix: path || (protocol === gemini || protocol.id === "interactions" ? "/v1beta" : "/v1"),
   }));
   const lastSlash = path.lastIndexOf("/");
   for (const slash of [path.lastIndexOf("/", lastSlash - 1), lastSlash]) {

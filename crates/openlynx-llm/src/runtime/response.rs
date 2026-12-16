@@ -2,7 +2,7 @@
 use super::{Failure, Runtime, endpoint::Endpoint, json_response, stream::StreamState};
 use crate::{
     Workload,
-    codec::{ChatFormat, anthropic, gemini, openai},
+    codec::{ChatFormat, anthropic, gemini, interactions, openai},
     health::Attempt,
     observation::AttemptObservation,
     provider::Driver,
@@ -132,6 +132,7 @@ impl Runtime {
                     ChatFormat::ChatCompletions => openai::decode_chat_response(payload),
                     ChatFormat::Messages => anthropic::decode_chat_response(payload),
                     ChatFormat::GenerateContent => gemini::decode_chat_response(payload),
+                    ChatFormat::Interactions => interactions::decode_chat_response(payload),
                 }
                 .map_err(|_| Failure::upstream())?;
                 if let Some(attempt) = attempt.as_mut()
@@ -148,6 +149,7 @@ impl Runtime {
                     ChatFormat::ChatCompletions => openai::encode_chat_response(&response),
                     ChatFormat::Messages => anthropic::encode_chat_response(&response),
                     ChatFormat::GenerateContent => gemini::encode_chat_response(&response),
+                    ChatFormat::Interactions => interactions::encode_chat_response(&response),
                 }
             }
             Workload::Embedding => {

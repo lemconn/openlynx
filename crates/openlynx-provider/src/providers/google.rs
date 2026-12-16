@@ -10,7 +10,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-2.5-flash-lite",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -20,7 +24,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-3-flash-preview",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -30,7 +38,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-3.1-pro-preview",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -40,7 +52,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-3.1-pro-preview-customtools",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -50,7 +66,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-3.5-flash-lite",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -60,7 +80,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-3.6-flash",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -70,7 +94,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-3.8-flash",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -80,7 +108,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-4-carbon",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(32768),
             reasoning: true,
@@ -90,7 +122,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-4-hydrogen",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -100,7 +136,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-4-neon",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -120,7 +160,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-flash-latest",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -130,7 +174,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-flash-lite-latest",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -140,7 +188,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-pro-latest",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(1048576),
             output: Some(65536),
             reasoning: true,
@@ -150,7 +202,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemini-robotics-er-2-preview",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(131072),
             output: Some(65536),
             reasoning: true,
@@ -160,7 +216,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemma-4-26b-a4b-it",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(262144),
             output: Some(32768),
             reasoning: true,
@@ -170,7 +230,11 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gemma-4-31b-it",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::GenerateContent],
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
             context: Some(262144),
             output: Some(32768),
             reasoning: true,
@@ -179,6 +243,10 @@ pub const PROVIDER: Provider = Provider {
         },
     ],
     endpoints: &[
+        ProviderEndpoint {
+            api: Api::Interactions,
+            url: "https://generativelanguage.googleapis.com/v1beta/interactions",
+        },
         ProviderEndpoint {
             api: Api::GenerateContent,
             url: "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",

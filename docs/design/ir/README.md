@@ -10,6 +10,7 @@
 | `POST /v1/responses` | 无状态 OpenAI Responses，客户端随请求提供历史，支持 JSON 和 SSE |
 | `POST /v1/messages` | Anthropic Messages，JSON 和 SSE |
 | `POST /v1beta/models/{model}:generateContent`、`:streamGenerateContent` | Gemini 单候选生成，可用流式 SSE。同时接受 `/v1/models/` 前缀 |
+| `POST /v1beta/interactions` | 无状态 Gemini Interactions，客户端随请求提供历史，支持 JSON 和 SSE。同时接受 `/v1/interactions` |
 | `POST /v1/embeddings` | OpenAI 兼容向量接口，使用声明了 embeddings 端点的模型 |
 | `GET /v1/models` | 使用客户端身份列出可调用的公共模型 |
 
@@ -17,7 +18,7 @@
 
 ## 原生聊天与类型化转换
 
-客户端和选定上游协议匹配时，原生路径可保留已验证 JSON 对象和 SSE 事件的厂商扩展。网关仍校验模型、流控制、响应结构与协议终态，重新构建上游请求头。Responses 要求无状态，拒绝托管会话、后台处理和持久化请求。Gemini 要求单候选，原生响应保留上游的 `modelVersion`。[OpenAI Chat](../../../crates/openlynx-llm/tests/native_runtime.rs) · [Responses](../../../crates/openlynx-llm/tests/native_responses_runtime.rs) · [Anthropic](../../../crates/openlynx-llm/tests/native_anthropic_runtime.rs) · [Gemini](../../../crates/openlynx-llm/tests/native_gemini_runtime.rs)
+客户端和选定上游协议匹配时，原生路径可保留已验证 JSON 对象和 SSE 事件的厂商扩展。网关仍校验模型、流控制、响应结构与协议终态，重新构建上游请求头。Responses 与 Interactions 要求无状态，拒绝托管会话、后台处理和持久化请求（Interactions 出站始终强制 `store: false`）。Gemini `generateContent` 要求单候选，原生响应保留上游的 `modelVersion`。[OpenAI Chat](../../../crates/openlynx-llm/tests/native_runtime.rs) · [Responses](../../../crates/openlynx-llm/tests/native_responses_runtime.rs) · [Anthropic](../../../crates/openlynx-llm/tests/native_anthropic_runtime.rs) · [Gemini](../../../crates/openlynx-llm/tests/native_gemini_runtime.rs) · [Interactions](../../../crates/openlynx-llm/tests/native_interactions_runtime.rs)
 
 跨协议时，来源解码器先将请求转成类型化表示，目标编码器检查是否能表达相同语义。无法表示的请求会被拒绝。已开始返回的流遇到非法、超限或截断帧时会结束交付并记录错误。以下测试覆盖了成功转换和显式拒绝的情况。
 

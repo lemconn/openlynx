@@ -14,6 +14,7 @@ impl From<serde_json::Error> for CodecError {
 
 pub mod anthropic;
 pub mod gemini;
+pub mod interactions;
 
 /// Guard the single-content projection used by tool results and Chat wire fields.
 fn validate_message_items(items: &[crate::ir::MessageItem]) -> Result<(), CodecError> {
@@ -78,4 +79,5 @@ pub(crate) enum ChatFormat {
     Responses,
     Messages,
     GenerateContent,
+    Interactions,
 }

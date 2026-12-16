@@ -1,7 +1,7 @@
 use super::Failure;
 use crate::{
     Request, Workload,
-    codec::{anthropic, gemini, openai},
+    codec::{anthropic, gemini, interactions, openai},
     config::Api,
 };
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
@@ -16,6 +16,7 @@ pub mod paths {
     pub const EMBEDDINGS: &str = "/v1/embeddings";
     pub const GENERATE_CONTENT: &str = "/v1beta/models/{model}:generateContent";
     pub const STREAM_GENERATE_CONTENT: &str = "/v1beta/models/{model}:streamGenerateContent";
+    pub const INTERACTIONS: &str = "/v1beta/interactions";
 }
 
 pub(super) struct Endpoint {
@@ -40,6 +41,7 @@ impl Route {
             paths::RESPONSES => Self::Inference(Api::Responses),
             paths::EMBEDDINGS => Self::Inference(Api::Embeddings),
             paths::MESSAGES => Self::Inference(Api::Messages),
+            paths::INTERACTIONS | "/v1/interactions" => Self::Inference(Api::Interactions),
             path if path.starts_with("/v1beta/models/") || path.starts_with("/v1/models/") => {
                 Self::Inference(Api::GenerateContent)
             }
@@ -135,6 +137,7 @@ impl Endpoint {
                 self.streaming,
             )
             .map(Request::Chat),
+            Api::Interactions => interactions::decode_chat(value).map(Request::Chat),
         };
         result.map_err(|_| Failure::invalid("Invalid or unsupported request"))
     }
@@ -161,7 +164,7 @@ pub(super) fn credential(api: Option<Api>, headers: &HeaderMap) -> Result<Option
             secret
         }
         "x-api-key" if api == Some(Api::Messages) => value,
-        "x-goog-api-key" if api == Some(Api::GenerateContent) => value,
+        "x-goog-api-key" if matches!(api, Some(Api::GenerateContent | Api::Interactions)) => value,
         _ => return Err(Failure::unauthorized()),
     };
     if value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()) {

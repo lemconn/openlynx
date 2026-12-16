@@ -10,7 +10,7 @@ pub struct EndpointPath(String);
 
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "api_base must be a complete HTTP(S) endpoint for chat/completions, responses, messages, embeddings, or models/<id>:generateContent"
+    "api_base must be a complete HTTP(S) endpoint for chat/completions, responses, messages, interactions, embeddings, or models/<id>:generateContent"
 )]
 pub struct InvalidEndpoint;
 
@@ -59,6 +59,8 @@ impl EndpointPath {
             Api::GenerateContent
         } else if self.path().ends_with("/responses") {
             Api::Responses
+        } else if self.path().ends_with("/interactions") {
+            Api::Interactions
         } else if self.path().ends_with("/embeddings") {
             Api::Embeddings
         } else {
@@ -119,6 +121,7 @@ impl TryFrom<String> for EndpointPath {
             "/chat/completions",
             "/responses",
             "/messages",
+            "/interactions",
             "/embeddings",
         ]
         .iter()

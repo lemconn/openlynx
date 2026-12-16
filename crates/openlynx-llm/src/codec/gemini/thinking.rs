@@ -114,7 +114,8 @@ pub(super) fn portable(r: &ChatRequest) -> Result<ChatRequest, CodecError> {
 pub(super) fn validate_config(config: Option<&w::ThinkingConfig>) -> Result<(), CodecError> {
     if let Some(c) = config
         && (c.thinking_budget.is_some_and(|n| n < -1)
-            || (c.thinking_budget.is_some() && c.thinking_level.is_some()))
+            || (c.thinking_budget.is_some() && c.thinking_level.is_some())
+            || matches!(c.thinking_level, Some(w::ThinkingLevel::Xhigh)))
     {
         return Err(bad("invalid or conflicting Gemini thinking controls"));
     }

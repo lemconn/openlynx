@@ -1,7 +1,7 @@
 use super::Failure;
 use crate::{
     ChatEvent,
-    codec::{ChatFormat, CodecError, anthropic, gemini, openai},
+    codec::{ChatFormat, CodecError, anthropic, gemini, interactions, openai},
     observation::AttemptObservation,
 };
 use bytes::Bytes;
@@ -14,6 +14,7 @@ enum Decode {
     Responses(openai::responses::StreamDecoder),
     Anthropic(anthropic::StreamDecoder),
     Gemini(gemini::StreamDecoder),
+    Interactions(interactions::StreamDecoder),
 }
 impl Decode {
     fn push(&mut self, event: &Event) -> Result<Vec<ChatEvent>, CodecError> {
@@ -29,6 +30,7 @@ impl Decode {
             Self::Responses(decoder) => decoder.push(event),
             Self::Anthropic(decoder) => decoder.push(event),
             Self::Gemini(decoder) => decoder.push(event),
+            Self::Interactions(decoder) => decoder.push(event),
         }
     }
     fn finish(&mut self) -> Result<Vec<ChatEvent>, CodecError> {
@@ -38,6 +40,7 @@ impl Decode {
             Self::Responses(decoder) => decoder.finish(),
             Self::Anthropic(decoder) => decoder.finish(),
             Self::Gemini(decoder) => decoder.finish(),
+            Self::Interactions(decoder) => decoder.finish(),
         }
     }
 }
@@ -49,6 +52,7 @@ enum Encode {
     Responses(openai::responses::StreamEncoder),
     Anthropic(anthropic::StreamEncoder),
     Gemini(gemini::StreamEncoder),
+    Interactions(interactions::StreamEncoder),
 }
 impl Encode {
     fn push(&mut self, event: &ChatEvent) -> Result<String, CodecError> {
@@ -75,6 +79,7 @@ impl Encode {
             Self::Responses(encoder) => encoder.push(event),
             Self::Anthropic(encoder) => encoder.push(event),
             Self::Gemini(encoder) => encoder.push(event),
+            Self::Interactions(encoder) => encoder.push(event),
         }
     }
 }
@@ -114,6 +119,9 @@ impl StreamState {
             ChatFormat::GenerateContent => {
                 Decode::Gemini(gemini::StreamDecoder::with_limit(max_bytes))
             }
+            ChatFormat::Interactions => {
+                Decode::Interactions(interactions::StreamDecoder::with_limit(max_bytes))
+            }
         };
         let encoder = match downstream {
             ChatFormat::Responses => Encode::Responses(
@@ -128,6 +136,9 @@ impl StreamState {
             }
             ChatFormat::GenerateContent => {
                 Encode::Gemini(gemini::StreamEncoder::with_limit(model, max_bytes))
+            }
+            ChatFormat::Interactions => {
+                Encode::Interactions(interactions::StreamEncoder::with_limit(model, max_bytes))
             }
         };
         Self {

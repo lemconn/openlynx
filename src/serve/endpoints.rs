@@ -46,6 +46,7 @@ fn protocols(workload: Workload) -> Protocols {
                     stream: Some(paths::STREAM_GENERATE_CONTENT),
                 },
             ),
+            ("interactions", Endpoint::at(paths::INTERACTIONS)),
         ]),
         Workload::Embedding => Protocols::from([("embeddings", Endpoint::at(paths::EMBEDDINGS))]),
     }

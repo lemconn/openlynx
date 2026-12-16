@@ -602,6 +602,7 @@ const fn to_provider_api(api: llm::Api) -> openlynx_provider::Api {
         llm::Api::Responses => openlynx_provider::Api::Responses,
         llm::Api::Messages => openlynx_provider::Api::Messages,
         llm::Api::GenerateContent => openlynx_provider::Api::GenerateContent,
+        llm::Api::Interactions => openlynx_provider::Api::Interactions,
         llm::Api::Embeddings => openlynx_provider::Api::Embeddings,
     }
 }

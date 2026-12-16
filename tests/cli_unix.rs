@@ -308,7 +308,8 @@ async fn terminal_endpoints_and_client_keys_follow_the_startup_mode() -> Result<
                 "generate-content": {
                     "path": "/v1beta/models/{model}:generateContent",
                     "stream": "/v1beta/models/{model}:streamGenerateContent"
-                }
+                },
+                "interactions": {"path": "/v1beta/interactions"}
             }
         }),
         terminal_paths: &[
@@ -320,6 +321,7 @@ async fn terminal_endpoints_and_client_keys_follow_the_startup_mode() -> Result<
             "/v1/messages",
             "/v1beta/models/{model}:generateContent",
             "/v1beta/models/{model}:streamGenerateContent",
+            "/v1beta/interactions",
         ],
     };
     let first = terminal_key(&mut model(home), Stderr, &chat, None, ENV_KEY).await?;

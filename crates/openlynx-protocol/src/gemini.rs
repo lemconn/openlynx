@@ -188,4 +188,6 @@ pub enum ThinkingLevel {
     Medium,
     #[serde(rename = "HIGH", alias = "high")]
     High,
+    #[serde(rename = "XHIGH", alias = "xhigh")]
+    Xhigh,
 }
