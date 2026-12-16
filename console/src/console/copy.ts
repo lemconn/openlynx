@@ -93,6 +93,7 @@ const en = {
   capTools: "Tools",
   capVision: "Vision",
   capEmbedding: "Embedding",
+  capDecision: "Decision",
   capabilities: "Capabilities",
 };
 
@@ -189,6 +190,7 @@ const zh: Copy = {
   capTools: "工具",
   capVision: "视觉",
   capEmbedding: "向量",
+  capDecision: "决策",
   capabilities: "模型能力",
 };
 

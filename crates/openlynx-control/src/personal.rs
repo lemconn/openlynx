@@ -409,6 +409,7 @@ async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
             None => None,
             Some("chat") => Some(ModelType::Chat),
             Some("embedding") => Some(ModelType::Embedding),
+            Some("decision") => Some(ModelType::Decision),
             Some(_) => return Err(Error::Schema),
         };
         state.models.push(Model {
@@ -488,6 +489,7 @@ async fn write_rows(tx: &mut Transaction<'_, Sqlite>, state: &StoredConfig) -> R
         let kind = m.r#type.map(|t| match t {
             ModelType::Chat => "chat",
             ModelType::Embedding => "embedding",
+            ModelType::Decision => "decision",
         });
         sqlx::query(
             "INSERT INTO models (id, api_base, api_key, alias, type) VALUES (?, ?, ?, ?, ?)",

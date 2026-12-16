@@ -16,6 +16,10 @@ pub enum Api {
     GenerateContent,
     Interactions,
     Embeddings,
+    #[serde(rename = "systemone")]
+    SystemOne,
+    Decisions,
+    GeminiDecisions,
 }
 
 impl Api {
@@ -27,6 +31,9 @@ impl Api {
             Self::GenerateContent => "generate-content",
             Self::Interactions => "interactions",
             Self::Embeddings => "embeddings",
+            Self::SystemOne => "systemone",
+            Self::Decisions => "decisions",
+            Self::GeminiDecisions => "gemini-decisions",
         }
     }
 
@@ -38,6 +45,9 @@ impl Api {
             Self::GenerateContent => "Generate Content",
             Self::Interactions => "Interactions",
             Self::Embeddings => "Embeddings",
+            Self::SystemOne => "SystemOne",
+            Self::Decisions => "Decisions",
+            Self::GeminiDecisions => "Gemini Decisions",
         }
     }
 
@@ -49,6 +59,8 @@ impl Api {
             Self::GenerateContent => "/models/{model}:generateContent",
             Self::Interactions => "/interactions",
             Self::Embeddings => "/embeddings",
+            Self::SystemOne => "/systemone",
+            Self::Decisions | Self::GeminiDecisions => "/decisions",
         }
     }
 
@@ -60,6 +72,9 @@ impl Api {
             "generate-content" => Some(Self::GenerateContent),
             "interactions" => Some(Self::Interactions),
             "embeddings" => Some(Self::Embeddings),
+            "systemone" => Some(Self::SystemOne),
+            "decisions" => Some(Self::Decisions),
+            "gemini-decisions" => Some(Self::GeminiDecisions),
             _ => None,
         }
     }
@@ -71,6 +86,7 @@ pub enum ModelType {
     #[default]
     Chat,
     Embedding,
+    Decision,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

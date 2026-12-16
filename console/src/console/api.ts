@@ -20,18 +20,22 @@ interface Summary {
 }
 
 export type ResourceKind = "models" | "providers" | "mcps" | "keys";
+export type ModelWorkload = "chat" | "embedding" | "decision";
 export type ApiId =
   | "chat-completions"
   | "responses"
   | "messages"
   | "generate-content"
   | "interactions"
-  | "embeddings";
+  | "embeddings"
+  | "systemone"
+  | "decisions"
+  | "gemini-decisions";
 
 export interface Resource {
   id: string;
   alias?: string | null;
-  type?: "chat" | "embedding" | null;
+  type?: ModelWorkload | null;
   name?: string | null;
   api_base?: string | null;
   apis?: ApiId[];
@@ -43,7 +47,7 @@ export interface Resource {
 
 export interface CatalogModel {
   id: string;
-  type?: "chat" | "embedding";
+  type?: ModelWorkload;
   apis?: ApiId[];
   context?: number;
   output?: number;

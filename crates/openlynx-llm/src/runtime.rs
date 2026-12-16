@@ -307,7 +307,12 @@ impl Runtime {
             let encoded = (|| {
                 if let Input::Native(request) = request
                     && provider.native_chat
-                    && Some(request.format) == provider.api.chat_format()
+                    && (request
+                        .chat_format()
+                        .is_some_and(|fmt| Some(fmt) == provider.api.chat_format())
+                        || request
+                            .decision_format()
+                            .is_some_and(|fmt| Some(fmt) == provider.api.decision_format()))
                 {
                     return Some(request.encode(&backend.upstream_model));
                 }
@@ -421,6 +426,7 @@ impl Runtime {
         exchange.observation.workload = match workload {
             Workload::Chat => "chat",
             Workload::Embedding => "embedding",
+            Workload::Decision => "decision",
         };
         let (parts, body) = request.into_parts();
         let mut input = Vec::new();
@@ -438,7 +444,7 @@ impl Runtime {
         }
         let value: Value =
             serde_json::from_slice(&input).map_err(|_| Failure::invalid("Invalid JSON request"))?;
-        let native = workload == Workload::Chat
+        let native = (workload == Workload::Chat || workload == Workload::Decision)
             && endpoint
                 .model
                 .as_deref()
@@ -812,7 +818,11 @@ impl Failure {
                 StatusCode::UNAUTHORIZED=>"authentication_error", StatusCode::FORBIDDEN=>"permission_error", StatusCode::NOT_FOUND=>"not_found_error", StatusCode::TOO_MANY_REQUESTS=>"rate_limit_error", StatusCode::BAD_REQUEST|StatusCode::PAYLOAD_TOO_LARGE=>"invalid_request_error", _=>"api_error"
             },"message":self.message}})
             }
-            Some(config::Api::GenerateContent | config::Api::Interactions) => {
+            Some(
+                config::Api::GenerateContent
+                | config::Api::Interactions
+                | config::Api::GeminiDecisions,
+            ) => {
                 json!({"error":{"code":self.status.as_u16(),"message":self.message,"status":match self.status {
                     StatusCode::UNAUTHORIZED=>"UNAUTHENTICATED",StatusCode::FORBIDDEN=>"PERMISSION_DENIED",StatusCode::NOT_FOUND=>"NOT_FOUND",StatusCode::TOO_MANY_REQUESTS=>"RESOURCE_EXHAUSTED",StatusCode::BAD_REQUEST|StatusCode::PAYLOAD_TOO_LARGE=>"INVALID_ARGUMENT",StatusCode::GATEWAY_TIMEOUT=>"DEADLINE_EXCEEDED",_=>"UNAVAILABLE"
                 }}})

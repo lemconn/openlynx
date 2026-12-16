@@ -49,6 +49,11 @@ fn protocols(workload: Workload) -> Protocols {
             ("interactions", Endpoint::at(paths::INTERACTIONS)),
         ]),
         Workload::Embedding => Protocols::from([("embeddings", Endpoint::at(paths::EMBEDDINGS))]),
+        Workload::Decision => Protocols::from([
+            ("decisions", Endpoint::at(paths::DECISIONS)),
+            ("gemini-decisions", Endpoint::at(paths::GEMINI_DECISIONS)),
+            ("systemone", Endpoint::at(paths::SYSTEMONE)),
+        ]),
     }
 }
 

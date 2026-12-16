@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { ExternalLink, Plus, Search } from "lucide-react";
-import type { CatalogModel, Resource } from "./api";
+import type { CatalogModel, ModelWorkload, Resource } from "./api";
 import type { Copy } from "./copy";
 import { ProviderKeyForm } from "./provider-key-form";
 import { ProviderTile } from "./provider-logo";
@@ -9,7 +9,7 @@ import {
   modelCapabilitiesList,
   modelName,
   providerLabel,
-  providerSupportsBothWorkloads,
+  providerWorkloads,
   publicModelName,
   type ProviderOption,
 } from "./resource-fields";
@@ -19,7 +19,7 @@ import { Select } from "./select";
 export interface SelectedModelItem {
   id: string;
   alias?: string;
-  type?: "chat" | "embedding";
+  type?: ModelWorkload;
 }
 
 interface AddModelsProps {
@@ -56,7 +56,7 @@ export function AddModels({
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [aliases, setAliases] = useState<Record<string, string>>({});
-  const [types, setTypes] = useState<Record<string, "chat" | "embedding">>({});
+  const [types, setTypes] = useState<Record<string, ModelWorkload>>({});
   const [openAliases, setOpenAliases] = useState<Record<string, boolean>>({});
   const existing = new Set(models.map(row => row.id));
   const existingPublic = new Set(models.map(row => publicModelName(row)));
@@ -96,7 +96,7 @@ export function AddModels({
     setAliases(prev => ({ ...prev, [id]: value }));
   }
 
-  function setModelType(id: string, value: "chat" | "embedding") {
+  function setModelType(id: string, value: ModelWorkload) {
     setTypes(prev => ({ ...prev, [id]: value }));
   }
 
@@ -107,7 +107,7 @@ export function AddModels({
       const customAlias = aliases[id]?.trim();
       const item: SelectedModelItem = { id };
       if (customAlias && customAlias !== upstream) item.alias = customAlias;
-      if (types[id] === "embedding") item.type = "embedding";
+      if (types[id] === "embedding" || types[id] === "decision") item.type = types[id];
       return item;
     }));
   }
@@ -255,14 +255,14 @@ function ProviderModels({
   existing: Set<string>;
   selected: string[];
   aliases: Record<string, string>;
-  types: Record<string, "chat" | "embedding">;
+  types: Record<string, ModelWorkload>;
   openAliases: Record<string, boolean>;
   hasConflict: (id: string) => boolean;
   busy: boolean;
   c: Copy;
   onSelect: (ids: string[], add: boolean) => void;
   onAliasChange: (id: string, alias: string) => void;
-  onTypeChange: (id: string, type: "chat" | "embedding") => void;
+  onTypeChange: (id: string, type: ModelWorkload) => void;
   onToggleAlias: (id: string) => void;
   onConnect: (secret: string) => void;
 }) {
@@ -283,7 +283,9 @@ function ProviderModels({
   const selectableIds = matches.map(name => prefix + name).filter(id => !existing.has(id));
   const allSelected = selectableIds.length > 0 && selectableIds.every(id => picked.has(id));
   const showCustomIdSubtitle = Boolean(provider.credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id);
-  const canChooseType = providerSupportsBothWorkloads(provider);
+  const availableWorkloads = providerWorkloads(provider);
+  const defaultWorkload = availableWorkloads[0] ?? "chat";
+  const canChooseType = availableWorkloads.length > 1;
 
   function option(name: string, manual = false, index = 0) {
     const id = prefix + name;
@@ -317,19 +319,19 @@ function ProviderModels({
             <span className="model-option-actions">
               {manual && canChooseType && (
                 <span className="type-toggle" role="group" aria-label={c.modelType}>
-                  {(["chat", "embedding"] as const).map(kind => (
+                  {availableWorkloads.map(kind => (
                     <button
                       key={kind}
                       type="button"
                       className="type-pill"
-                      aria-pressed={(types[id] ?? "chat") === kind}
+                      aria-pressed={(types[id] ?? defaultWorkload) === kind}
                       onClick={event => {
                         event.preventDefault();
                         event.stopPropagation();
                         onTypeChange(id, kind);
                       }}
                     >
-                      {kind === "chat" ? c.typeChat : c.typeEmbedding}
+                      {kind === "chat" ? c.typeChat : kind === "embedding" ? c.typeEmbedding : c.typeDecision}
                     </button>
                   ))}
                 </span>

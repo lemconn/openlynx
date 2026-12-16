@@ -28,6 +28,10 @@ pub enum Api {
     GenerateContent,
     Interactions,
     Embeddings,
+    #[serde(rename = "systemone")]
+    SystemOne,
+    Decisions,
+    GeminiDecisions,
 }
 
 impl Api {
@@ -39,6 +43,9 @@ impl Api {
             Self::GenerateContent => "generate-content",
             Self::Interactions => "interactions",
             Self::Embeddings => "embeddings",
+            Self::SystemOne => "systemone",
+            Self::Decisions => "decisions",
+            Self::GeminiDecisions => "gemini-decisions",
         }
     }
 
@@ -50,6 +57,9 @@ impl Api {
             Self::GenerateContent => "Generate Content",
             Self::Interactions => "Interactions",
             Self::Embeddings => "Embeddings",
+            Self::SystemOne => "SystemOne",
+            Self::Decisions => "Decisions",
+            Self::GeminiDecisions => "Gemini Decisions",
         }
     }
 
@@ -61,6 +71,7 @@ impl Api {
             | Self::Messages
             | Self::GenerateContent
             | Self::Interactions => Workload::Chat,
+            Self::SystemOne | Self::Decisions | Self::GeminiDecisions => Workload::Decision,
         }
     }
 
@@ -72,7 +83,17 @@ impl Api {
             Self::Messages => Some(ChatFormat::Messages),
             Self::GenerateContent => Some(ChatFormat::GenerateContent),
             Self::Interactions => Some(ChatFormat::Interactions),
-            Self::Embeddings => None,
+            Self::Embeddings | Self::SystemOne | Self::Decisions | Self::GeminiDecisions => None,
+        }
+    }
+
+    pub(crate) const fn decision_format(self) -> Option<crate::codec::DecisionFormat> {
+        use crate::codec::DecisionFormat;
+        match self {
+            Self::SystemOne => Some(DecisionFormat::SystemOne),
+            Self::Decisions => Some(DecisionFormat::Decisions),
+            Self::GeminiDecisions => Some(DecisionFormat::GeminiDecisions),
+            _ => None,
         }
     }
 }

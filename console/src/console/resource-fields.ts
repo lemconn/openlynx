@@ -1,4 +1,4 @@
-import type { ApiId, CatalogModel, CatalogProvider, Resource, ResourceKind } from "./api";
+import type { ApiId, CatalogModel, CatalogProvider, ModelWorkload, Resource, ResourceKind } from "./api";
 import type { Copy } from "./copy";
 import { detectProtocol, resolveProviderEndpoints } from "./provider-endpoints";
 
@@ -93,24 +93,38 @@ export function providerProtocols(provider: ProviderOption): ApiId[] {
   return detected ? [detected] : ["chat-completions"];
 }
 
-export function providerSupportsBothWorkloads(provider: ProviderOption): boolean {
-  const apis = providerProtocols(provider);
-  return apis.includes("embeddings") && apis.some(api => api !== "embeddings");
+export function apiWorkload(api: ApiId): ModelWorkload {
+  if (api === "embeddings") return "embedding";
+  if (api === "systemone" || api === "decisions" || api === "gemini-decisions") return "decision";
+  return "chat";
 }
 
-export function resolveModelWorkload(row: Resource, providers: ProviderOption[]): "chat" | "embedding" {
+export function providerWorkloads(provider: ProviderOption): ModelWorkload[] {
+  const seen = new Set<ModelWorkload>();
+  for (const api of providerProtocols(provider)) {
+    seen.add(apiWorkload(api));
+  }
+  return (["chat", "embedding", "decision"] as const).filter(kind => seen.has(kind));
+}
+
+export function providerSupportsBothWorkloads(provider: ProviderOption): boolean {
+  return providerWorkloads(provider).length > 1;
+}
+
+export function resolveModelWorkload(row: Resource, providers: ProviderOption[]): ModelWorkload {
   const { provider, name } = modelName(row.id);
   if (provider === "openlynx" && row.api_base) {
-    return detectProtocol(row.api_base)?.id === "embeddings" ? "embedding" : "chat";
+    const detected = detectProtocol(row.api_base)?.id;
+    return detected ? apiWorkload(detected) : "chat";
   }
-  if (row.type === "embedding" || row.type === "chat") return row.type;
+  if (row.type === "embedding" || row.type === "chat" || row.type === "decision") return row.type;
   const option = providers.find(p => p.id === provider);
   const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
   const catalogModel = option?.catalog?.models.find(m => m.id === lookup);
   if (catalogModel?.type) return catalogModel.type;
   if (option) {
-    const apis = providerProtocols(option);
-    if (!apis.some(api => api !== "embeddings") && apis.includes("embeddings")) return "embedding";
+    const kinds = providerWorkloads(option);
+    if (kinds.length === 1) return kinds[0];
   }
   return "chat";
 }
@@ -126,6 +140,7 @@ export function modelCapabilitiesList(model: CatalogModel | undefined, c: Copy):
   if (!model) return [];
   const tags: string[] = [];
   if (model.type === "embedding") tags.push(c.capEmbedding);
+  if (model.type === "decision") tags.push(c.capDecision);
   const ctx = formatContextLimit(model.context);
   if (ctx) tags.push(ctx);
   if (model.reasoning) tags.push(c.capReasoning);
@@ -145,7 +160,8 @@ export function viewResource(kind: ResourceKind, row: Resource, providers: Provi
     const catalogModel = providerOption?.catalog?.models.find(m => m.id === lookup);
     const caps = modelCapabilitiesList(catalogModel, c);
     const workload = resolveModelWorkload(row, providers);
-    const workloadLabel = workload === "embedding" ? c.typeEmbedding : c.typeChat;
+    const workloadLabel =
+      workload === "embedding" ? c.typeEmbedding : workload === "decision" ? c.typeDecision : c.typeChat;
     const details: ResourceView["details"] = [
       [c.publicName, title],
       [c.upstreamModel, name],

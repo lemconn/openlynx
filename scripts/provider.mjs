@@ -11,15 +11,27 @@ const MODELS_DEV_PROVIDER_URL = "https://models.dev/experimental/v2.0/providers"
 const MODELS_DEV_LOGO_URL = "https://models.dev/logos";
 
 const API_META = {
-  "chat-completions": { variant: "Api::ChatCompletions", suffix: "/chat/completions" },
-  responses: { variant: "Api::Responses", suffix: "/responses" },
-  messages: { variant: "Api::Messages", suffix: "/messages" },
-  "generate-content": { variant: "Api::GenerateContent", suffix: "/models/{model}:generateContent" },
-  interactions: { variant: "Api::Interactions", suffix: "/interactions" },
-  embeddings: { variant: "Api::Embeddings", suffix: "/embeddings" },
+  "chat-completions": { variant: "Api::ChatCompletions", suffix: "/chat/completions", workload: "chat" },
+  responses: { variant: "Api::Responses", suffix: "/responses", workload: "chat" },
+  messages: { variant: "Api::Messages", suffix: "/messages", workload: "chat" },
+  "generate-content": {
+    variant: "Api::GenerateContent",
+    suffix: "/models/{model}:generateContent",
+    workload: "chat",
+  },
+  interactions: { variant: "Api::Interactions", suffix: "/interactions", workload: "chat" },
+  embeddings: { variant: "Api::Embeddings", suffix: "/embeddings", workload: "embedding" },
+  systemone: { variant: "Api::SystemOne", suffix: "/systemone", workload: "decision" },
+  decisions: { variant: "Api::Decisions", suffix: "/decisions", workload: "decision" },
+  "gemini-decisions": {
+    variant: "Api::GeminiDecisions",
+    suffix: "/decisions",
+    workload: "decision",
+  },
 };
 
 const CHAT_TIEBREAK = ["interactions", "generate-content", "responses", "messages", "chat-completions"];
+const DECISION_TIEBREAK = ["systemone", "decisions", "gemini-decisions"];
 const MAX_RESOURCE_ID_BYTES = 2048;
 
 function usage() {
@@ -149,7 +161,7 @@ function buildProviderData(data) {
 
   for (const model of rawModels) {
     if (model.status === "deprecated") continue;
-    if (model.type !== "chat" && model.type !== "embedding") continue;
+    if (model.type !== "chat" && model.type !== "embedding" && model.type !== "decision") continue;
     if (
       model.family === "gemini-deep-research" ||
       model.id.startsWith("deep-research-") ||
@@ -204,16 +216,23 @@ function buildProviderData(data) {
 
   models.sort((a, b) => a.id.localeCompare(b.id));
   if (models.length === 0) {
-    throw new Error(`Provider '${id}' has no supported chat or embedding models`);
+    throw new Error(`Provider '${id}' has no supported chat, embedding, or decision models`);
   }
 
-  const chatApis = [...apiBases.keys()].filter((key) => key !== "embeddings");
+  const chatApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "chat");
   chatApis.sort(
     (a, b) =>
       (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
       CHAT_TIEBREAK.indexOf(a) - CHAT_TIEBREAK.indexOf(b),
   );
-  const orderedApis = [...chatApis, ...(apiBases.has("embeddings") ? ["embeddings"] : [])];
+  const embeddingApis = apiBases.has("embeddings") ? ["embeddings"] : [];
+  const decisionApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "decision");
+  decisionApis.sort(
+    (a, b) =>
+      (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
+      DECISION_TIEBREAK.indexOf(a) - DECISION_TIEBREAK.indexOf(b),
+  );
+  const orderedApis = [...chatApis, ...embeddingApis, ...decisionApis];
   if (orderedApis.length === 0) {
     throw new Error(`Provider '${id}' has no HTTP base_url endpoints for supported APIs`);
   }
@@ -247,7 +266,12 @@ function renderProviderRust(p) {
   const modelsLines = p.models
     .map((m) => {
       const apis = m.apis.map((a) => API_META[a].variant).join(", ");
-      const modelType = m.type === "embedding" ? "ModelType::Embedding" : "ModelType::Chat";
+      const modelType =
+        m.type === "embedding"
+          ? "ModelType::Embedding"
+          : m.type === "decision"
+            ? "ModelType::Decision"
+            : "ModelType::Chat";
       const context = m.context === null ? "None" : `Some(${m.context})`;
       const output = m.output === null ? "None" : `Some(${m.output})`;
       return (

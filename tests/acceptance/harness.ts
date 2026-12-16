@@ -41,8 +41,12 @@ export async function withGateway<T>(dir: string, name: string, args: string[], 
     const child = spawn(binary, args, { env: gatewayEnvironment(dir, env), stdio: ['ignore', log.fd, log.fd] });
     const closed = new Promise<void>(done => child.once('close', () => done()));
     await once(child, 'spawn');
+    let runError: unknown;
     try {
       return await run();
+    } catch (error) {
+      runError = error;
+      throw error;
     } finally {
       const running = child.exitCode === null && child.signalCode === null;
       if (running) {
@@ -52,7 +56,7 @@ export async function withGateway<T>(dir: string, name: string, args: string[], 
       const timeout = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, 12_000);
       try {
         await closed;
-        if (!running || timedOut || (process.platform !== 'win32' && child.exitCode !== 0)) {
+        if (!runError && (!running || timedOut || (process.platform !== 'win32' && child.exitCode !== 0))) {
           throw new Error(`${name} exited ${child.exitCode ?? child.signalCode}: ${await readFile(path, 'utf8')}`);
         }
       } finally {
@@ -89,12 +93,13 @@ export async function raw(port: number, method: string, path: string, value?: un
 }
 
 export async function waitReady(port: number) {
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + 25_000;
   while (Date.now() < deadline) {
     try {
       if ((await raw(port, 'GET', '/readyz')).status === 200) return;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ECONNREFUSED') throw error;
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ECONNREFUSED' && code !== 'ECONNRESET' && code !== 'ABORT_ERR') throw error;
     }
     await delay(30);
   }

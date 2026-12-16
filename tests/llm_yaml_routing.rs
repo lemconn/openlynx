@@ -48,6 +48,24 @@ async fn upstream(
             "steps":[{"type":"model_output","content":[{"type":"text","text":"Hello"}]}],
             "usage":{"total_input_tokens":1,"total_output_tokens":1,"total_tokens":2}
         })
+    } else if uri.path().ends_with("/systemone") || uri.path() == "/custom-sys/v1/decisions" {
+        json!({
+            "model":model,
+            "answers":{"q1":{"type":"noul","noul":0.9}},
+            "usage":{"input_tokens":2,"output_tokens":0}
+        })
+    } else if uri.path().ends_with("/v1beta/decisions") {
+        json!({
+            "answers":{"q1":{"type":"noul","noul":0.9,"confidence":0.9}},
+            "usage":{"total_input_tokens":2,"total_output_tokens":0,"total_tokens":2}
+        })
+    } else if uri.path().ends_with("/decisions") {
+        json!({
+            "object":"decision",
+            "model":model,
+            "answers":[{"type":"predicate","name":"q1","probability":0.9}],
+            "usage":{"input_tokens":2,"output_tokens":0,"total_tokens":2}
+        })
     } else if uri.path().ends_with(":generateContent")
         || uri.path().ends_with(":streamGenerateContent")
     {
@@ -463,5 +481,144 @@ keys:
         400
     );
     assert!(captured.try_recv().is_err());
+    mock.abort();
+}
+
+#[tokio::test]
+async fn yaml_decision_models_route_to_native_apis_and_isolate_credentials() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    let (calls, mut captured) = mpsc::unbounded_channel();
+    let mock = tokio::spawn(async move {
+        axum::serve(
+            listener,
+            Router::new().fallback(post(upstream)).with_state(calls),
+        )
+        .await
+        .unwrap()
+    });
+    let yaml = format!(
+        "providers:
+  - {{id: typesafe, api_key: typesafe-key}}
+  - {{id: google, api_key: google-key}}
+  - {{id: openai, api_key: openai-key}}
+  - {{id: custom-sys, api_base: {origin}/custom-sys/v1/decisions, apis: [systemone], api_key: custom-sys-key}}
+models:
+  - {{id: typesafe/jev-latest}}
+  - {{id: google/gemini-decision-1}}
+  - {{id: openai/gpt-6-luna, alias: luna-dec, type: decision}}
+  - {{id: custom-sys/jev-custom, type: decision}}
+keys:
+  - {{id: client, key: client-secret}}"
+    );
+    let mut compiled = Config::from_yaml_with(&yaml, |_| None)
+        .unwrap()
+        .compile(|| panic!("explicit keys must not access the default file"))
+        .unwrap();
+    for (id, expected) in [
+        ("typesafe", "https://api.typesafe.ai"),
+        ("google", "https://generativelanguage.googleapis.com"),
+        ("openai", "https://api.openai.com"),
+    ] {
+        let provider = compiled.llm.providers.get_mut(id).unwrap();
+        assert_eq!(provider.base_url, expected);
+        provider.base_url.clone_from(&origin);
+    }
+    let runtime = openlynx_llm::Runtime::with_policies(
+        compiled.llm,
+        Arc::new(compiled.keys),
+        ConcurrencyLimit::new(4).unwrap(),
+        compiled.options,
+        Default::default(),
+        compiled.llm_policies,
+    )
+    .unwrap();
+
+    for (public, inbound, outbound, credential, use_google_header) in [
+        (
+            "jev-latest",
+            "/v1/systemone",
+            "/v1/systemone",
+            "typesafe-key",
+            false,
+        ),
+        (
+            "gemini-decision-1",
+            "/v1beta/decisions",
+            "/v1beta/decisions",
+            "google-key",
+            true,
+        ),
+        (
+            "luna-dec",
+            "/v1/decisions",
+            "/v1/decisions",
+            "openai-key",
+            false,
+        ),
+        (
+            "jev-custom",
+            "/v1/systemone",
+            "/custom-sys/v1/decisions",
+            "custom-sys-key",
+            false,
+        ),
+    ] {
+        let body = match inbound {
+            "/v1/systemone" => json!({
+                "model": public,
+                "state": "Is it valid?",
+                "questions": {"q1": {"type": "noul", "instructions": "Check validity"}}
+            }),
+            "/v1beta/decisions" => json!({
+                "model": public,
+                "input": "Is it valid?",
+                "questions": {"q1": {"type": "noul", "instructions": "Check validity"}}
+            }),
+            _ => json!({
+                "model": public,
+                "input": "Is it valid?",
+                "questions": [{"type": "predicate", "name": "q1", "instructions": "Check validity"}]
+            }),
+        };
+        let mut req = Request::post(inbound);
+        if inbound == "/v1beta/decisions" {
+            req = req.header("x-goog-api-key", "client-secret");
+        } else {
+            req = req.header("authorization", "Bearer client-secret");
+        }
+        let response = runtime
+            .handle(
+                req.body(Body::from(body.to_string())).unwrap(),
+                CancellationToken::new(),
+            )
+            .await;
+        assert_eq!(response.status(), 200, "public={public} inbound={inbound}");
+        let answer: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+        if inbound != "/v1beta/decisions" {
+            assert_eq!(answer["model"], public);
+        } else {
+            assert!(answer["answers"]["q1"]["noul"].is_number());
+        }
+        let (uri, headers, sent_body) = captured.try_recv().unwrap();
+        assert_eq!(uri.path(), outbound);
+        let expected_upstream_model = if public == "luna-dec" {
+            "gpt-6-luna"
+        } else {
+            public
+        };
+        assert_eq!(sent_body["model"], expected_upstream_model);
+        if use_google_header {
+            assert_eq!(headers["x-goog-api-key"], credential);
+            assert!(!headers.contains_key("authorization"));
+        } else {
+            assert_eq!(
+                headers["authorization"].to_str().unwrap(),
+                format!("Bearer {credential}")
+            );
+            assert!(!headers.contains_key("x-goog-api-key"));
+        }
+    }
     mock.abort();
 }

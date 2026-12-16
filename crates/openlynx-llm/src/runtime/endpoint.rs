@@ -1,7 +1,7 @@
 use super::Failure;
 use crate::{
     Request, Workload,
-    codec::{anthropic, gemini, interactions, openai},
+    codec::{anthropic, decision, gemini, interactions, openai},
     config::Api,
 };
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
@@ -14,6 +14,9 @@ pub mod paths {
     pub const RESPONSES: &str = "/v1/responses";
     pub const MESSAGES: &str = "/v1/messages";
     pub const EMBEDDINGS: &str = "/v1/embeddings";
+    pub const SYSTEMONE: &str = "/v1/systemone";
+    pub const DECISIONS: &str = "/v1/decisions";
+    pub const GEMINI_DECISIONS: &str = "/v1beta/decisions";
     pub const GENERATE_CONTENT: &str = "/v1beta/models/{model}:generateContent";
     pub const STREAM_GENERATE_CONTENT: &str = "/v1beta/models/{model}:streamGenerateContent";
     pub const INTERACTIONS: &str = "/v1beta/interactions";
@@ -40,6 +43,9 @@ impl Route {
             paths::CHAT_COMPLETIONS => Self::Inference(Api::ChatCompletions),
             paths::RESPONSES => Self::Inference(Api::Responses),
             paths::EMBEDDINGS => Self::Inference(Api::Embeddings),
+            paths::SYSTEMONE => Self::Inference(Api::SystemOne),
+            paths::DECISIONS => Self::Inference(Api::Decisions),
+            paths::GEMINI_DECISIONS => Self::Inference(Api::GeminiDecisions),
             paths::MESSAGES => Self::Inference(Api::Messages),
             paths::INTERACTIONS | "/v1/interactions" => Self::Inference(Api::Interactions),
             path if path.starts_with("/v1beta/models/") || path.starts_with("/v1/models/") => {
@@ -138,6 +144,13 @@ impl Endpoint {
             )
             .map(Request::Chat),
             Api::Interactions => interactions::decode_chat(value).map(Request::Chat),
+            Api::SystemOne | Api::Decisions | Api::GeminiDecisions => decision::decode_request(
+                self.api
+                    .decision_format()
+                    .expect("decision api has decision format"),
+                value,
+            )
+            .map(Request::Decision),
         };
         result.map_err(|_| Failure::invalid("Invalid or unsupported request"))
     }
@@ -164,7 +177,14 @@ pub(super) fn credential(api: Option<Api>, headers: &HeaderMap) -> Result<Option
             secret
         }
         "x-api-key" if api == Some(Api::Messages) => value,
-        "x-goog-api-key" if matches!(api, Some(Api::GenerateContent | Api::Interactions)) => value,
+        "x-goog-api-key"
+            if matches!(
+                api,
+                Some(Api::GenerateContent | Api::Interactions | Api::GeminiDecisions)
+            ) =>
+        {
+            value
+        }
         _ => return Err(Failure::unauthorized()),
     };
     if value.is_empty() || !value.bytes().all(|b| b.is_ascii_graphic()) {

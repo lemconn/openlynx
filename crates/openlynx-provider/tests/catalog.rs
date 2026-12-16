@@ -25,7 +25,7 @@ fn bundled_catalog_matches_built_in_providers_and_serializes_cleanly() {
             assert_eq!(model_val["id"].as_str(), Some(model_info.id));
             assert!(matches!(
                 model_val["type"],
-                Value::String(ref kind) if kind == "chat" || kind == "embedding"
+                Value::String(ref kind) if kind == "chat" || kind == "embedding" || kind == "decision"
             ));
         }
     }

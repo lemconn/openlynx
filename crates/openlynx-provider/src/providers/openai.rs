@@ -180,7 +180,7 @@ pub const PROVIDER: Provider = Provider {
         ModelInfo {
             id: "gpt-6-luna",
             r#type: ModelType::Chat,
-            apis: &[Api::ChatCompletions, Api::Responses],
+            apis: &[Api::ChatCompletions, Api::Responses, Api::Decisions],
             context: Some(1050000),
             output: Some(128000),
             reasoning: true,
@@ -360,6 +360,10 @@ pub const PROVIDER: Provider = Provider {
         ProviderEndpoint {
             api: Api::Embeddings,
             url: "https://api.openai.com/v1/embeddings",
+        },
+        ProviderEndpoint {
+            api: Api::Decisions,
+            url: "https://api.openai.com/v1/decisions",
         },
     ],
 };
