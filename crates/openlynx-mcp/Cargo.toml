@@ -20,7 +20,7 @@ openlynx-authz = { path = "../openlynx-authz" }
 openlynx-limit = { path = "../openlynx-limit" }
 axum.workspace = true
 tokio.workspace = true
-tokio-util = { version = "0.7", features = ["rt"] }
+tokio-util = { version = "0.7", features = ["rt", "codec"] }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream", "json"] }
 futures = "0.3"
 http-body = "1"
@@ -28,6 +28,9 @@ bytes = "1"
 base64 = "0.22"
 sse-stream = "0.2.6"
 tracing.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

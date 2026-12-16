@@ -1,9 +1,11 @@
+pub use crate::upstream::stdio::StdioLifecycle;
 use crate::{
     body,
     config::{self, Config},
     error,
     handler::Handler,
     observation::{Delivery, Observation, RequestObserver},
+    upstream::stdio,
 };
 use axum::{
     body::{Body, to_bytes},
@@ -65,6 +67,7 @@ pub struct Runtime {
     authorizer: openlynx_authz::Authorizer,
     limit: ConcurrencyLimit,
     http: reqwest::Client,
+    stdio_workers: std::collections::BTreeMap<String, stdio::WorkerHandle>,
 }
 #[derive(Debug, Error)]
 pub enum BuildError {
@@ -133,14 +136,46 @@ impl Runtime {
                 })
                 .collect(),
         );
+        let config = Arc::new(config);
+        let mut stdio_workers = std::collections::BTreeMap::new();
+        for (id, server) in &config.servers {
+            if server.transport == config::Transport::Stdio {
+                stdio_workers.insert(
+                    id.clone(),
+                    stdio::WorkerHandle::new(id.clone(), server.clone(), config.clone()),
+                );
+            }
+        }
+        for (service_id, policy) in &policies.services {
+            for target in &policy.targets {
+                if target.server.transport == config::Transport::Stdio {
+                    let key = format!("{service_id}/{}", target.id);
+                    stdio_workers.insert(
+                        key.clone(),
+                        stdio::WorkerHandle::new(
+                            key,
+                            target.server.clone(),
+                            policy.execution.clone(),
+                        ),
+                    );
+                }
+            }
+        }
         Ok(Self {
             authorizer,
             policies,
-            config: Arc::new(config),
+            config,
             keys,
             limit,
             http,
+            stdio_workers,
         })
+    }
+    pub fn stdio_workers(&self) -> Vec<StdioLifecycle> {
+        self.stdio_workers
+            .values()
+            .map(stdio::WorkerHandle::lifecycle)
+            .collect()
     }
     pub fn request_timeout(&self) -> Duration {
         Duration::from_millis(self.config.request_timeout_ms)
@@ -404,7 +439,7 @@ impl Runtime {
         if self.policies.registry.admit(&limits).is_err() {
             return error::reject(StatusCode::TOO_MANY_REQUESTS, "Request limit exceeded");
         }
-        let selected = policy
+        let (selected, stdio_worker) = policy
             .map(|policy| {
                 let targets: Vec<_> = policy
                     .targets
@@ -416,13 +451,16 @@ impl Runtime {
                 let choice = balancer
                     .choose(policy.strategy, &targets, &[], &mut rand::thread_rng())
                     .expect("validated pool");
-                &policy.targets[choice].server
+                let target = &policy.targets[choice];
+                let worker_key = format!("{id}/{}", target.id);
+                (&target.server, self.stdio_workers.get(&worker_key).cloned())
             })
-            .unwrap_or(server);
+            .unwrap_or_else(|| (server, self.stdio_workers.get(id).cloned()));
         let handler = Handler {
             http: self.http.clone(),
             config: execution.clone(),
             server: selected.clone(),
+            stdio_worker,
             deadline,
             rpc_outcome: observation
                 .as_ref()

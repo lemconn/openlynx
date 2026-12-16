@@ -2,9 +2,11 @@
 
 [English](rust-mcp.md)
 
-OpenLynx 为每个 MCP 服务在 `/mcp/{id}` 提供 Streamable HTTP 入口。在 YAML 的 `mcps` 中配置服务，通过 `openlynx --config gateway.yaml` 启动。SQLite 模式可通过 `POST /console/api/v1/mcps` 创建服务。LLM 与 MCP 请求共用网关客户端密钥。[启动模式和密钥](rust-serve.zh.md)
+OpenLynx 为每个 MCP 服务在 `/mcp/{id}` 提供统一的 Streamable HTTP 入口，无论上游是远程 Streamable HTTP 端点还是本地 `stdio` 子进程。在 YAML 的 `mcps` 中配置服务，通过 `openlynx --config gateway.yaml` 启动。SQLite 模式可通过控制台的 **MCP** 页面或 `/console/api/v1/mcps` 管理服务。LLM 与 MCP 请求共用网关客户端密钥。[启动模式和密钥](rust-serve.zh.md)
 
 ## 配置服务
+
+### 远程 Streamable HTTP
 
 下例在 `/mcp/docs` 提供上游的 `search` 和 `read` 工具。启动前将 `DOCS_MCP_TOKEN` 设置为上游的 Bearer 凭证，并单独设置用于访问网关的 `GATEWAY_CLIENT_KEY`。
 
@@ -19,7 +21,27 @@ keys:
     key: env.GATEWAY_CLIENT_KEY
 ```
 
-服务 ID 长度为 1–64，只接受 ASCII 字母、数字、中划线和下划线。上游 URL 须为完整 HTTP(S) 地址，可包含路径。网关拒绝内含凭证、查询参数或片段的 URL。上游允许免认证访问时，可省略 `api_key`。YAML 加载器在启动时解析 `env.NAME`，通过 SQLite 管理 API 配置时应传入凭证的实际值。[配置校验](../../crates/openlynx-mcp/src/config.rs)
+### 本地 stdio 子进程代理
+
+你也可以通过填写 `command`（可选 `args`、`env`、`cwd`）来代理本地 `stdio` MCP 服务，对外同样暴露为 `/mcp/{id}`。`url`/`api_key` 与 `command`/`args`/`env`/`cwd` 互斥。
+
+```yaml
+mcps:
+  - id: filesystem
+    command: npx
+    args: ["-y", "@modelcontextprotocol/server-filesystem", "/Users/me/projects"]
+    cwd: /Users/me/projects
+    env:
+      GITHUB_PERSONAL_ACCESS_TOKEN: env.GITHUB_TOKEN
+      LOG_LEVEL: info
+    allowed_tools: [read_file, list_directory]
+```
+
+- **执行与环境隔离**：OpenLynx 直接启动 `command`，不经过 `sh -c` 或 `cmd /C` Shell 解释。子进程继承宿主环境时会先剔除所有 `OPENLYNX_*` 变量，再注入配置的 `env`。Windows 下会自动解析 `PATH` 中的 `.cmd` 垫片（如 `npx.cmd`）并隐藏控制台窗口。若将 OpenLynx 注册为 `launchd` / `systemd` 等极简 `PATH` 服务，建议为 `command` 填写绝对路径或在 `env.PATH` 中补充工具目录。
+- **工作目录（`cwd`）**：可选；若填写则必须为绝对路径，以保证前台与 `openlynx start` 后台模式行为一致。
+- **生命周期管理**：`stdio` 子进程在当前代际首次收到请求时按需拉起并常驻复用；若子进程意外退出，当次 `tools/call` 会失败且不自动重放，下一次请求到来时自动重建进程。配置更新切换代际或停服时，待在途请求排空后关闭 `stdin` 并回收子进程树。
+
+服务 ID 长度为 1–64，只接受 ASCII 字母、数字、中划线和下划线。HTTP 上游须使用完整 HTTP(S) 地址，可包含路径（拒绝内含凭证、查询参数或片段的 URL，免认证时可省略 `api_key`）。YAML 加载器在启动时解析 `api_key` 与 `stdio` 的 `args`/`env` 中的 `env.NAME`，通过 SQLite 管理 API 配置时应传入实际值。[配置校验](../../crates/openlynx-mcp/src/config.rs)
 
 `allowed_tools` 至少包含一个工具名，每项须唯一且精确匹配。列表仅返回获准工具。调用未获准的工具时，网关在联系上游前返回 HTTP 403。
 

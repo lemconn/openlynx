@@ -91,13 +91,13 @@ async function checkConsole(port: number) {
     assert.ok(asset.body.length, url);
     assert.match(asset.headers["content-type"] ?? "", scripts.includes(url) ? /javascript/ : /text\/css/);
   }
-  for (const route of ["models", "models/providers", "keys", "logs", "settings"]) {
+  for (const route of ["models", "models/providers", "mcps", "keys", "logs", "settings"]) {
     const subpage = await raw(port, "GET", "/console/" + route);
     assert.equal(subpage.status, 200, route);
     assert.equal(subpage.headers["content-type"], "text/html; charset=utf-8");
     assert.deepEqual(subpage.body, page.body);
   }
-  for (const path of ["/console/mcps", "/console/assets/missing.js", "/console/unknown"]) {
+  for (const path of ["/console/assets/missing.js", "/console/unknown"]) {
     assert.equal((await raw(port, "GET", path)).status, 404, path);
   }
   for (const path of ["/console/", "/console/logs", scripts[0]]) {
@@ -428,6 +428,66 @@ test("SQLite resources, request logs and live changes persist across gateway res
       const withoutKey = { ...service, api_key: null, url: url + "/no-token" };
       assert.equal((await admin("PUT", "mcps/files", withoutKey)).has_api_key, false);
       assert.deepEqual((await mcp(port, client, "tools/call", "read")).result.structuredContent, [1, 2]);
+
+      // Switch / add a local stdio MCP via SQLite API, verify env roundtrip, PID reuse & reap on delete
+      const stdioScript = join(root, "sqlite-stdio-mcp.mjs");
+      await writeFile(stdioScript, `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const req = JSON.parse(line);
+  if (req.method === 'initialize') {
+    return send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'sqlite-stdio', version: '1' } } });
+  }
+  if (req.method === 'notifications/initialized' || req.method === 'notifications/cancelled') return;
+  if (req.method === 'tools/list') {
+    return send({ jsonrpc: '2.0', id: req.id, result: { tools: [{ name: 'read', inputSchema: { type: 'object' } }] } });
+  }
+  if (req.method === 'tools/call') {
+    return send({ jsonrpc: '2.0', id: req.id, result: { content: [{ type: 'text', text: 'ok' }], structuredContent: { pid: process.pid, envVal: process.env.SQLITE_STDIO_ENV } } });
+  }
+});
+`);
+      const createdStdio = await admin("POST", "mcps", {
+        id: "local_stdio",
+        transport: "stdio",
+        command: process.execPath,
+        args: [stdioScript],
+        env: { SQLITE_STDIO_ENV: "sqlite-stdio-marker" },
+        allowed_tools: ["read"],
+      }, { expect: 201 });
+      assert.equal(createdStdio.transport, "stdio");
+      assert.equal(createdStdio.env.SQLITE_STDIO_ENV, "sqlite-stdio-marker");
+      const stdioCall = await raw(port, "POST", "/mcp/local_stdio", {
+        jsonrpc: "2.0", id: 99, method: "tools/call",
+        params: {
+          _meta: {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": { name: "openlynx-smoke", version: "1" },
+          },
+          name: "read", arguments: {},
+        },
+      }, {
+        Authorization: "Bearer " + client,
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "MCP-Protocol-Version": "2026-07-28",
+        "Mcp-Method": "tools/call",
+        "Mcp-Name": "read",
+      });
+      assert.equal(stdioCall.status, 200);
+      const stdioPid = JSON.parse(stdioCall.body.toString()).result.structuredContent.pid as number;
+      assert.equal(JSON.parse(stdioCall.body.toString()).result.structuredContent.envVal, "sqlite-stdio-marker");
+      await admin("DELETE", "mcps/local_stdio", undefined, { expect: 204 });
+      for (let i = 0; i < 40; i++) {
+        try { process.kill(stdioPid, 0); } catch { break; }
+        await delay(50);
+      }
+      assert.throws(() => process.kill(stdioPid, 0), { code: "ESRCH" });
+
       for (const path of ["keys/desktop", modelPath, "mcps/files", `providers/${builtinId}`]) {
         await admin("DELETE", path, undefined, { expect: 204 });
         await admin("GET", path, undefined, { expect: 404 });

@@ -137,12 +137,31 @@ pub struct Model {
     pub api_key: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum McpTransport {
+    Http,
+    Stdio,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Mcp {
     pub id: String,
-    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<McpTransport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub api_key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub args: Vec<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub env: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cwd: Option<String>,
     pub allowed_tools: Vec<String>,
 }
 
@@ -518,13 +537,52 @@ fn compile_resources(
             !mcp.servers.contains_key(&service.id),
             "duplicate MCP service ID"
         );
+        let transport = match service.transport {
+            Some(McpTransport::Http) => {
+                if service.url.is_none()
+                    || service.command.is_some()
+                    || !service.args.is_empty()
+                    || !service.env.is_empty()
+                    || service.cwd.is_some()
+                {
+                    return Err(mcp::ConfigError(
+                        "HTTP MCP server must configure url and cannot specify stdio fields",
+                    )
+                    .into());
+                }
+                mcp::Transport::Http
+            }
+            Some(McpTransport::Stdio) => {
+                if service.command.is_none() || service.url.is_some() || service.api_key.is_some() {
+                    return Err(mcp::ConfigError(
+                        "stdio MCP server must configure command and cannot specify HTTP fields",
+                    )
+                    .into());
+                }
+                mcp::Transport::Stdio
+            }
+            None => match (service.url.is_some(), service.command.is_some()) {
+                (true, false) => mcp::Transport::Http,
+                (false, true) => mcp::Transport::Stdio,
+                _ => {
+                    return Err(mcp::ConfigError(
+                        "MCP service must configure either url (HTTP) or command (stdio)",
+                    )
+                    .into());
+                }
+            },
+        };
         mcp.servers.insert(
             service.id.clone(),
             mcp::Server {
-                transport: mcp::Transport::Http,
+                transport,
                 url: service.url.clone(),
                 bearer_token: service.api_key.clone(),
                 auth: None,
+                command: service.command.clone(),
+                args: service.args.clone(),
+                env: service.env.clone(),
+                cwd: service.cwd.clone(),
                 subjects: vec![LOCAL_SUBJECT.into()],
                 allowed_tools: service.allowed_tools.clone(),
             },

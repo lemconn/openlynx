@@ -5,7 +5,7 @@ use crate::{bootstrap, client_key, http, personal, shutdown_signal};
 use anyhow::Context;
 use clap::{ArgGroup, Args};
 use openlynx_config::gateway::{Config, MAX_CONFIG_BYTES};
-use openlynx_kernel::{Candidate, Host};
+use openlynx_kernel::Host;
 use std::{
     io::{self, IsTerminal, Read, Write},
     net::SocketAddr,
@@ -115,16 +115,7 @@ pub(crate) async fn run_with_daemon(
         let compiled =
             config.compile(|| client_key::default_key(&mut temporary_key, terminal.is_some()))?;
         let directory = endpoints::Directory::new(&compiled, address)?;
-        bootstrap::activate(
-            &host,
-            Candidate {
-                version: "openlynx-personal".into(),
-                fingerprint: None,
-                value: application.runtime(compiled)?,
-                components: vec![],
-            },
-        )
-        .await?;
+        bootstrap::activate(&host, application.candidate("openlynx-personal", compiled)?).await?;
         if let Some(out) = terminal.as_mut() {
             directory.write_terminal(out)?;
             if let Some(key) = temporary_key {

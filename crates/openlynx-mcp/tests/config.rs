@@ -98,3 +98,43 @@ fn empty_servers_are_valid_but_limits_still_apply() {
         .validate()
         .unwrap();
 }
+
+#[test]
+fn validates_stdio_servers_and_redacts_env_values() {
+    let cwd = std::env::temp_dir().to_string_lossy().into_owned();
+    let valid = json!({
+        "servers": {
+            "local_fs": {
+                "transport": "stdio",
+                "command": "npx",
+                "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"],
+                "env": {"SECRET_TOKEN": "super-secret-env-marker", "LOG_LEVEL": "info"},
+                "cwd": cwd,
+                "subjects": ["client-a"],
+                "allowed_tools": ["read_file", "list_directory"]
+            }
+        }
+    });
+    let parsed: Config = serde_json::from_value(valid).unwrap();
+    parsed.validate().unwrap();
+    let debug = format!("{parsed:?}");
+    assert!(debug.contains("SECRET_TOKEN"));
+    assert!(!debug.contains("super-secret-env-marker"));
+
+    for bad in [
+        json!({"transport":"stdio","command":"npx","url":"https://example.test/mcp","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx","bearer_token":"tok","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":" npx","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx\n","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx","args":["bad\0arg"],"subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx","env":{"BAD=KEY":"1"},"subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx","env":{"":"1"},"subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx","env":{"OK":"bad\0val"},"subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"stdio","command":"npx","cwd":"relative/path","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"http","url":"https://example.test/mcp","command":"npx","subjects":[],"allowed_tools":["a"]}),
+        json!({"transport":"http","url":"https://example.test/mcp","env":{"A":"1"},"subjects":[],"allowed_tools":["a"]}),
+    ] {
+        invalid(json!({"servers": {"knowledge": bad}}));
+    }
+}

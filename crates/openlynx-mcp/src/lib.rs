@@ -7,4 +7,4 @@ mod headers;
 pub mod observation;
 pub mod runtime;
 mod upstream;
-pub use runtime::{BuildError, Runtime};
+pub use runtime::{BuildError, Runtime, StdioLifecycle};

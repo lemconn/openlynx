@@ -1,6 +1,5 @@
-//! Single-operation SDK clients with bounded HTTP and no recovery/replay.
-mod progress;
-
+//! Single-operation Streamable HTTP SDK clients with bounded HTTP and no recovery/replay.
+use super::{Operation, filter_allowed_tools, is_tool_allowed, progress};
 use crate::{
     body,
     config::{Config, Server},
@@ -176,11 +175,7 @@ impl ClientHandler for Client {
         .with_protocol_version(ProtocolVersion::V_2026_07_28)
     }
 }
-pub(crate) enum Operation {
-    List(Option<PaginatedRequestParams>),
-    Call(CallToolRequestParams, axum::http::HeaderMap),
-}
-pub(crate) async fn run(
+pub(super) async fn run(
     http: reqwest::Client,
     config: Arc<Config>,
     server: Server,
@@ -188,6 +183,7 @@ pub(crate) async fn run(
     context: RequestContext<RoleServer>,
     deadline: Instant,
 ) -> Result<ServerResult, ErrorData> {
+    let url = server.url.clone().ok_or_else(error::upstream)?;
     let cancel = context.ct;
     let ct = cancel.child_token();
     let _guard = ct.clone().drop_guard();
@@ -199,8 +195,8 @@ pub(crate) async fn run(
         cancel: ct.clone(),
         deadline,
     };
-    let mut transport_config = StreamableHttpClientTransportConfig::with_uri(server.url.clone())
-        .reinit_on_expired_session(false);
+    let mut transport_config =
+        StreamableHttpClientTransportConfig::with_uri(url).reinit_on_expired_session(false);
     transport_config.auth_header = server.bearer_token.clone();
     transport_config.retry_config = Arc::new(NoRetry);
     transport_config.max_sse_event_size = config.max_frame_bytes;
@@ -236,21 +232,11 @@ pub(crate) async fn run(
                     params.meta = None;
                 }
                 let mut result = client.list_tools(params).await.map_err(error::service)?;
-                result.cache_scope = Some(CacheScope::Private);
-                result.tools.retain(|tool| {
-                    server
-                        .allowed_tools
-                        .iter()
-                        .any(|name| name == tool.name.as_ref())
-                });
+                filter_allowed_tools(&server, &mut result);
                 Ok(ServerResult::ListToolsResult(result))
             }
             Operation::Call(mut params, headers) => {
-                if !server
-                    .allowed_tools
-                    .iter()
-                    .any(|name| name == params.name.as_ref())
-                {
+                if !is_tool_allowed(&server, params.name.as_ref()) {
                     return Err(ErrorData::invalid_request("Tool access denied", None));
                 }
                 // Populate the SDK's schema/header cache before a call. Unlike tools/list

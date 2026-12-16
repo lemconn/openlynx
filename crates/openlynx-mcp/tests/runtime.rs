@@ -492,3 +492,240 @@ async fn empty_grants_build_successfully_but_deny_valid_consumers() {
         StatusCode::FORBIDDEN
     );
 }
+
+fn stdio_config(script: &str, max_frame_bytes: usize) -> Config {
+    let cfg: Config = serde_json::from_value(json!({
+        "max_frame_bytes": max_frame_bytes,
+        "servers": {
+            "knowledge": {
+                "transport": "stdio",
+                "command": "node",
+                "args": ["-e", script],
+                "env": {
+                    "CUSTOM_MCP_TOKEN": "stdio-env-secret-marker",
+                    "LOG_LEVEL": "debug"
+                },
+                "subjects": ["client-a"],
+                "allowed_tools": ["search_documents", "stream_tool"]
+            }
+        }
+    }))
+    .unwrap();
+    cfg.validate().unwrap();
+    cfg
+}
+
+const NODE_STDIO_MCP: &str = r#"
+const readline = require('readline');
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+function send(msg) { process.stdout.write(JSON.stringify(msg) + '\n'); }
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const req = JSON.parse(line);
+  if (req.method === 'initialize') {
+    return send({
+      jsonrpc: '2.0',
+      id: req.id,
+      result: {
+        protocolVersion: '2025-11-25',
+        capabilities: { tools: {} },
+        serverInfo: { name: 'node-stdio-fixture', version: '1.0' }
+      }
+    });
+  }
+  if (req.method === 'notifications/initialized' || req.method === 'notifications/cancelled') return;
+  if (req.method === 'tools/list') {
+    return send({
+      jsonrpc: '2.0',
+      id: req.id,
+      result: {
+        tools: [
+          { name: 'search_documents', description: 'search', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } },
+          { name: 'stream_tool', description: 'stream', inputSchema: { type: 'object', properties: { query: { type: 'string' } } } },
+          { name: 'hidden_tool', description: 'hidden', inputSchema: { type: 'object' } }
+        ]
+      }
+    });
+  }
+  if (req.method === 'tools/call') {
+    const name = req.params && req.params.name;
+    const token = req.params && req.params._meta && req.params._meta.progressToken;
+    if (token !== undefined) {
+      send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: 1, total: 2 } });
+      send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: 2, total: 2 } });
+    }
+    if (req.params && req.params.arguments && req.params.arguments.query === 'crash') {
+      process.exit(2);
+    }
+    if (req.params && req.params.arguments && req.params.arguments.query === 'oversized') {
+      process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { content: [{ type: 'text', text: 'x'.repeat(2048) }] } }) + '\n');
+      return;
+    }
+    return send({
+      jsonrpc: '2.0',
+      id: req.id,
+      result: {
+        content: [{ type: 'text', text: name }],
+        structuredContent: {
+          pid: process.pid,
+          custom: process.env.CUSTOM_MCP_TOKEN || null,
+          leakedOpenLynx: process.env.OPENLYNX_STDIO_TEST_SECRET !== undefined
+        }
+      }
+    });
+  }
+});
+"#;
+
+#[tokio::test]
+async fn stdio_server_proxies_tools_reuses_pid_strips_openlynx_env_and_reaps_on_stop() {
+    unsafe {
+        std::env::set_var("OPENLYNX_STDIO_TEST_SECRET", "must-not-leak-to-stdio");
+    }
+    let rt = runtime(stdio_config(NODE_STDIO_MCP, 1_048_576));
+    let workers = rt.stdio_workers();
+    assert_eq!(workers.len(), 1);
+    workers[0].activate();
+
+    // tools/list filters out hidden_tool
+    let (status, list_body) = response(&rt, request("tools/list", None, "client-secret")).await;
+    assert_eq!(status, StatusCode::OK, "{list_body}");
+    let names: Vec<&str> = list_body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["search_documents", "stream_tool"]);
+
+    // Non-allowlisted tool is rejected with 403
+    let (status, _) = response(
+        &rt,
+        request("tools/call", Some("hidden_tool"), "client-secret"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    // Two consecutive calls reuse the same resident child PID and see injected env but NOT OPENLYNX_*
+    let (status, first) = response(
+        &rt,
+        request("tools/call", Some("search_documents"), "client-secret"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+    let pid1 = first["result"]["structuredContent"]["pid"]
+        .as_i64()
+        .unwrap();
+    assert_eq!(
+        first["result"]["structuredContent"]["custom"],
+        "stdio-env-secret-marker"
+    );
+    assert_eq!(
+        first["result"]["structuredContent"]["leakedOpenLynx"],
+        false
+    );
+
+    let (status, second) = response(
+        &rt,
+        request("tools/call", Some("search_documents"), "client-secret"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{second}");
+    assert_eq!(second["result"]["structuredContent"]["pid"], pid1);
+
+    // Lifecycle stop reaps the child process cleanly
+    workers[0].begin_stop();
+    workers[0]
+        .wait_stopped(
+            tokio::time::Instant::now() + std::time::Duration::from_secs(5),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn stdio_server_recovers_after_crash_without_replay_and_rejects_oversized_frames() {
+    let rt = runtime(stdio_config(NODE_STDIO_MCP, 1024));
+    let workers = rt.stdio_workers();
+    workers[0].activate();
+
+    let (status, ok_first) = response(
+        &rt,
+        request("tools/call", Some("search_documents"), "client-secret"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ok_first}");
+    let pid1 = ok_first["result"]["structuredContent"]["pid"]
+        .as_i64()
+        .unwrap();
+
+    // Trigger crash mid-call -> must fail without replaying
+    let mut crash_req = request("tools/call", Some("search_documents"), "client-secret");
+    *crash_req.body_mut() = Body::from(
+        json!({
+            "jsonrpc":"2.0","id":8,"method":"tools/call",
+            "params":{
+                "_meta":{
+                    "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                    "io.modelcontextprotocol/clientInfo":{"name":"openlynx-test","version":"1"},
+                    "io.modelcontextprotocol/clientCapabilities":{}
+                },
+                "name":"search_documents",
+                "arguments":{"query":"crash"}
+            }
+        })
+        .to_string(),
+    );
+    let (status, crash_body) = response(&rt, crash_req).await;
+    assert_eq!(status, StatusCode::OK, "{crash_body}");
+    assert!(
+        crash_body.get("error").is_some(),
+        "expected JSON-RPC error on crash: {crash_body}"
+    );
+
+    // Next call respawns a fresh PID
+    let (status, ok_second) = response(
+        &rt,
+        request("tools/call", Some("search_documents"), "client-secret"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{ok_second}");
+    let pid2 = ok_second["result"]["structuredContent"]["pid"]
+        .as_i64()
+        .unwrap();
+    assert_ne!(pid1, pid2);
+
+    // Oversized stdout frame (> 1024 bytes) fails safely
+    let mut big_req = request("tools/call", Some("search_documents"), "client-secret");
+    *big_req.body_mut() = Body::from(
+        json!({
+            "jsonrpc":"2.0","id":9,"method":"tools/call",
+            "params":{
+                "_meta":{
+                    "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                    "io.modelcontextprotocol/clientInfo":{"name":"openlynx-test","version":"1"},
+                    "io.modelcontextprotocol/clientCapabilities":{}
+                },
+                "name":"search_documents",
+                "arguments":{"query":"oversized"}
+            }
+        })
+        .to_string(),
+    );
+    let (status, big_body) = response(&rt, big_req).await;
+    assert_eq!(status, StatusCode::OK, "{big_body}");
+    assert!(
+        big_body.get("error").is_some(),
+        "expected JSON-RPC error on oversized frame: {big_body}"
+    );
+
+    workers[0].begin_stop();
+    workers[0]
+        .wait_stopped(
+            tokio::time::Instant::now() + std::time::Duration::from_secs(5),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+}

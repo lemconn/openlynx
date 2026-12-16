@@ -193,9 +193,24 @@ export function viewResource(kind: ResourceKind, row: Resource, providers: Provi
   if (kind === "mcps") {
     const endpoint = "/mcp/" + encodeURIComponent(row.id);
     const tools = row.allowed_tools ?? [];
+    const isStdio = row.transport === "stdio" || Boolean(row.command);
+    if (isStdio) {
+      const args = row.args ?? [];
+      const commandLine = [row.command ?? "", ...args].filter(Boolean).join(" ") || "—";
+      const details: ResourceView["details"] = [
+        [c.serverId, row.id],
+        [c.endpoint, endpoint],
+        [c.transport, c.transportStdio],
+        [c.command, row.command ?? "—"],
+      ];
+      if (args.length) details.push([c.arguments, args]);
+      if (row.cwd) details.push([c.workingDir, row.cwd]);
+      details.push([c.allowedTools, tools]);
+      return { title: row.id, subtitle: endpoint, columns: [String(tools.length), commandLine], details };
+    }
     return { title: row.id, subtitle: endpoint, columns: [String(tools.length), row.url ?? "—"],
       details: [[c.serverId, row.id], [c.endpoint, endpoint], [c.upstreamUrl, row.url ?? "—"],
-        [c.transport, "Streamable HTTP"], [c.allowedTools, tools], [c.token, row.has_api_key ? c.configured : c.noToken]] };
+        [c.transport, c.transportHttp], [c.allowedTools, tools], [c.token, row.has_api_key ? c.configured : c.noToken]] };
   }
   return { title: row.id, subtitle: "", columns: [c.gatewayApis, c.hidden],
     details: [[c.keyId, row.id], [c.keyAccess, c.gatewayApis], [c.clientKey, c.hidden]] };

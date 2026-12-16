@@ -5,17 +5,18 @@ pub mod resources;
 
 use crate::Error;
 use openlynx_config::gateway::{
-    Api, MAX_CONFIG_BYTES, Mcp, Model, ModelType, Provider, StoredConfig, validate_client_key,
+    Api, MAX_CONFIG_BYTES, Mcp, McpTransport, Model, ModelType, Provider, StoredConfig,
+    validate_client_key,
 };
 use sqlx::{
     Connection, Sqlite, SqliteConnection, Transaction,
     sqlite::{SqliteConnectOptions, SqliteLockingMode, SqliteSynchronous},
 };
-use std::{fs, io, path::Path, time::Duration};
+use std::{collections::BTreeMap, fs, io, path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x4f4c5958; // OLYX
-const VERSION: i64 = 1;
-const SCHEMA: [&str; 8] = [
+const VERSION: i64 = 2;
+const SCHEMA_V1: [&str; 8] = [
     "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
     "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
     "CREATE TABLE mcps (
@@ -40,6 +41,23 @@ const SCHEMA: [&str; 8] = [
 ) STRICT",
     "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
     "CREATE INDEX logs_kind_id ON logs(kind, id)",
+];
+const SCHEMA: [&str; 8] = [
+    SCHEMA_V1[0],
+    SCHEMA_V1[1],
+    "CREATE TABLE mcps (
+    id TEXT PRIMARY KEY, url TEXT, api_key TEXT,
+    command TEXT, args TEXT, env TEXT, cwd TEXT, allowed_tools TEXT NOT NULL,
+    CHECK (
+        (url IS NOT NULL AND command IS NULL AND args IS NULL AND env IS NULL AND cwd IS NULL)
+        OR (command IS NOT NULL AND url IS NULL AND api_key IS NULL)
+    )
+) STRICT",
+    SCHEMA_V1[3],
+    SCHEMA_V1[4],
+    SCHEMA_V1[5],
+    SCHEMA_V1[6],
+    SCHEMA_V1[7],
 ];
 
 pub struct Store {
@@ -261,30 +279,81 @@ fn private_metadata(path: &Path) -> io::Result<fs::Metadata> {
 async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error> {
     // Full replacement must never discard an unknown column or rely on a missing constraint.
     let query = sqlx::query_as(
-        "SELECT application_id, user_version, objects, matched
+        "SELECT application_id, user_version, objects, matched_v1, matched_v2
          FROM pragma_application_id(), pragma_user_version(), (
-            SELECT count(*) AS objects, count(*) FILTER (
-                WHERE (type = 'table' AND sql IN (?1, ?2, ?3, ?4, ?5, ?6))
-                   OR (type = 'index' AND sql IN (?7, ?8))
-            ) AS matched
+            SELECT count(*) AS objects,
+                count(*) FILTER (
+                    WHERE (type = 'table' AND sql IN (?1, ?2, ?3, ?4, ?5, ?6))
+                       OR (type = 'index' AND sql IN (?7, ?8))
+                ) AS matched_v1,
+                count(*) FILTER (
+                    WHERE (type = 'table' AND sql IN (?9, ?10, ?11, ?12, ?13, ?14))
+                       OR (type = 'index' AND sql IN (?15, ?16))
+                ) AS matched_v2
             FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
          )",
     );
-    let identity: (i64, i64, i64, i64) = SCHEMA
+    let identity: (i64, i64, i64, i64, i64) = SCHEMA_V1
         .iter()
+        .chain(SCHEMA.iter())
         .fold(query, |query, ddl| query.bind(*ddl))
         .fetch_one(db)
         .await
         .map_err(|_| Error::Schema)?;
     match identity {
-        (0, 0, 0, 0) => Ok(None),
-        (APPLICATION_ID, VERSION, objects, matched)
-            if objects == SCHEMA.len() as i64 && matched == objects =>
+        (0, 0, 0, 0, 0) => Ok(None),
+        (APPLICATION_ID, 1, objects, matched_v1, _)
+            if objects == SCHEMA_V1.len() as i64 && matched_v1 == objects =>
+        {
+            Ok(Some(1))
+        }
+        (APPLICATION_ID, VERSION, objects, _, matched_v2)
+            if objects == SCHEMA.len() as i64 && matched_v2 == objects =>
         {
             Ok(Some(VERSION))
         }
         _ => Err(Error::Schema),
     }
+}
+
+async fn upgrade_v1_to_v2(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
+    password::read(tx).await?;
+    check_size_budget(tx, false).await?;
+    let rows: Vec<(String, String, Option<String>, String)> =
+        sqlx::query_as("SELECT id, url, api_key, allowed_tools FROM mcps ORDER BY rowid")
+            .fetch_all(&mut **tx)
+            .await
+            .map_err(|_| Error::Schema)?;
+    sqlx::query("DROP TABLE mcps")
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| Error::Storage)?;
+    sqlx::query(SCHEMA[2])
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| Error::Storage)?;
+    for (id, url, api_key, allowed_tools) in rows {
+        let _: Vec<String> = serde_json::from_str(&allowed_tools).map_err(|_| Error::Schema)?;
+        sqlx::query(
+            "INSERT INTO mcps (id, url, api_key, command, args, env, cwd, allowed_tools)
+             VALUES (?, ?, ?, NULL, NULL, NULL, NULL, ?)",
+        )
+        .bind(id)
+        .bind(url)
+        .bind(api_key)
+        .bind(allowed_tools)
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| Error::Storage)?;
+    }
+    sqlx::query(&format!("PRAGMA user_version = {VERSION}"))
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| Error::Storage)?;
+    if inspect_schema(tx).await? != Some(VERSION) {
+        return Err(Error::Schema);
+    }
+    Ok(())
 }
 
 async fn initialize(
@@ -318,6 +387,9 @@ async fn initialize(
                     .map_err(|_| Error::Storage)?;
             }
         }
+        Some(1) => {
+            upgrade_v1_to_v2(&mut tx).await?;
+        }
         Some(VERSION) => {
             password::read(&mut tx).await?;
         }
@@ -345,12 +417,24 @@ async fn initialize(
     tx.commit().await.map_err(|_| Error::OutcomeUnknown)
 }
 
-async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
+async fn check_size_budget(db: &mut SqliteConnection, v2_mcps: bool) -> Result<(), Error> {
     // octet_length reads SQLite record headers without materializing oversized text/blob cells.
     // Stop scanning once row envelopes alone exceed the budget, even if every field is empty.
     // A client key is a JSON map entry with four quotes and a colon.
     const MIN_KEY_OVERHEAD: i64 = 5;
-    let size_query = "SELECT coalesce(sum(bytes), 0) FROM (
+    let mcp_size = if v2_mcps {
+        "SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(url), 0) +
+                coalesce(octet_length(api_key), 0) + coalesce(octet_length(command), 0) +
+                coalesce(octet_length(args), 0) + coalesce(octet_length(env), 0) +
+                coalesce(octet_length(cwd), 0) + coalesce(octet_length(allowed_tools), 0)
+         FROM mcps"
+    } else {
+        "SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(url), 0) +
+                coalesce(octet_length(api_key), 0) + coalesce(octet_length(allowed_tools), 0)
+         FROM mcps"
+    };
+    let size_query = format!(
+        "SELECT coalesce(sum(bytes), 0) FROM (
             SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(api_key), 0) +
                    coalesce(octet_length(api_base), 0) + coalesce(octet_length(name), 0) +
                    coalesce(octet_length(apis), 0) AS bytes
@@ -361,13 +445,13 @@ async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
                    coalesce(octet_length(type), 0)
             FROM models
             UNION ALL
-            SELECT 16 + coalesce(octet_length(id), 0) + coalesce(octet_length(url), 0) +
-                   coalesce(octet_length(api_key), 0) + coalesce(octet_length(allowed_tools), 0) FROM mcps
+            {mcp_size}
             UNION ALL
             SELECT ?1 + coalesce(octet_length(id), 0) + coalesce(octet_length(secret), 0) FROM keys
             LIMIT ?2
-        )";
-    let lower_bound: i64 = sqlx::query_scalar(size_query)
+        )"
+    );
+    let lower_bound: i64 = sqlx::query_scalar(&size_query)
         .bind(MIN_KEY_OVERHEAD)
         .bind(MAX_CONFIG_BYTES as i64 / MIN_KEY_OVERHEAD + 1)
         .fetch_one(&mut *db)
@@ -376,6 +460,11 @@ async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
     if lower_bound > MAX_CONFIG_BYTES as i64 {
         return Err(Error::Schema);
     }
+    Ok(())
+}
+
+async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
+    check_size_budget(db, true).await?;
     let mut state = StoredConfig::default();
     for (id, api_key, api_base, name, apis) in
         sqlx::query_as("SELECT id, api_key, api_base, name, apis FROM providers ORDER BY rowid")
@@ -420,18 +509,52 @@ async fn read(db: &mut SqliteConnection) -> Result<StoredConfig, Error> {
             api_key,
         });
     }
-    for (id, url, api_key, tools) in sqlx::query_as::<_, (String, String, Option<String>, String)>(
-        "SELECT id, url, api_key, allowed_tools FROM mcps ORDER BY rowid",
+    for (id, url, api_key, command, raw_args, raw_env, cwd, tools) in sqlx::query_as::<
+        _,
+        (
+            String,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+        ),
+    >(
+        "SELECT id, url, api_key, command, args, env, cwd, allowed_tools FROM mcps ORDER BY rowid",
     )
     .fetch_all(&mut *db)
     .await
     .map_err(|_| Error::Schema)?
     {
         let allowed_tools = serde_json::from_str(&tools).map_err(|_| Error::Schema)?;
+        let args: Vec<String> = raw_args
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| Error::Schema)?
+            .unwrap_or_default();
+        let env: BTreeMap<String, String> = raw_env
+            .as_deref()
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|_| Error::Schema)?
+            .unwrap_or_default();
+        let transport = Some(if command.is_some() {
+            McpTransport::Stdio
+        } else {
+            McpTransport::Http
+        });
         state.mcps.push(Mcp {
             id,
+            transport,
             url,
             api_key,
+            command,
+            args,
+            env,
+            cwd,
             allowed_tools,
         });
     }
@@ -505,14 +628,29 @@ async fn write_rows(tx: &mut Transaction<'_, Sqlite>, state: &StoredConfig) -> R
     }
     for m in &state.mcps {
         let tools = serde_json::to_string(&m.allowed_tools).map_err(|_| Error::Invalid)?;
-        sqlx::query("INSERT INTO mcps (id, url, api_key, allowed_tools) VALUES (?, ?, ?, ?)")
-            .bind(&m.id)
-            .bind(&m.url)
-            .bind(&m.api_key)
-            .bind(tools)
-            .execute(&mut *db)
-            .await
-            .map_err(|_| Error::Storage)?;
+        let args = (!m.args.is_empty())
+            .then(|| serde_json::to_string(&m.args))
+            .transpose()
+            .map_err(|_| Error::Invalid)?;
+        let env = (!m.env.is_empty())
+            .then(|| serde_json::to_string(&m.env))
+            .transpose()
+            .map_err(|_| Error::Invalid)?;
+        sqlx::query(
+            "INSERT INTO mcps (id, url, api_key, command, args, env, cwd, allowed_tools)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&m.id)
+        .bind(&m.url)
+        .bind(&m.api_key)
+        .bind(&m.command)
+        .bind(args)
+        .bind(env)
+        .bind(&m.cwd)
+        .bind(tools)
+        .execute(&mut *db)
+        .await
+        .map_err(|_| Error::Storage)?;
     }
     for (id, secret) in &state.keys {
         sqlx::query("INSERT INTO keys (id, secret) VALUES (?, ?)")

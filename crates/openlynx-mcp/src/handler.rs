@@ -1,6 +1,6 @@
 use crate::{
     config::{Config, Server},
-    upstream::{self, Operation},
+    upstream::{self, Operation, stdio},
 };
 use rmcp::{RoleServer, ServerHandler, model::*, service::RequestContext};
 use std::{
@@ -14,6 +14,7 @@ pub(crate) struct Handler {
     pub http: reqwest::Client,
     pub config: Arc<Config>,
     pub server: Server,
+    pub stdio_worker: Option<stdio::WorkerHandle>,
     pub deadline: Instant,
     pub rpc_outcome: Option<Arc<OnceLock<&'static str>>>,
 }
@@ -48,6 +49,7 @@ impl ServerHandler for Handler {
             self.http.clone(),
             self.config.clone(),
             self.server.clone(),
+            self.stdio_worker.clone(),
             Operation::List(params),
             ctx,
             self.deadline,
@@ -75,6 +77,7 @@ impl ServerHandler for Handler {
             self.http.clone(),
             self.config.clone(),
             self.server.clone(),
+            self.stdio_worker.clone(),
             Operation::Call(params, headers),
             ctx,
             self.deadline,

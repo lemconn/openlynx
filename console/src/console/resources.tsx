@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2, Check, ChevronRight, Copy as CopyIcon, ExternalLink, Grid2X2, KeyRound, Plug, Plus, Search,
+  Building2, Check, ChevronRight, Copy as CopyIcon, ExternalLink, Eye, EyeOff, Grid2X2, KeyRound, Plug, Plus, Search,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import {
@@ -59,6 +59,7 @@ export function Resources({ kind, c }: {
   useEffect(() => () => activeCopy.current?.abort(), []);
   const [copied, setCopied] = useState<string | null>(null);
   const [copiedModel, setCopiedModel] = useState<string | null>(null);
+  const [revealedEnv, setRevealedEnv] = useState<Record<string, boolean>>({});
   useEffect(() => {
     if (copied === null) return;
     const timer = window.setTimeout(() => setCopied(null), 2000);
@@ -85,7 +86,7 @@ export function Resources({ kind, c }: {
   const config = {
     models: { title: c.models, description: c.modelsIntro, add: c.addModels, icon: Grid2X2, headers: [c.publicName, c.source, c.upstreamEndpoint] },
     providers: { title: c.providers, description: c.providersIntro, add: c.addProvider, icon: Building2, headers: [c.provider, c.upstreamKey, c.availableModels] },
-    mcps: { title: c.mcpServers, description: c.mcpIntro, add: c.addServer, icon: Plug, headers: [c.server, c.allowedTools, c.upstreamUrl] },
+    mcps: { title: c.mcpServers, description: c.mcpIntro, add: c.addServer, icon: Plug, headers: [c.server, c.allowedTools, c.upstreamTarget] },
     keys: { title: c.keys, description: c.keysIntro, add: c.addKey, icon: KeyRound, headers: [c.keyId, c.keyAccess, c.clientKey] },
   }[kind];
 
@@ -110,6 +111,7 @@ export function Resources({ kind, c }: {
     activeCopy.current?.abort();
     setError("");
     setNamePreview("");
+    setRevealedEnv({});
     select(next);
   }
 
@@ -466,6 +468,10 @@ export function Resources({ kind, c }: {
                 <button type="button" className="button primary sm" onClick={() => open({ mode: "addModels" })}>
                   <Plus />{c.addModels}
                 </button>
+              ) : kind === "mcps" ? (
+                <button type="button" className="button primary sm" onClick={() => open({ mode: "create" })}>
+                  <Plus />{c.addServer}
+                </button>
               ) : null}
             </div>
           )}
@@ -596,6 +602,33 @@ export function Resources({ kind, c }: {
                     </dd>
                   </div>
                 ))}
+                {kind === "mcps" && selection.row.env && Object.keys(selection.row.env).length > 0 && (
+                  <div>
+                    <dt>{c.envVars}</dt>
+                    <dd>
+                      <ul className="tool-names" aria-label={c.envVars}>
+                        {Object.entries(selection.row.env).map(([envKey, envVal]) => {
+                          const shown = Boolean(revealedEnv[envKey]);
+                          return (
+                            <li key={envKey} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                              <span className="mono">{envKey}=</span>
+                              <span className="mono">{shown ? envVal : "••••••••"}</span>
+                              <button
+                                type="button"
+                                className="icon-button sm"
+                                aria-label={shown ? c.hideValue : c.showValue}
+                                title={shown ? c.hideValue : c.showValue}
+                                onClick={() => setRevealedEnv(prev => ({ ...prev, [envKey]: !shown }))}
+                              >
+                                {shown ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </dd>
+                  </div>
+                )}
               </dl>
 
               {selectedProviderCatalog?.doc && (
