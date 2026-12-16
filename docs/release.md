@@ -6,10 +6,10 @@ The public installer URLs `https://openlynx.lemconn.com/install.sh` and `https:/
 
 ## Prepare a version
 
-1. If the bundled provider catalog needs updating, run `make provider-sync` and merge that update in a separate PR first.
+1. *(Optional, for major/minor releases; skip for patch releases.)* If the bundled provider catalog needs updating, run `make provider-sync` and merge that update in a separate PR first.
 2. Start a temporary `chore/release-vX.Y.Z` branch from the tested `master` revision. Choose a previously unused version and tag.
 3. Set `[workspace.package].version` in `Cargo.toml` and `version` in `console/package.json` to `X.Y.Z`. Refresh the workspace entries in `Cargo.lock` with `cargo update -w` and inspect the diff.
-4. Build with `make release-check`. This runs the Rust and console checks and exercises a release binary with local upstreams and Chromium. [Testing guide](testing/README.md)
+4. Verify locally with `make check` to confirm formatting, console lint/build, lockfile consistency, and workspace compilation. Pull request CI automatically runs the full `make release-check` suite (workspace tests, release binary, local upstreams, and Chromium); run `make release-check` locally only when extra cross-platform pre-push verification is desired. [Testing guide](testing/README.md)
 5. Commit, push `chore/release-vX.Y.Z`, and merge its PR into `master` after CI passes. Optionally trigger a manual `workflow_dispatch` run of the release workflow on the candidate to build and validate its artifacts before publication.
 
 ## Publish a new tag
