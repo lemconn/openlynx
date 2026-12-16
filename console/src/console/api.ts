@@ -21,6 +21,7 @@ interface Summary {
 
 export type ResourceKind = "models" | "providers" | "mcps" | "keys";
 export type ModelWorkload = "chat" | "embedding" | "decision";
+export type McpTransport = "http" | "stdio";
 export type ApiId =
   | "chat-completions"
   | "responses"
@@ -43,6 +44,11 @@ export interface Resource {
   has_api_key?: boolean;
   has_url_query?: boolean;
   url?: string;
+  transport?: McpTransport;
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string | null;
   allowed_tools?: string[];
 }
 

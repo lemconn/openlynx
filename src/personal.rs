@@ -162,12 +162,8 @@ fn candidate(
     let compiled = config
         .compile_for_console()
         .map_err(Error::InvalidResource)?;
-    Ok(Candidate {
-        version: "openlynx-sqlite".into(),
-        fingerprint: None,
-        value: app.runtime(compiled).map_err(|_| Error::Storage)?,
-        components: vec![],
-    })
+    app.candidate("openlynx-sqlite", compiled)
+        .map_err(|_| Error::Storage)
 }
 
 #[cfg(test)]

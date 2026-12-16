@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
@@ -231,15 +232,18 @@ async function verifyLaunchNavigation(page: Page, origin: string) {
   const version = execFileSync(binary, ["--version"], { encoding: "utf8", timeout: 15_000 }).trim().split(/\s+/)[1];
   await expect(page.locator(".brand-badge")).toHaveText("v" + version);
   await expect(page.getByRole("navigation", { name: "Navigation" }).getByRole("link")).toHaveText([
-    "Overview", "Models", "Keys", "Logs", "Settings",
+    "Overview", "Models", "MCP", "Keys", "Logs", "Settings",
   ]);
   await expect(page.getByRole("main")).not.toContainText("MCP");
   await page.getByRole("button", { name: "Command palette" }).click();
-  await expect(page.getByRole("dialog")).not.toContainText("MCP");
+  await expect(page.getByRole("dialog")).toContainText("MCP");
   await page.keyboard.press("Escape");
   await page.keyboard.press("g");
   await page.keyboard.press("p");
-  await expect(page).toHaveURL(origin + "/console/");
+  await expect(page).toHaveURL(origin + "/console/mcps");
+  await page.keyboard.press("g");
+  await page.keyboard.press("o");
+  await expect(page).toHaveURL(/\/console\/?$/);
 }
 
 async function verifyCatalogRefresh(page: Page, port: number, origin: string) {
@@ -390,7 +394,7 @@ async function verifyMobileNavigation(page: Page, key: string) {
   const menu = page.getByRole("button", { name: "导航" });
   await menu.click();
   await expect(page.getByRole("navigation", { name: "导航" }).getByRole("link")).toHaveText([
-    "概览", "模型", "密钥", "日志", "设置",
+    "概览", "模型", "MCP", "密钥", "日志", "设置",
   ]);
   await expect(page.getByRole("link", { name: "日志", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -407,13 +411,82 @@ async function verifyMobileNavigation(page: Page, key: string) {
   expect(await page.evaluate(() => window.copiedText)).toBe(key);
 }
 
-async function exerciseConsole(page: Page, port: number, origin: string, upstream: string) {
-  const errors: string[] = [];
-  const mcpReads: string[] = [];
-  page.on("pageerror", error => { errors.push(String(error)); });
-  page.on("request", req => {
-    if (req.url().includes("/console/api/v1/mcps")) mcpReads.push(req.url());
+async function manageStdioMcp(page: Page, port: number, directory: string, key: string) {
+  const stdioScript = join(directory, "console-stdio-mcp.mjs");
+  await writeFile(stdioScript, `
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+const send = (msg) => process.stdout.write(JSON.stringify(msg) + '\\n');
+rl.on('line', (line) => {
+  if (!line.trim()) return;
+  const req = JSON.parse(line);
+  if (req.method === 'initialize') {
+    return send({ jsonrpc: '2.0', id: req.id, result: { protocolVersion: '2025-11-25', capabilities: { tools: {} }, serverInfo: { name: 'console-stdio', version: '1' } } });
+  }
+  if (req.method === 'notifications/initialized' || req.method === 'notifications/cancelled') return;
+  if (req.method === 'tools/list') {
+    return send({ jsonrpc: '2.0', id: req.id, result: { tools: [{ name: 'read', inputSchema: { type: 'object' } }] } });
+  }
+  if (req.method === 'tools/call') {
+    return send({ jsonrpc: '2.0', id: req.id, result: { content: [{ type: 'text', text: process.env.MCP_ENV_KEY || 'missing' }] } });
+  }
+});
+`);
+  const nav = page.getByRole("navigation", { name: "Navigation" });
+  const dialog = page.getByRole("dialog");
+  await nav.getByRole("link", { name: "MCP" }).click();
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  await dialog.getByLabel("Server ID").fill("local-stdio");
+  await dialog.getByRole("combobox", { name: "Transport" }).click();
+  await dialog.getByRole("option", { name: "Local stdio", exact: true }).click();
+  await dialog.getByLabel("Command").fill(process.execPath);
+  await dialog.getByRole("button", { name: "Add argument" }).click();
+  await dialog.getByLabel("Argument 1", { exact: true }).fill(stdioScript);
+  await dialog.getByRole("button", { name: "Add variable" }).click();
+  await dialog.getByLabel("Variable name 1", { exact: true }).fill("MCP_ENV_KEY");
+  await dialog.getByLabel("Variable value 1", { exact: true }).fill("mcp-ui-secret-value");
+  await dialog.getByLabel("Tool name 1", { exact: true }).fill("read");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "local-stdio", exact: true }).click();
+  await expect(dialog).toContainText("Local stdio");
+  await expect(dialog).toContainText("MCP_ENV_KEY=");
+  await expect(dialog).toContainText("••••••••");
+  await expect(dialog).not.toContainText("mcp-ui-secret-value");
+  await dialog.getByRole("button", { name: "Show value" }).click();
+  await expect(dialog).toContainText("mcp-ui-secret-value");
+  await dialog.getByRole("button", { name: "Hide value" }).click();
+  await expect(dialog).not.toContainText("mcp-ui-secret-value");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+
+  const call = await request(port, "POST", "/mcp/local-stdio", {
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: {
+      _meta: {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities": {},
+        "io.modelcontextprotocol/clientInfo": { name: "console-test", version: "1" },
+      },
+      name: "read", arguments: {},
+    },
+  }, {
+    key,
+    headers: {
+      Accept: "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": "tools/call",
+      "Mcp-Name": "read",
+    },
   });
+  expect(call.result.content[0].text).toBe("mcp-ui-secret-value");
+  await request(port, "DELETE", "/console/api/v1/mcps/local-stdio", undefined, { expect: 204 });
+}
+
+async function exerciseConsole(page: Page, port: number, origin: string, upstream: string, directory: string) {
+  const errors: string[] = [];
+  page.on("pageerror", error => { errors.push(String(error)); });
   await page.goto(origin + "/");
   await expect(page).toHaveURL(origin + "/console/");
   await expect(page.getByRole("heading", { name: "Connect to OpenLynx" })).toBeVisible();
@@ -422,12 +495,12 @@ async function exerciseConsole(page: Page, port: number, origin: string, upstrea
   await expect(page.getByText(origin + "/v1", { exact: true })).toBeVisible();
   await verifyLaunchNavigation(page, origin);
   const key = await test.step("Configure a provider, custom model and client credential", () => configureLlm(page, port, upstream));
+  await test.step("Configure and inspect a local stdio MCP server", () => manageStdioMcp(page, port, directory, key));
   await test.step("Refresh the provider catalog while an older read is pending", () => verifyCatalogRefresh(page, port, origin));
   await test.step("Inspect usage and load older requests", () => verifyRequestHistory(page, port, origin, upstream, key));
   await test.step("Create, rotate and delete client keys", () => manageClientKeys(page, port));
   await test.step("Edit model and provider destinations", () => verifyDestinationEdits(page, port, upstream));
   await test.step("Navigate and copy a key on mobile in Chinese", () => verifyMobileNavigation(page, key));
-  expect(mcpReads).toEqual([]);
   expect(errors).toEqual([]);
   return key;
 }
@@ -460,7 +533,7 @@ test("manage models, keys and logs, then prune history after a gateway restart",
       withConsole(directory, "console", database, async (port, origin) => {
         const page = await consolePage(context);
         try {
-          return await exerciseConsole(page, port, origin, upstream.url);
+          return await exerciseConsole(page, port, origin, upstream.url, directory);
         } finally {
           await page.close();
         }

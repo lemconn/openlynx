@@ -20,7 +20,7 @@ Choose **Add models** from either the **Models** or **Providers** tab. Under **F
 
 Under **Keys**, choose **Copy key** on the row you want, then paste it into your client. You can copy the same key again after restarting the gateway.
 
-To configure an MCP service, declare it in a YAML file or use the local `/console/api/v1/mcps` collection in SQLite mode. Clients connect at `/mcp/{id}` with their gateway key. **Settings** controls log retention for both workloads. Shortening the retention period removes older records and updates the totals. [MCP guide](rust-mcp.md)
+To configure an MCP service (either a remote Streamable HTTP upstream or a local `stdio` child process), manage it under the console's **MCP** page, declare it in a YAML file, or use `/console/api/v1/mcps` in SQLite mode. Clients connect at `/mcp/{id}` with their gateway key. **Settings** controls log retention for both workloads. Shortening the retention period removes older records and updates the totals. [MCP guide](rust-mcp.md)
 
 When editing a resource in the console, leave its credential blank to keep it for the same destination. Changing a provider ID or the scheme, host or port of a custom endpoint requires entering the key for that destination.
 
@@ -233,7 +233,7 @@ mcps:
     allowed_tools: [search, read]
 ```
 
-Point your MCP client at `http://127.0.0.1:19530/mcp/docs` and send the gateway client key in `Authorization: Bearer <key>`. The upstream Streamable HTTP `url` consists of an HTTP(S) scheme, host, optional port and path. Set `api_key` when the upstream requires a Bearer token, or omit it for an upstream that accepts unauthenticated requests. Each service requires a nonempty list of exact tool names. `tools/list` shows only those tools, and a `tools/call` outside the list returns HTTP 403. The gateway supports the stateless protocol revision `2026-07-28`. [MCP protocol and transport](rust-mcp.md)
+Point your MCP client at `http://127.0.0.1:19530/mcp/docs` and send the gateway client key in `Authorization: Bearer <key>`. Use `url` (with optional `api_key`) for remote Streamable HTTP upstreams, or `command` (with optional `args`, `env`, and `cwd`) for local `stdio` servers. Each service requires a nonempty list of exact tool names. `tools/list` shows only those tools, and a `tools/call` outside the list returns HTTP 403. The gateway supports the stateless protocol revision `2026-07-28`. [MCP protocol and transport](rust-mcp.md)
 
 ## Listener and capacity
 

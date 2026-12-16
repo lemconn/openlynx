@@ -131,7 +131,7 @@ pub fn edit(
             previous_id,
             value,
             |r| &r.id,
-            "Expected an MCP service with id, url, allowed_tools and an optional api_key.",
+            "Expected an MCP service with id, allowed_tools and either url (with optional api_key) or command (with optional args, env and cwd).",
         ),
         Kind::Keys => edit_key(state, previous_id, value, generate_key),
     }
@@ -166,7 +166,10 @@ fn edit_rows<T: Serialize + DeserializeOwned>(
             return Err(Error::InvalidResource("has_api_key must be a boolean."));
         }
         let old = serde_json::to_value(&rows[index]).map_err(|_| Error::Storage)?;
+        let switching_to_stdio = fields.contains_key("command")
+            || fields.get("transport").and_then(Value::as_str) == Some("stdio");
         if !fields.contains_key("api_key")
+            && !switching_to_stdio
             && let Some(key) = old.get("api_key").filter(|v| v.is_string())
         {
             fields.insert("api_key".into(), key.clone());

@@ -22,6 +22,7 @@ openlynx-authn = { path = "crates/openlynx-authn" }
 openlynx-limit = { path = "crates/openlynx-limit" }
 tokio.workspace = true
 tokio-util = { version = "0.7", features = ["rt"] }
+async-trait.workspace = true
 axum.workspace = true
 serde.workspace = true
 serde_json.workspace = true

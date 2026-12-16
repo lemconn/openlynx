@@ -17,6 +17,7 @@ pub(super) fn routes() -> Router {
         .route("/logs", get(index))
         .route("/models", get(index))
         .route("/models/providers", get(index))
+        .route("/mcps", get(index))
         .route("/keys", get(index))
         .route("/settings", get(index))
         .route("/assets/*name", get(asset))

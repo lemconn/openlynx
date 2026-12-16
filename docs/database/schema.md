@@ -1,8 +1,8 @@
 # OpenLynx SQLite schema
 
-## Personal SQLite gateway, schema version 1
+## Personal SQLite gateway, schema version 2
 
-`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates six SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 1`, and verifies the identity, tables and indexes on reopen. For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
+`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates six SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 2`, and verifies the identity, tables and indexes on reopen. Existing schema version 1 databases are upgraded in place to version 2 inside an exclusive transaction while preserving all rows. For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
 
 The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 
@@ -10,7 +10,7 @@ The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 |---|---|---|
 | `providers` | `api_key TEXT NOT NULL`, `api_base TEXT`, `name TEXT`, `apis TEXT` | Literal upstream key, complete custom primary endpoint, optional custom display name and optional JSON array of enabled wire APIs |
 | `models` | `api_base TEXT`, `api_key TEXT`, `alias TEXT`, `type TEXT` | Nullable complete endpoint and upstream key for a custom model, optional public client model alias and optional explicit model type (`chat`, `embedding` or `decision`) |
-| `mcps` | `url TEXT NOT NULL`, `api_key TEXT`, `allowed_tools TEXT NOT NULL` | Streamable HTTP endpoint, optional bearer token and a JSON array of permitted tool names |
+| `mcps` | `url TEXT`, `api_key TEXT`, `command TEXT`, `args TEXT`, `env TEXT`, `cwd TEXT`, `allowed_tools TEXT NOT NULL` | Either a Streamable HTTP endpoint (`url` + optional `api_key`) or a local `stdio` command (`command`, optional JSON array `args`, optional JSON object `env`, optional absolute `cwd`), plus a JSON array of permitted tool names |
 | `keys` | `secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)` | Client key value, available for copying in the local console |
 
 Built-in providers store NULL in `api_base`, `apis` and `name`. Custom providers authenticate using each selected protocol's standard credential header (`Authorization: Bearer` for OpenAI-compatible protocols and `systemone`, `x-api-key` for Messages, and `x-goog-api-key` for Generate Content, Interactions and Gemini Decisions), and may store a JSON array of wire API identifiers in `apis` (such as `["chat-completions","embeddings"]`) when multiple protocols share the same base URL. Models reference `providers.id`, so changing `providers.name` preserves their bindings.

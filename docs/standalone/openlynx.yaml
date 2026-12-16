@@ -12,6 +12,11 @@ mcps:
   - id: docs
     url: http://127.0.0.1:8000/mcp
     allowed_tools: [search]
+  # Local stdio example:
+  # - id: filesystem
+  #   command: npx
+  #   args: ["-y", "@modelcontextprotocol/server-filesystem", "/path/to/dir"]
+  #   allowed_tools: [read_file]
 
 keys:
   - id: local

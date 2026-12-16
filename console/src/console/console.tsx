@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Settings2, Sun,
+  FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Plug, Settings2, Sun,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "../lib/messages";
@@ -21,6 +21,7 @@ import "./console.css";
 const resourcePages: [string, ResourceKind][] = [
   ["models", "models"],
   ["models/providers", "providers"],
+  ["mcps", "mcps"],
   ["keys", "keys"],
 ];
 
@@ -100,6 +101,10 @@ function Workspace({
     queryKey: ["console", "list", "models"],
     queryFn: ({ signal }) => listResources("models", signal),
   });
+  const mcpsQuery = useQuery({
+    queryKey: ["console", "list", "mcps"],
+    queryFn: ({ signal }) => listResources("mcps", signal),
+  });
   const keysQuery = useQuery({
     queryKey: ["console", "list", "keys"],
     queryFn: ({ signal }) => listResources("keys", signal),
@@ -115,6 +120,7 @@ function Workspace({
   const titles: Record<string, string> = {
     "/models": c.models,
     "/models/providers": c.providers,
+    "/mcps": "MCP",
     "/keys": c.keys,
     "/logs": c.logs,
     "/settings": c.settings,
@@ -164,7 +170,7 @@ function Workspace({
       const key = event.key.toLowerCase();
       if (gPending.current) {
         gPending.current = false;
-        const map: Record<string, string> = { o: "/", m: "/models", k: "/keys", l: "/logs", s: "/settings" };
+        const map: Record<string, string> = { o: "/", m: "/models", p: "/mcps", k: "/keys", l: "/logs", s: "/settings" };
         if (map[key]) navigate(map[key]);
       } else if (key === "g") {
         gPending.current = true;
@@ -214,6 +220,14 @@ function Workspace({
           </NavLink>
           {modelsQuery.data !== undefined && (
             <span className="nav-count num" aria-hidden="true">{modelsQuery.data.length}</span>
+          )}
+        </div>
+        <div className="nav-row">
+          <NavLink to="/mcps" onClick={() => setMenuOpen(false)} title="MCP (G P)">
+            <Plug /><span className="nav-text">MCP</span>
+          </NavLink>
+          {mcpsQuery.data !== undefined && (
+            <span className="nav-count num" aria-hidden="true">{mcpsQuery.data.length}</span>
           )}
         </div>
         <div className="nav-row">

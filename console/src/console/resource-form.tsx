@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from "react";
 import { Eye, EyeOff, Plus, X } from "lucide-react";
-import type { ApiId, ModelWorkload, Resource, ResourceKind } from "./api";
+import type { ApiId, McpTransport, ModelWorkload, Resource, ResourceKind } from "./api";
 import type { Copy } from "./copy";
 import { EndpointField } from "./endpoint-field";
 import {
@@ -87,7 +87,16 @@ export function ResourceForm({
   const [apis, setApis] = useState<ApiId[]>(() => row?.apis?.length ? row.apis : [initialEndpoint.api]);
   const [secret, setSecret] = useState("");
   const [secretVisible, setSecretVisible] = useState(false);
+  const [mcpTransport, setMcpTransport] = useState<McpTransport>(() => (
+    row?.transport === "stdio" || Boolean(row?.command) ? "stdio" : "http"
+  ));
   const [url, setUrl] = useState(row?.url ?? "");
+  const [command, setCommand] = useState(row?.command ?? "");
+  const [mcpArgs, setMcpArgs] = useState<string[]>(row?.args ?? []);
+  const [cwd, setCwd] = useState(row?.cwd ?? "");
+  const [envEntries, setEnvEntries] = useState<{ key: string; value: string; visible: boolean }[]>(() => (
+    row?.env ? Object.entries(row.env).map(([key, value]) => ({ key, value, visible: false })) : []
+  ));
   const [tools, setTools] = useState(row?.allowed_tools ?? [""]);
   const [removeToken, setRemoveToken] = useState(false);
   const [keepQuery, setKeepQuery] = useState(true);
@@ -186,11 +195,24 @@ export function ResourceForm({
       else if (row?.apis?.length) body.apis = [];
     }
     if (kind === "mcps") {
-      body.url = url.trim();
+      body.transport = mcpTransport;
       body.allowed_tools = tools;
+      if (mcpTransport === "stdio") {
+        body.command = command.trim();
+        if (mcpArgs.length) body.args = mcpArgs;
+        if (cwd.trim()) body.cwd = cwd.trim();
+        const envObj: Record<string, string> = {};
+        for (const entry of envEntries) {
+          const key = entry.key.trim();
+          if (key) envObj[key] = entry.value;
+        }
+        if (Object.keys(envObj).length) body.env = envObj;
+      } else {
+        body.url = url.trim();
+      }
     }
-    if (kind === "mcps" && (clearToken || (row?.has_api_key && !keepCredential && !trimmedKey))) body.api_key = null;
-    else if ((kind === "providers" || kind === "mcps" || hasEndpoint) && trimmedKey) body.api_key = trimmedKey;
+    if (kind === "mcps" && mcpTransport === "http" && (clearToken || (row?.has_api_key && !keepCredential && !trimmedKey))) body.api_key = null;
+    else if ((kind === "providers" || (kind === "mcps" && mcpTransport === "http") || hasEndpoint) && trimmedKey) body.api_key = trimmedKey;
     onSave(body);
   }
 
@@ -370,10 +392,101 @@ export function ResourceForm({
 
         {kind === "mcps" && (
           <>
-            <label>
-              {c.upstreamUrl}
-              <input type="url" required value={url} onChange={e => setUrl(e.target.value)} spellCheck={false} />
-            </label>
+            <Select
+              label={c.transport}
+              value={mcpTransport}
+              onChange={value => setMcpTransport(value as McpTransport)}
+              options={[
+                { value: "http", label: c.transportHttp },
+                { value: "stdio", label: c.transportStdio },
+              ]}
+            />
+            {mcpTransport === "http" ? (
+              <label>
+                {c.upstreamUrl}
+                <input type="url" required value={url} onChange={e => setUrl(e.target.value)} spellCheck={false} />
+              </label>
+            ) : (
+              <>
+                <label>
+                  {c.command}
+                  <input value={command} required placeholder="npx" onChange={e => setCommand(e.target.value)} spellCheck={false} />
+                </label>
+                <fieldset className="tool-fields">
+                  <legend>{c.arguments}</legend>
+                  {mcpArgs.map((arg, i) => (
+                    <div className="tool-entry" key={i}>
+                      <input
+                        value={arg}
+                        aria-label={c.argumentItem.replace("{n}", String(i + 1))}
+                        spellCheck={false}
+                        onChange={e => setMcpArgs(mcpArgs.map((old, n) => n === i ? e.target.value : old))}
+                      />
+                      <button
+                        className="icon-button"
+                        type="button"
+                        aria-label={c.removeArgument.replace("{n}", String(i + 1))}
+                        onClick={() => setMcpArgs(mcpArgs.filter((_, n) => n !== i))}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                  ))}
+                  <button className="button sm" type="button" onClick={() => setMcpArgs([...mcpArgs, ""])}>
+                    <Plus />{c.addArgument}
+                  </button>
+                </fieldset>
+                <label>
+                  {c.workingDir}
+                  <input value={cwd} placeholder="/path/to/workspace" onChange={e => setCwd(e.target.value)} spellCheck={false} />
+                  <small>{c.workingDirHint}</small>
+                </label>
+                <fieldset className="tool-fields">
+                  <legend>{c.envVars}</legend>
+                  {envEntries.map((entry, i) => (
+                    <div className="tool-entry" key={i} style={{ display: "grid", gridTemplateColumns: "1fr 1fr auto", gap: 6, alignItems: "center" }}>
+                      <input
+                        required
+                        placeholder="ENV_NAME"
+                        value={entry.key}
+                        aria-label={c.envKey.replace("{n}", String(i + 1))}
+                        spellCheck={false}
+                        onChange={e => setEnvEntries(envEntries.map((old, n) => n === i ? { ...old, key: e.target.value } : old))}
+                      />
+                      <div className="secret-control">
+                        <input
+                          type={entry.visible ? "text" : "password"}
+                          autoComplete="new-password"
+                          value={entry.value}
+                          aria-label={c.envValue.replace("{n}", String(i + 1))}
+                          onChange={e => setEnvEntries(envEntries.map((old, n) => n === i ? { ...old, value: e.target.value } : old))}
+                        />
+                        <button
+                          type="button"
+                          className="secret-toggle"
+                          aria-label={entry.visible ? c.hideValue : c.showValue}
+                          title={entry.visible ? c.hideValue : c.showValue}
+                          onClick={() => setEnvEntries(envEntries.map((old, n) => n === i ? { ...old, visible: !old.visible } : old))}
+                        >
+                          {entry.visible ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                        </button>
+                      </div>
+                      <button
+                        className="icon-button"
+                        type="button"
+                        aria-label={c.removeEnvVar.replace("{n}", String(i + 1))}
+                        onClick={() => setEnvEntries(envEntries.filter((_, n) => n !== i))}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                  ))}
+                  <button className="button sm" type="button" onClick={() => setEnvEntries([...envEntries, { key: "", value: "", visible: true }])}>
+                    <Plus />{c.addEnvVar}
+                  </button>
+                </fieldset>
+              </>
+            )}
             <fieldset className="tool-fields">
               <legend>{c.allowedTools}</legend>
               {tools.map((toolName, i) => (
@@ -404,7 +517,7 @@ export function ResourceForm({
           </>
         )}
 
-        {(kind === "providers" || kind === "mcps" || hasEndpoint) && (
+        {(kind === "providers" || (kind === "mcps" && mcpTransport === "http") || hasEndpoint) && (
           <div className="field-group">
             <label htmlFor={keyInputId}>{kind === "mcps" ? c.token : c.upstreamKey}</label>
             <div className="secret-control">
@@ -439,7 +552,7 @@ export function ResourceForm({
           </div>
         )}
 
-        {kind === "mcps" && keepCredential && (
+        {kind === "mcps" && mcpTransport === "http" && keepCredential && (
           <label className="checkbox">
             <input type="checkbox" checked={removeToken} onChange={e => setRemoveToken(e.target.checked)} />
             {c.removeToken}

@@ -169,7 +169,7 @@ fn personal_mcp_services_share_client_keys_and_keep_their_own_tools() {
         assert!(compiled.keys.authenticate("test-upstream").is_err());
         let services = compiled.mcp.servers;
         let search = &services["search"];
-        assert_eq!(search.url, "https://tools.example/mcp");
+        assert_eq!(search.url.as_deref(), Some("https://tools.example/mcp"));
         assert_eq!(search.bearer_token.as_deref(), Some("test-upstream"));
         assert_eq!(search.allowed_tools, ["find"]);
         assert_eq!(search.subjects, [subject.id.as_str()]);
@@ -737,8 +737,13 @@ fn stored_ids_fit_in_console_item_paths() {
     stored.providers.clear();
     stored.mcps.push(Mcp {
         id: "..".into(),
-        url: "https://example.test/mcp".into(),
+        transport: None,
+        url: Some("https://example.test/mcp".into()),
         api_key: None,
+        command: None,
+        args: Vec::new(),
+        env: Default::default(),
+        cwd: None,
         allowed_tools: vec!["find".into()],
     });
     assert_console_error(&stored, "2048 bytes");
@@ -801,8 +806,13 @@ fn stored_routes_use_literal_values_and_share_the_local_identity() {
     });
     stored.mcps.push(Mcp {
         id: "docs".into(),
-        url: "https://example.test/mcp".into(),
+        transport: None,
+        url: Some("https://example.test/mcp".into()),
         api_key: Some("env.MCP_KEY".into()),
+        command: None,
+        args: Vec::new(),
+        env: Default::default(),
+        cwd: None,
         allowed_tools: vec!["env.TOOL".into()],
     });
     let compiled = stored.compile().unwrap();
@@ -823,7 +833,11 @@ fn stored_routes_use_literal_values_and_share_the_local_identity() {
     for secret in ["env.MCP_KEY", "env.PROVIDER_KEY"] {
         assert!(compiled.keys.authenticate(secret).is_err());
     }
-    stored.mcps[0].url.push_str("?token=private-marker");
+    stored.mcps[0]
+        .url
+        .as_mut()
+        .unwrap()
+        .push_str("?token=private-marker");
     assert_console_error(&stored, "URL");
     stored.mcps.clear();
     stored.providers.clear();
@@ -904,4 +918,73 @@ models:
             .is_err()
         );
     }
+}
+
+#[test]
+fn stdio_mcps_compile_from_yaml_with_env_expansion_and_reject_mixed_transports() {
+    let cwd = std::env::temp_dir().to_string_lossy().into_owned();
+    let compiled = Config::from_yaml_with(
+        &format!(
+            "mcps:
+  - id: fs
+    command: npx
+    args: ['-y', '@modelcontextprotocol/server-filesystem', env.FS_ROOT]
+    cwd: '{cwd}'
+    env:
+      GITHUB_TOKEN: env.GH_SECRET
+      LOG_LEVEL: info
+    allowed_tools: [read_file]"
+        ),
+        |name| match name {
+            "FS_ROOT" => Some("/tmp/workspace".into()),
+            "GH_SECRET" => Some("ghp_secret_marker".into()),
+            _ => None,
+        },
+    )
+    .unwrap()
+    .compile(|| Ok("client-key".into()))
+    .unwrap();
+    let server = &compiled.mcp.servers["fs"];
+    assert_eq!(server.transport, openlynx_mcp::config::Transport::Stdio);
+    assert_eq!(server.command.as_deref(), Some("npx"));
+    assert_eq!(
+        server.args,
+        [
+            "-y",
+            "@modelcontextprotocol/server-filesystem",
+            "/tmp/workspace"
+        ]
+    );
+    assert_eq!(server.cwd.as_deref(), Some(cwd.as_str()));
+    assert_eq!(
+        server.env.get("GITHUB_TOKEN").map(String::as_str),
+        Some("ghp_secret_marker")
+    );
+    assert_eq!(
+        server.env.get("LOG_LEVEL").map(String::as_str),
+        Some("info")
+    );
+
+    for bad_yaml in [
+        "mcps: [{id: bad, url: 'https://example.test/mcp', command: npx, allowed_tools: [a]}]",
+        "mcps: [{id: bad, transport: stdio, command: npx, api_key: tok, allowed_tools: [a]}]",
+        "mcps: [{id: bad, transport: http, command: npx, allowed_tools: [a]}]",
+        "mcps: [{id: bad, command: npx, cwd: relative/dir, allowed_tools: [a]}]",
+    ] {
+        assert!(load(bad_yaml).is_err(), "accepted {bad_yaml}");
+    }
+
+    let mut stored = stored_gateway();
+    stored.mcps.push(Mcp {
+        id: "bad-stdio".into(),
+        transport: Some(openlynx_config::gateway::McpTransport::Stdio),
+        url: None,
+        api_key: None,
+        command: Some("npx".into()),
+        args: Vec::new(),
+        env: Default::default(),
+        cwd: Some("relative/dir".into()),
+        allowed_tools: vec!["read".into()],
+    });
+    assert_console_error(&stored, "absolute path");
 }

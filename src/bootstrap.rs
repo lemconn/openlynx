@@ -1,10 +1,32 @@
 use crate::gateway::GatewayRuntime;
-use openlynx_kernel::{Candidate, Context, Host};
+use async_trait::async_trait;
+use openlynx_kernel::{Candidate, Component, Context, Host, Lifecycle};
 use openlynx_limit::ConcurrencyLimit;
 use openlynx_llm::{Runtime as LlmRuntime, runtime::SharedResources};
+use openlynx_mcp::StdioLifecycle;
 use std::{sync::Arc, time::Duration};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
+
+struct McpStdioComponent(StdioLifecycle);
+
+#[async_trait]
+impl Lifecycle for McpStdioComponent {
+    async fn start(&mut self, _context: &Context) -> Result<(), String> {
+        self.0.activate();
+        Ok(())
+    }
+
+    fn begin_stop(&mut self) {
+        self.0.begin_stop();
+    }
+
+    async fn wait_stopped(&mut self, context: &Context) -> Result<(), String> {
+        self.0
+            .wait_stopped(context.deadline, context.cancellation.clone())
+            .await
+    }
+}
 
 /// Process-owned state shared across every active gateway generation.
 pub(crate) struct Application {
@@ -18,21 +40,35 @@ impl Application {
             llm: Default::default(),
         })
     }
-    pub(crate) fn runtime(
+    pub(crate) fn candidate(
         &self,
+        version: impl Into<String>,
         compiled: openlynx_config::gateway::Compiled,
-    ) -> anyhow::Result<GatewayRuntime> {
+    ) -> anyhow::Result<Candidate<GatewayRuntime>> {
         let keys = Arc::new(compiled.keys);
-        Ok(GatewayRuntime {
-            llm: LlmRuntime::with_policies(
-                compiled.llm,
-                keys.clone(),
-                self.concurrency.clone(),
-                compiled.options,
-                self.llm.clone(),
-                compiled.llm_policies,
-            )?,
-            mcp: openlynx_mcp::Runtime::new(compiled.mcp, keys, self.concurrency.clone())?,
+        let mcp = openlynx_mcp::Runtime::new(compiled.mcp, keys.clone(), self.concurrency.clone())?;
+        let components = mcp
+            .stdio_workers()
+            .into_iter()
+            .map(|worker| Component {
+                id: format!("mcp/stdio/{}", worker.id()),
+                after: Vec::new(),
+                lifecycle: Box::new(McpStdioComponent(worker)),
+            })
+            .collect();
+        let llm = LlmRuntime::with_policies(
+            compiled.llm,
+            keys,
+            self.concurrency.clone(),
+            compiled.options,
+            self.llm.clone(),
+            compiled.llm_policies,
+        )?;
+        Ok(Candidate {
+            version: version.into(),
+            fingerprint: None,
+            value: GatewayRuntime { llm, mcp },
+            components,
         })
     }
 }

@@ -1,4 +1,4 @@
-use openlynx_config::gateway::{MAX_CONFIG_BYTES, Mcp, Model, Provider};
+use openlynx_config::gateway::{MAX_CONFIG_BYTES, Mcp, McpTransport, Model, Provider};
 use openlynx_control::personal::{
     Store,
     activity::{LogEntry, LogKind, Settings},
@@ -45,7 +45,7 @@ async fn default_key_survives_restart_under_exclusive_ownership() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, 2);
     let (id, saved): (String, String) = sqlx::query_as("SELECT id, secret FROM keys")
         .fetch_one(&mut db)
         .await
@@ -91,7 +91,8 @@ async fn one_owner_holds_an_existing_wal_database() {
 async fn mismatched_schema_versions_and_columns_fail_closed_without_modifying_the_file() {
     for damage in [
         "PRAGMA user_version = 0",
-        "PRAGMA user_version = 2",
+        "PRAGMA user_version = 1",
+        "PRAGMA user_version = 3",
         "PRAGMA user_version = 7",
         "PRAGMA user_version = 99",
         "ALTER TABLE settings ADD COLUMN other TEXT",
@@ -511,8 +512,13 @@ async fn all_resources_roundtrip_and_invalid_replacement_keeps_the_previous_stat
     });
     state.mcps.push(Mcp {
         id: "tools".into(),
-        url: "https://example.test/mcp".into(),
+        transport: Some(McpTransport::Http),
+        url: Some("https://example.test/mcp".into()),
         api_key: Some("upstream-mcp-secret".into()),
+        command: None,
+        args: Vec::new(),
+        env: Default::default(),
+        cwd: None,
         allowed_tools: vec!["search".into(), "list".into()],
     });
     state.keys.insert("secondary".into(), "second-key".into());
@@ -562,7 +568,7 @@ async fn valid_empty_key_table_reissues_once_but_corrupt_resources_remain_untouc
     store.close().await.unwrap();
 
     let mut db = connect(&path).await;
-    sqlx::raw_sql("DELETE FROM keys; INSERT INTO mcps VALUES ('broken', 'https://example.test/mcp', NULL, 'not JSON');")
+    sqlx::raw_sql("DELETE FROM keys; INSERT INTO mcps (id, url, api_key, allowed_tools) VALUES ('broken', 'https://example.test/mcp', NULL, 'not JSON');")
         .execute(&mut db).await.unwrap();
     db.close().await.unwrap();
     let before = std::fs::read(&path).unwrap();
@@ -1079,7 +1085,7 @@ async fn decision_providers_and_models_persist_without_schema_bump() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, 2);
     db.close().await.unwrap();
 
     let mut reopened = Store::open(&path, || unreachable!()).await.unwrap();
@@ -1107,4 +1113,79 @@ async fn decision_providers_and_models_persist_without_schema_bump() {
         "gemini-decisions"
     );
     reopened.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn v1_database_upgrades_in_place_to_v2_and_persists_stdio_mcps() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v1.db");
+    std::fs::write(&path, []).unwrap();
+    let mut db = connect(&path).await;
+    for sql in [
+        "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
+        "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
+        "CREATE TABLE mcps (\n    id TEXT PRIMARY KEY, url TEXT NOT NULL, api_key TEXT, allowed_tools TEXT NOT NULL\n) STRICT",
+        "CREATE TABLE keys (\n    id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)\n) STRICT",
+        "CREATE TABLE logs (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    kind TEXT NOT NULL CHECK (kind IN ('llm', 'mcp')),\n    timestamp_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),\n    status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 65535), outcome TEXT NOT NULL,\n    model TEXT, protocol TEXT, usage_state TEXT,\n    input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),\n    total_tokens INTEGER CHECK (total_tokens >= 0), service TEXT, method TEXT, tool TEXT\n) STRICT",
+        "CREATE TABLE settings (\n    id INTEGER PRIMARY KEY CHECK (id = 1),\n    log_retention_days INTEGER NOT NULL DEFAULT 7 CHECK (log_retention_days BETWEEN 1 AND 4294967295),\n    console_password_hash TEXT\n) STRICT",
+        "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
+        "CREATE INDEX logs_kind_id ON logs(kind, id)",
+        "INSERT INTO keys (id, secret) VALUES ('default', 'sk-v1-key')",
+        "INSERT INTO mcps (id, url, api_key, allowed_tools) VALUES ('remote', 'https://example.test/mcp', 'v1-tok', '[\"search\"]')",
+        "INSERT INTO settings (id, log_retention_days) VALUES (1, 14)",
+        "PRAGMA application_id = 0x4f4c5958",
+        "PRAGMA user_version = 1",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    db.close().await.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let mut store = Store::open(&path, || unreachable!()).await.unwrap();
+    let mut loaded = store.load().await.unwrap();
+    assert_eq!(loaded.keys["default"], "sk-v1-key");
+    assert_eq!(loaded.mcps.len(), 1);
+    assert_eq!(loaded.mcps[0].id, "remote");
+    assert_eq!(loaded.mcps[0].transport, Some(McpTransport::Http));
+    assert_eq!(
+        loaded.mcps[0].url.as_deref(),
+        Some("https://example.test/mcp")
+    );
+    assert_eq!(loaded.mcps[0].api_key.as_deref(), Some("v1-tok"));
+
+    let cwd = std::env::temp_dir().to_string_lossy().into_owned();
+    loaded.mcps.push(Mcp {
+        id: "local_fs".into(),
+        transport: Some(McpTransport::Stdio),
+        url: None,
+        api_key: None,
+        command: Some("npx".into()),
+        args: vec![
+            "-y".into(),
+            "@modelcontextprotocol/server-filesystem".into(),
+        ],
+        env: [("TOKEN".into(), "secret-val".into())].into(),
+        cwd: Some(cwd.clone()),
+        allowed_tools: vec!["read_file".into()],
+    });
+    store.save(&loaded).await.unwrap();
+    store.close().await.unwrap();
+
+    let before = std::fs::read(&path).unwrap();
+    let mut reopened = Store::open_existing(&path).await.unwrap();
+    let reloaded = reopened.load().await.unwrap();
+    assert_eq!(reloaded.mcps.len(), 2);
+    assert_eq!(reloaded.mcps[1].transport, Some(McpTransport::Stdio));
+    assert_eq!(reloaded.mcps[1].command.as_deref(), Some("npx"));
+    assert_eq!(
+        reloaded.mcps[1].env.get("TOKEN").map(String::as_str),
+        Some("secret-val")
+    );
+    assert_eq!(reloaded.mcps[1].cwd.as_deref(), Some(cwd.as_str()));
+    reopened.close().await.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), before);
 }
