@@ -1,6 +1,6 @@
 import type { ApiId, CatalogModel, CatalogProvider, ModelWorkload, Resource, ResourceKind } from "./api";
 import type { Copy } from "./copy";
-import { detectProtocol, resolveProviderEndpoints } from "./provider-endpoints";
+import { detectProtocol, protocolDisplayName, resolveProviderEndpoints } from "./provider-endpoints";
 
 export function modelName(id: string) {
   const slash = id.indexOf("/");
@@ -149,6 +149,39 @@ export function modelCapabilitiesList(model: CatalogModel | undefined, c: Copy):
   return tags;
 }
 
+export interface ModelSpecTag {
+  label: string;
+  mono?: boolean;
+}
+
+export type ModelRowSpec =
+  | { kind: "endpoint"; url: string }
+  | { kind: "tags"; tags: ModelSpecTag[] };
+
+export function resolveModelRowSpec(row: Resource, providers: ProviderOption[], c: Copy): ModelRowSpec {
+  if (row.api_base) {
+    return { kind: "endpoint", url: row.api_base };
+  }
+  const { provider, name } = modelName(row.id);
+  const providerOption = providers.find(p => p.id === provider);
+  const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
+  const catalogModel = providerOption?.catalog?.models.find(m => m.id === lookup);
+  if (catalogModel) {
+    const tags: ModelSpecTag[] = [];
+    const ctx = formatContextLimit(catalogModel.context);
+    if (ctx) tags.push({ label: ctx, mono: true });
+    if (catalogModel.reasoning) tags.push({ label: c.capReasoning });
+    if (catalogModel.vision) tags.push({ label: c.capVision });
+    if (catalogModel.tools) tags.push({ label: c.capTools });
+    if (tags.length > 0) return { kind: "tags", tags };
+  }
+  const workload = resolveModelWorkload(row, providers);
+  const allApis = providerOption ? providerProtocols(providerOption) : (["chat-completions"] as ApiId[]);
+  const matching = allApis.filter(api => apiWorkload(api) === workload);
+  const apis = matching.length ? matching : allApis;
+  return { kind: "tags", tags: apis.map(api => ({ label: protocolDisplayName(api) })) };
+}
+
 export function viewResource(kind: ResourceKind, row: Resource, providers: ProviderOption[], c: Copy): ResourceView {
   if (kind === "models") {
     const { provider, name } = modelName(row.id);
@@ -168,7 +201,7 @@ export function viewResource(kind: ResourceKind, row: Resource, providers: Provi
       [c.modelType, workloadLabel],
       [c.source, source],
       [c.upstreamEndpoint, row.api_base ?? c.inherited],
-      [c.upstreamKey, custom ? c.configured : c.inherited],
+      [c.upstreamKey, custom ? c.configured : (providerOption?.credential ? c.inherited : c.needsKeyBadge)],
     ];
     if (caps.length) details.push([c.capabilities, caps]);
     return { title, subtitle: row.id, columns: [workloadLabel, row.api_base ?? c.inherited], details };

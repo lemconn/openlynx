@@ -954,3 +954,75 @@ test("password setup, rotation, revocation and removal synchronize two console t
       verifyConsoleLogin(context, port, origin));
   });
 });
+
+test("models list filters by workload, shows capabilities, connects keys inline, and supports row actions", async ({ page }) => {
+  await withTempDir("console-models-list", directory =>
+    withConsole(directory, "models-list", join(directory, "gateway.db"), async (port, origin) => {
+      await request(port, "POST", "/console/api/v1/providers", {
+        id: "openai", api_key: "fixture-openai-key",
+      }, { expect: 201 });
+      await request(port, "POST", "/console/api/v1/providers", {
+        id: "typesafe", api_key: "fixture-typesafe-key",
+      }, { expect: 201 });
+      await request(port, "POST", "/console/api/v1/models", {
+        id: "openai/gpt-4o-mini",
+      }, { expect: 201 });
+      await request(port, "POST", "/console/api/v1/models", {
+        id: "typesafe/jev-latest", type: "decision",
+      }, { expect: 201 });
+      await request(port, "POST", "/console/api/v1/models", {
+        id: "custom-chat", api_base: "https://lab.example/v1/chat/completions", api_key: "fixture-custom-key",
+      }, { expect: 201 });
+
+      await page.goto(origin + "/console/models");
+      await expect(page.getByRole("table")).toHaveCount(1);
+      await expect(page.getByRole("columnheader", { name: "Model name" })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Provider" })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Type" })).toBeVisible();
+      await expect(page.getByRole("columnheader", { name: "Capabilities" })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "OpenAI", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "TypeSafe", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "Custom", exact: true })).toBeVisible();
+      const filters = page.getByRole("group", { name: "Type" });
+      await expect(filters).toBeVisible();
+      await expect(filters.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+      await expect(filters.getByRole("button", { name: "All" })).toContainText("3");
+      await expect(filters.getByRole("button", { name: "Chat" })).toContainText("2");
+      await expect(filters.getByRole("button", { name: "Embedding" })).toContainText("0");
+      await expect(filters.getByRole("button", { name: "Decision" })).toContainText("1");
+
+      await expect(page.getByRole("cell", { name: "64K" })).toContainText("Vision");
+      await expect(page.getByText("From provider", { exact: true })).toHaveCount(0);
+
+      await filters.getByRole("button", { name: "Decision" }).click();
+      await expect(filters.getByRole("button", { name: "Decision" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "jev-latest", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "gpt-4o-mini", exact: true })).toHaveCount(0);
+
+      await filters.getByRole("button", { name: "Embedding" }).click();
+      await expect(page.getByText("No matches", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "Reset filters", exact: true }).click();
+      await expect(filters.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByRole("button", { name: "gpt-4o-mini", exact: true })).toBeVisible();
+
+      const dialog = page.getByRole("dialog");
+      await page.getByRole("button", { name: "Edit jev-latest", exact: true }).click();
+      await dialog.getByLabel("Model name", { exact: true }).fill("jev-alias");
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "jev-alias", exact: true })).toBeVisible();
+
+      await page.getByRole("button", { name: "Delete jev-alias", exact: true }).click();
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "jev-alias", exact: true })).toBeVisible();
+
+      await page.getByRole("button", { name: "Delete jev-alias", exact: true }).click();
+      await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "jev-alias", exact: true })).toHaveCount(0);
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    }));
+});
