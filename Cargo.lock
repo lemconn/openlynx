@@ -1314,8 +1314,8 @@ dependencies = [
  "openlynx-control",
  "openlynx-kernel",
  "openlynx-limit",
- "openlynx-llm",
  "openlynx-mcp",
+ "openlynx-model",
  "openlynx-provider",
  "rand 0.8.6",
  "reqwest 0.12.28",
@@ -1361,13 +1361,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "openlynx-codec"
+version = "2.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "openlynx-protocol",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "url",
+]
+
+[[package]]
 name = "openlynx-config"
 version = "2.1.0"
 dependencies = [
  "anyhow",
  "openlynx-authn",
- "openlynx-llm",
  "openlynx-mcp",
+ "openlynx-model",
  "openlynx-provider",
  "serde",
  "serde_json",
@@ -1410,32 +1422,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "openlynx-llm"
-version = "2.1.0"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "bytes",
- "futures",
- "openlynx-authn",
- "openlynx-authz",
- "openlynx-balance",
- "openlynx-limit",
- "openlynx-protocol",
- "percent-encoding",
- "rand 0.8.6",
- "reqwest 0.12.28",
- "serde",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-util",
- "tracing",
- "tracing-subscriber",
- "url",
-]
-
-[[package]]
 name = "openlynx-mcp"
 version = "2.1.0"
 dependencies = [
@@ -1460,6 +1446,32 @@ dependencies = [
  "tokio-util",
  "tower",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "openlynx-model"
+version = "2.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "futures",
+ "openlynx-authn",
+ "openlynx-authz",
+ "openlynx-balance",
+ "openlynx-codec",
+ "openlynx-limit",
+ "openlynx-protocol",
+ "percent-encoding",
+ "rand 0.8.6",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 

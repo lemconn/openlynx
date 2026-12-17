@@ -1,6 +1,6 @@
 # 请求日志与用量
 
-SQLite 模式下，Logs 页面和 `/console/api/v1/logs` 显示网关数据请求的最终记录。流式请求以交付结束、断开、超时或出错为终点。响应头已经发出时，HTTP 状态仍可能是 200，因此判断流是否完整要同时查看 `outcome`。[工作负载观察器接线](../../src/personal/logs.rs) · [LLM 交付测试](../../crates/openlynx-llm/tests/observation_runtime.rs)
+SQLite 模式下，Logs 页面和 `/console/api/v1/logs` 显示网关数据请求的最终记录。流式请求以交付结束、断开、超时或出错为终点。响应头已经发出时，HTTP 状态仍可能是 200，因此判断流是否完整要同时查看 `outcome`。[工作负载观察器接线](../../src/personal/logs.rs) · [LLM 交付测试](../../crates/openlynx-model/tests/observation_runtime.rs)
 
 | 记录 | 内容 |
 |---|---|
@@ -12,7 +12,7 @@ SQLite 模式下，Logs 页面和 `/console/api/v1/logs` 显示网关数据请�
 
 ## 用量与保留期
 
-`usage_state` 区分 `complete`、`partial`、`missing`、`not_attempted` 和 `invalid`。中断请求可保留上游已经报告的用量。零 token 是一个有效数值。未知或无效的计数使用空值，连续 SSE 帧中重复的累计计数只结算一次。[用量观察器](../../crates/openlynx-llm/src/observation.rs)
+`usage_state` 区分 `complete`、`partial`、`missing`、`not_attempted` 和 `invalid`。中断请求可保留上游已经报告的用量。零 token 是一个有效数值。未知或无效的计数使用空值，连续 SSE 帧中重复的累计计数只结算一次。[用量观察器](../../crates/openlynx-model/src/observation.rs)
 
 `GET /console/api/v1/logs/summary` 在当前保留窗口内统计请求数、有已知总用量的请求数及已知 token 总数。列表和摘要均支持 `kind=llm` 或 `kind=mcp`。没有已知用量或总和超出 SQLite 整数范围时，摘要的 `total_tokens` 为 `null`。[存储与聚合测试](../../crates/openlynx-control/tests/personal.rs)
 

@@ -7,7 +7,7 @@ use axum::{
     routing::get,
 };
 use openlynx_config::gateway::Compiled;
-use openlynx_llm::{Workload, runtime::paths};
+use openlynx_model::{Workload, runtime::paths};
 use serde::Serialize;
 use std::{
     collections::BTreeMap,

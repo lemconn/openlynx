@@ -25,7 +25,7 @@ SQLite 首次启动时将生成的客户端密钥保存在数据库中。文件�
 | `openlynx-config` | 校验 YAML、单模型及数据库配置，生成 LLM、MCP 运行配置和客户端认证表 |
 | `openlynx-control` | 资源编辑、SQLite 文件所有权、事务、密码校验值、日志与设置 |
 | `openlynx-provider` | 内置厂商的端点、密钥规则与离线模型目录 |
-| `openlynx-llm`、`openlynx-protocol` | LLM 执行、类型化中间表示和协议适配，以及线协议类型与有界 SSE 解析 |
+| `openlynx-model`、`openlynx-codec`、`openlynx-protocol` | 模型数据面执行与原生直通、按负载分立的中立 IR 与星型协议编解码，以及线协议类型与有界 SSE 解析 |
 | `openlynx-mcp` | MCP Streamable HTTP 入口、工具允许列表、上游调用与交付 |
 | `openlynx-authn`、`openlynx-authz` | 客户端凭证匹配、出站认证参数以及身份对资源的操作授权 |
 | `openlynx-limit`、`openlynx-balance` | 并发准入、用量窗口和上游选择算法，供工作负载运行时调用 |

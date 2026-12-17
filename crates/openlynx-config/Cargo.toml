@@ -10,7 +10,7 @@ repository.workspace = true
 anyhow.workspace = true
 openlynx-provider = { path = "../openlynx-provider" }
 openlynx-mcp = { path = "../openlynx-mcp" }
-openlynx-llm = { path = "../openlynx-llm" }
+openlynx-model = { path = "../openlynx-model" }
 openlynx-authn = { path = "../openlynx-authn" }
 serde.workspace = true
 serde_json.workspace = true

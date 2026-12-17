@@ -16,7 +16,7 @@ openlynx-control = { path = "crates/openlynx-control" }
 openlynx-kernel = { path = "crates/openlynx-kernel" }
 openlynx-config = { path = "crates/openlynx-config" }
 openlynx-provider = { path = "crates/openlynx-provider" }
-openlynx-llm = { path = "crates/openlynx-llm" }
+openlynx-model = { path = "crates/openlynx-model" }
 openlynx-mcp = { path = "crates/openlynx-mcp" }
 openlynx-authn = { path = "crates/openlynx-authn" }
 openlynx-limit = { path = "crates/openlynx-limit" }
@@ -55,12 +55,13 @@ members = [
     "crates/openlynx-authn",
     "crates/openlynx-authz",
     "crates/openlynx-balance",
+    "crates/openlynx-codec",
     "crates/openlynx-config",
     "crates/openlynx-control",
     "crates/openlynx-kernel",
     "crates/openlynx-limit",
-    "crates/openlynx-llm",
     "crates/openlynx-mcp",
+    "crates/openlynx-model",
     "crates/openlynx-protocol",
     "crates/openlynx-provider",
 ]

@@ -48,7 +48,7 @@ fn minimal_custom_gateway_uses_one_target_and_a_separate_client_key() {
     let provider = &config.llm.providers[&model.backends[0].provider];
     assert_eq!(
         provider.endpoints[0].api(),
-        openlynx_llm::config::Api::Messages
+        openlynx_model::config::Api::Messages
     );
     assert_eq!(provider.base_url, "http://localhost:4321");
     assert_eq!(
@@ -71,7 +71,7 @@ models: [{id: local-lab/alpha}, {id: local-lab/team/beta}]",
     let provider = &config.llm.providers["local-lab"];
     assert_eq!(
         provider.endpoints[0].api(),
-        openlynx_llm::config::Api::Messages
+        openlynx_model::config::Api::Messages
     );
     assert_eq!(provider.api_key.as_deref(), Some("test-upstream"));
     assert_eq!(
@@ -292,7 +292,7 @@ fn explicit_upstream_urls_reject_credentials_fragments_and_incomplete_paths() {
         "https://example.test/v1beta/models/m:streamGenerateContent",
         "https://example.test/v1beta/models/m:generateContent?%61lt=sse",
     ] {
-        let err = openlynx_llm::config::EndpointPath::split_url(url)
+        let err = openlynx_model::config::EndpointPath::split_url(url)
             .err()
             .expect("invalid URL");
         assert!(!err.to_string().contains("private"));
@@ -439,7 +439,7 @@ fn quick_model_errors_reject_invalid_sources_and_never_substitute_a_different_ke
 
 #[test]
 fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
-    use openlynx_llm::Workload::{Chat, Decision, Embedding};
+    use openlynx_model::Workload::{Chat, Decision, Embedding};
     for provider in openlynx_provider::PROVIDERS {
         let variable = provider.key_env.expect("built-in provider key_env");
         let id = format!("{}/future-model", provider.id);
@@ -492,11 +492,11 @@ models:
     assert_eq!(compiled.llm.models["custom-embed"].workload, Embedding);
     assert_eq!(
         compiled.llm.models["gpt-5.2-pro"].backends[0].apis,
-        vec![openlynx_llm::config::Api::Responses]
+        vec![openlynx_model::config::Api::Responses]
     );
     assert_eq!(
         compiled.llm.models["gpt-5-search-api"].backends[0].apis,
-        vec![openlynx_llm::config::Api::ChatCompletions]
+        vec![openlynx_model::config::Api::ChatCompletions]
     );
     assert_eq!(compiled.llm.models["gpt-6-luna"].workload, Chat);
     assert_eq!(compiled.llm.models["luna-decision"].workload, Decision);
@@ -522,11 +522,11 @@ models:
     let vendor_endpoints = &compiled.llm.providers["vendor"].endpoints;
     assert_eq!(
         vendor_endpoints[0].api(),
-        openlynx_llm::config::Api::SystemOne
+        openlynx_model::config::Api::SystemOne
     );
     assert_eq!(
         vendor_endpoints[1].api(),
-        openlynx_llm::config::Api::ChatCompletions
+        openlynx_model::config::Api::ChatCompletions
     );
 
     // Conflicting explicit type on Anthropic, inline endpoint, or decision on chat endpoint fails
@@ -584,11 +584,11 @@ models:
     );
     assert_eq!(
         compiled.llm.models["chat-model"].workload,
-        openlynx_llm::Workload::Chat
+        openlynx_model::Workload::Chat
     );
     assert_eq!(
         compiled.llm.models["embed-model"].workload,
-        openlynx_llm::Workload::Embedding
+        openlynx_model::Workload::Embedding
     );
 
     // Primary api must match api_base and duplicates are rejected

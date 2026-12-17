@@ -18,7 +18,7 @@ impl Recorder {
                 Arc::new(move |log| db.record(mcp_entry(log)));
             request.extensions_mut().insert(callback);
         } else {
-            let callback: openlynx_llm::observation::RequestObserver =
+            let callback: openlynx_model::observation::RequestObserver =
                 Arc::new(move |log| db.record(llm_entry(log)));
             request.extensions_mut().insert(callback);
         }
@@ -58,7 +58,7 @@ fn entry(kind: LogKind, duration_ms: u64, status: u16, outcome: &str) -> LogEntr
     }
 }
 
-fn llm_entry(log: openlynx_llm::observation::RequestLog) -> LogEntry {
+fn llm_entry(log: openlynx_model::observation::RequestLog) -> LogEntry {
     let mut row = entry(LogKind::Llm, log.duration_ms, log.status, log.outcome);
     row.model = log.model;
     row.protocol = Some(log.protocol.to_owned());
