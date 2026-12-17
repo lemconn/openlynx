@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2, Check, ChevronRight, Copy as CopyIcon, ExternalLink, Eye, EyeOff, Grid2X2, KeyRound, Plug, Plus, Search,
+  Building2, Check, ChevronRight, Copy as CopyIcon, ExternalLink, Eye, EyeOff, Grid2X2, KeyRound, Pencil, Plug, Plus, Search, Trash2,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import {
   catalogKey, deleteResource, getCatalog, getKeySecret, listResources, saveResource,
-  type Resource, type ResourceKind,
+  type ModelWorkload, type Resource, type ResourceKind,
 } from "./api";
 import type { Copy } from "./copy";
 import { AddModels, type SelectedModelItem } from "./add-models";
@@ -17,7 +17,7 @@ import { ProviderKeyForm } from "./provider-key-form";
 import { ProviderTile } from "./provider-logo";
 import { QueryError } from "./request-logs";
 import {
-  isGeneratedCustomId, modelName, providerOptions, resolveModelWorkload, viewResource, type ProviderOption,
+  modelName, providerOptions, resolveModelRowSpec, resolveModelWorkload, viewResource, type ProviderOption,
 } from "./resource-fields";
 import { ResourceForm } from "./resource-form";
 import { useToast } from "./toast-context";
@@ -26,8 +26,9 @@ type Selection =
   | { mode: "create" }
   | { mode: "createProvider" }
   | { mode: "addModels"; providerId?: string }
-  | { mode: "connect"; provider: ProviderOption }
-  | { mode: "detail" | "edit" | "delete" | "rotate"; row: Resource }
+  | { mode: "connect"; provider: ProviderOption; fromModels?: boolean }
+  | { mode: "detail" | "edit" | "rotate"; row: Resource }
+  | { mode: "delete"; row: Resource; fromDetail?: boolean }
   | { mode: "copy"; row: Resource; secret: string };
 
 async function copyClientKey(id: string, signal: AbortSignal) {
@@ -51,6 +52,7 @@ export function Resources({ kind, c }: {
   kind: ResourceKind; c: Copy;
 }) {
   const [search, setSearch] = useState("");
+  const [workloadFilter, setWorkloadFilter] = useState<"all" | ModelWorkload>("all");
   const [selection, select] = useState<Selection | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -95,7 +97,32 @@ export function Resources({ kind, c }: {
   const credentials = kind === "providers" ? rows : related.data ?? [];
   const providers = modelSection ? providerOptions(catalog.data ?? [], credentials, models) : [];
   const term = search.trim().toLowerCase();
-  const entries = kind === "providers" ? [] : rows
+  const modelSearchEntries = kind === "models"
+    ? rows.map(row => {
+      const view = viewResource(kind, row, providers, c);
+      const workload = resolveModelWorkload(row, providers);
+      const spec = resolveModelRowSpec(row, providers, c);
+      const ns = modelName(row.id).provider;
+      const providerName = providers.find(p => p.id === ns)?.name ?? ns;
+      return { row, view, workload, spec, providerName };
+    }).filter(({ row, view, workload, spec, providerName }) => {
+      if (!term) return true;
+      const specTokens = spec.kind === "endpoint" ? [spec.url] : spec.tags.map(t => t.label);
+      return [row.id, row.alias ?? "", view.title, providerName, workload, ...view.columns, ...specTokens]
+        .flat()
+        .some(value => value.toLowerCase().includes(term));
+    })
+    : [];
+  const workloadCounts = {
+    all: modelSearchEntries.length,
+    chat: modelSearchEntries.filter(entry => entry.workload === "chat").length,
+    embedding: modelSearchEntries.filter(entry => entry.workload === "embedding").length,
+    decision: modelSearchEntries.filter(entry => entry.workload === "decision").length,
+  };
+  const filteredModels = workloadFilter === "all"
+    ? modelSearchEntries
+    : modelSearchEntries.filter(entry => entry.workload === workloadFilter);
+  const entries = kind === "providers" || kind === "models" ? [] : rows
     .map(row => ({ row, view: viewResource(kind, row, providers, c) }))
     .filter(({ row, view }) => !term || [row.id, row.alias ?? "", view.title, ...view.columns].flat().some(value => value.toLowerCase().includes(term)));
   const row = selection && "row" in selection ? selection.row : undefined;
@@ -169,8 +196,8 @@ export function Resources({ kind, c }: {
     }, c.saved, false);
   }
 
-  function connectProvider(id: string, api_key: string) {
-    return write(() => createResource("providers", { id, api_key }), undefined, false);
+  function connectProvider(id: string, api_key: string, closeOnSave = false) {
+    return write(() => createResource("providers", { id, api_key }), closeOnSave ? c.keySaved : undefined, closeOnSave);
   }
 
   async function batchAddModels(items: SelectedModelItem[]) {
@@ -191,17 +218,6 @@ export function Resources({ kind, c }: {
     }
     return <span className="tile" aria-hidden="true"><KeyRound /></span>;
   }
-
-  // Group models by provider namespace for structured workstation view
-  const modelGroups = kind === "models"
-    ? Array.from(entries.reduce((map, entry) => {
-      const ns = modelName(entry.row.id).provider;
-      const bucket = map.get(ns) ?? [];
-      bucket.push(entry);
-      map.set(ns, bucket);
-      return map;
-    }, new Map<string, typeof entries>()).entries())
-    : [];
 
   const dialogLayout: DialogLayout = selection?.mode === "addModels"
     ? "picker"
@@ -270,6 +286,27 @@ export function Resources({ kind, c }: {
             onChange={e => setSearch(e.target.value)}
           />
         </label>
+        {kind === "models" && (
+          <div className="filters" role="group" aria-label={c.modelType}>
+            {([
+              ["all", c.allWorkloads, workloadCounts.all],
+              ["chat", c.typeChat, workloadCounts.chat],
+              ["embedding", c.typeEmbedding, workloadCounts.embedding],
+              ["decision", c.typeDecision, workloadCounts.decision],
+            ] as const).map(([id, label, total]) => (
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                aria-pressed={workloadFilter === id}
+                onClick={() => setWorkloadFilter(id)}
+              >
+                <span>{label}</span>
+                <span className="tab-count num" aria-hidden="true">{total}</span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {error && !selection && <p role="alert" className="form-error" style={{ marginBottom: 14 }}>{error}</p>}
@@ -288,111 +325,120 @@ export function Resources({ kind, c }: {
           onBrowse={providerId => open({ mode: "addModels", providerId })}
           onManage={targetRow => open({ mode: "detail", row: targetRow })}
         />
-      ) : kind === "models" && entries.length > 0 ? (
-        <div className="group-stack">
-          {modelGroups.map(([ns, groupEntries]) => {
-            const isCustom = ns === "openlynx";
-            const providerInfo = providers.find(p => p.id === ns);
-            const groupTitle = isCustom ? c.noModelsInGroup : (providerInfo?.name ?? ns);
-            const credential = providerInfo?.credential;
-            const showNsSubtitle = Boolean(credential?.api_base && !isGeneratedCustomId(ns) && groupTitle !== ns);
-            return (
-              <div key={ns} className="group-card">
-                <div className="group-head">
-                  <ProviderTile
-                    provider={credential?.api_base ? groupTitle : ns}
-                    kind={isCustom || credential?.api_base ? "custom" : "model"}
-                  />
-                  <div>
-                    <h2>{groupTitle}</h2>
-                    <small>
-                      {(groupEntries.length === 1 ? c.modelCountOne : c.modelsCount).replace("{n}", String(groupEntries.length))}
-                      {showNsSubtitle && ` · ${ns}`}
-                    </small>
-                  </div>
-                  <div className="group-right">
-                    {!isCustom && (
-                      <span className={"chip " + (credential ? "ok" : "warn")}>
-                        <i />{credential ? c.configured : c.needsKeyBadge}
-                      </span>
-                    )}
-                    {!isCustom && (
-                      <button
-                        type="button"
-                        className="icon-button sm"
-                        aria-label={c.addModelsFor(groupTitle)}
-                        title={c.addModelsFor(groupTitle)}
-                        onClick={() => open({ mode: "addModels", providerId: ns })}
-                      >
-                        <Plus />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div className="table-scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>{c.publicName}</th>
-                        <th className="secondary-col">{c.modelType}</th>
-                        <th className="optional-col">{c.upstreamEndpoint}</th>
-                        <th><span className="visually-hidden">{c.details}</span></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {groupEntries.map(({ row: itemRow, view }) => {
-                        const upstream = modelName(itemRow.id).name;
-                        const hasAlias = Boolean(itemRow.alias && itemRow.alias !== upstream);
-                        return (
-                          <tr key={itemRow.id} onClick={() => open({ mode: "detail", row: itemRow })}>
-                            <td>
-                              <div className="cell-inline">
-                                <button
-                                  type="button"
-                                  className="target"
-                                  aria-label={view.title}
-                                  onClick={e => { e.stopPropagation(); open({ mode: "detail", row: itemRow }); }}
-                                >
-                                  <span>
-                                    <strong className="mono">{view.title}</strong>
-                                    {hasAlias && <small>→ {upstream}</small>}
-                                  </span>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="icon-button sm row-copy"
-                                  aria-label={c.copyName}
-                                  title={c.copyName}
-                                  onClick={e => {
-                                    e.stopPropagation();
-                                    navigator.clipboard?.writeText(view.title).then(() => {
-                                      setCopiedModel(itemRow.id);
-                                      notify(c.copiedModel);
-                                    }).catch(() => {});
-                                  }}
-                                >
-                                  {copiedModel === itemRow.id ? <Check /> : <CopyIcon />}
-                                </button>
-                              </div>
-                            </td>
-                            <td className="secondary-col">
-                              <span className="chip">{view.columns[0]}</span>
-                            </td>
-                            <td className="optional-col">
-                              <span className="mono" style={{ color: "var(--text-2)", fontSize: "12.5px" }}>
-                                {typeof view.columns[1] === "string" ? view.columns[1] : "—"}
-                              </span>
-                            </td>
-                            <td><ChevronRight aria-hidden="true" /></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            );
-          })}
+      ) : kind === "models" && filteredModels.length > 0 ? (
+        <div className="panel">
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>{c.publicName}</th>
+                  <th className="secondary-col">{c.provider}</th>
+                  <th className="secondary-col">{c.modelType}</th>
+                  <th className="optional-col">{c.modelSpecs}</th>
+                  <th className="actions-col"><span className="visually-hidden">{c.details}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredModels.map(({ row: itemRow, view, spec, providerName }) => {
+                  const { provider: ns, name: upstream } = modelName(itemRow.id);
+                  const isCustom = ns === "openlynx";
+                  const providerInfo = providers.find(p => p.id === ns);
+                  const credential = providerInfo?.credential;
+                  const hasAlias = Boolean(itemRow.alias && itemRow.alias !== upstream);
+                  return (
+                    <tr key={itemRow.id} onClick={() => open({ mode: "detail", row: itemRow })}>
+                      <td>
+                        <div className="cell-inline">
+                          <button
+                            type="button"
+                            className="target"
+                            aria-label={view.title}
+                            onClick={e => { e.stopPropagation(); open({ mode: "detail", row: itemRow }); }}
+                          >
+                            <span>
+                              <strong className="mono">{view.title}</strong>
+                              {hasAlias && <small>→ {upstream}</small>}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button sm row-copy"
+                            aria-label={c.copyName}
+                            title={c.copyName}
+                            onClick={e => {
+                              e.stopPropagation();
+                              navigator.clipboard?.writeText(view.title).then(() => {
+                                setCopiedModel(itemRow.id);
+                                notify(c.copiedModel);
+                              }).catch(() => {});
+                            }}
+                          >
+                            {copiedModel === itemRow.id ? <Check /> : <CopyIcon />}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="secondary-col">
+                        <div className="provider-cell">
+                          <ProviderTile
+                            provider={isCustom ? "openlynx" : (credential?.api_base ? providerName : ns)}
+                            kind={isCustom || credential?.api_base ? "custom" : "model"}
+                            size="sm"
+                          />
+                          <span className="provider-cell-name">{isCustom ? c.custom : providerName}</span>
+                          {!isCustom && !credential && providerInfo?.catalog && (
+                            <button
+                              type="button"
+                              className="chip warn chip-action"
+                              onClick={e => { e.stopPropagation(); open({ mode: "connect", provider: providerInfo, fromModels: true }); }}
+                            >
+                              <i />{c.needsKeyBadge}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="secondary-col">
+                        <span className="chip">{view.columns[0]}</span>
+                      </td>
+                      <td className="optional-col">
+                        {spec.kind === "endpoint" ? (
+                          <span className="mono model-endpoint">{spec.url}</span>
+                        ) : (
+                          <div className="model-tags">
+                            {spec.tags.map(tag => (
+                              <span key={tag.label} className={tag.mono ? "tag mono" : "tag"}>{tag.label}</span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td className="actions-col">
+                        <div className="row-actions">
+                          <button
+                            type="button"
+                            className="icon-button sm row-action"
+                            aria-label={c.editItem(view.title)}
+                            title={c.edit}
+                            onClick={e => { e.stopPropagation(); open({ mode: "edit", row: itemRow }); }}
+                          >
+                            <Pencil />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-button sm row-action danger"
+                            aria-label={c.removeItem(view.title)}
+                            title={c.remove}
+                            onClick={e => { e.stopPropagation(); open({ mode: "delete", row: itemRow, fromDetail: false }); }}
+                          >
+                            <Trash2 />
+                          </button>
+                          <ChevronRight aria-hidden="true" className="row-chevron" />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : (
         <div className="panel">
@@ -461,9 +507,18 @@ export function Resources({ kind, c }: {
           ) : (
             <div className="feedback">
               <config.icon />
-              <strong>{term ? c.noResults : c.noResources}</strong>
-              {term ? (
-                <button type="button" className="button sm" onClick={() => setSearch("")}>{c.clearSearch}</button>
+              <strong>{term || (kind === "models" && workloadFilter !== "all") ? c.noResults : c.noResources}</strong>
+              {term || (kind === "models" && workloadFilter !== "all") ? (
+                <button
+                  type="button"
+                  className="button sm"
+                  onClick={() => {
+                    setSearch("");
+                    setWorkloadFilter("all");
+                  }}
+                >
+                  {kind === "models" && workloadFilter !== "all" ? c.resetFilters : c.clearSearch}
+                </button>
               ) : kind === "models" ? (
                 <button type="button" className="button primary sm" onClick={() => open({ mode: "addModels" })}>
                   <Plus />{c.addModels}
@@ -524,7 +579,12 @@ export function Resources({ kind, c }: {
                     </a>
                   </div>
                 )}
-                <ProviderKeyForm c={c} busy={busy} onSave={key => void connectProvider(selection.provider.id, key)} onCancel={() => open(null)} />
+                <ProviderKeyForm
+                  c={c}
+                  busy={busy}
+                  onSave={key => void connectProvider(selection.provider.id, key, Boolean(selection.fromModels))}
+                  onCancel={() => open(null)}
+                />
               </>
             )
           )}
@@ -691,7 +751,7 @@ export function Resources({ kind, c }: {
                 {kind === "keys" && (
                   <button type="button" className="button" onClick={() => open({ mode: "rotate", row: selection.row })}>{c.rotate}</button>
                 )}
-                <button type="button" className="button danger" onClick={() => open({ mode: "delete", row: selection.row })}>{c.remove}</button>
+                <button type="button" className="button danger" onClick={() => open({ mode: "delete", row: selection.row, fromDetail: true })}>{c.remove}</button>
               </div>
             </>
           )}
@@ -713,7 +773,16 @@ export function Resources({ kind, c }: {
                 >
                   {selection.mode === "delete" ? c.remove : c.rotate}
                 </button>
-                <button type="button" className="button" disabled={busy} onClick={() => open({ mode: "detail", row: selection.row })}>
+                <button
+                  type="button"
+                  className="button"
+                  disabled={busy}
+                  onClick={() =>
+                    selection.mode === "delete" && !selection.fromDetail
+                      ? open(null)
+                      : open({ mode: "detail", row: selection.row })
+                  }
+                >
                   {c.cancel}
                 </button>
               </div>

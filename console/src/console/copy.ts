@@ -72,9 +72,6 @@ const en = {
   copyName: "Copy name",
   copyEndpointShort: "Copy",
   toolsCount: "{n} tools",
-  modelCountOne: "{n} model",
-  modelsCount: "{n} models",
-  noModelsInGroup: "Custom endpoints",
   providerName: "Name",
   baseUrl: "Base URL",
   apiProtocol: "API",
@@ -95,6 +92,9 @@ const en = {
   capEmbedding: "Embedding",
   capDecision: "Decision",
   capabilities: "Capabilities",
+  allWorkloads: "All",
+  resetFilters: "Reset filters",
+  modelSpecs: "Capabilities",
 };
 
 export type Copy = typeof en;
@@ -169,9 +169,6 @@ const zh: Copy = {
   copyName: "复制名称",
   copyEndpointShort: "复制",
   toolsCount: "{n} 个工具",
-  modelCountOne: "{n} 个模型",
-  modelsCount: "{n} 个模型",
-  noModelsInGroup: "自定义端点",
   providerName: "名称",
   baseUrl: "Base URL",
   apiProtocol: "API",
@@ -192,6 +189,9 @@ const zh: Copy = {
   capEmbedding: "向量",
   capDecision: "决策",
   capabilities: "模型能力",
+  allWorkloads: "全部",
+  resetFilters: "重置筛选",
+  modelSpecs: "能力与协议",
 };
 
 export const copy: Record<Locale, Copy> = { "en-US": en, "zh-CN": zh };
