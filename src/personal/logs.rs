@@ -18,8 +18,8 @@ impl Recorder {
                 Arc::new(move |log| db.record(mcp_entry(log)));
             request.extensions_mut().insert(callback);
         } else {
-            let callback: openlynx_llm::observation::RequestObserver =
-                Arc::new(move |log| db.record(llm_entry(log)));
+            let callback: openlynx_model::observation::RequestObserver =
+                Arc::new(move |log| db.record(model_entry(log)));
             request.extensions_mut().insert(callback);
         }
     }
@@ -28,7 +28,7 @@ impl Recorder {
         let record = if crate::gateway::is_mcp_path(path) {
             entry(LogKind::Mcp, 0, 503, "error")
         } else {
-            let mut record = entry(LogKind::Llm, 0, 503, "error");
+            let mut record = entry(LogKind::Model, 0, 503, "error");
             record.usage_state = Some("not_attempted".into());
             record
         };
@@ -58,8 +58,8 @@ fn entry(kind: LogKind, duration_ms: u64, status: u16, outcome: &str) -> LogEntr
     }
 }
 
-fn llm_entry(log: openlynx_llm::observation::RequestLog) -> LogEntry {
-    let mut row = entry(LogKind::Llm, log.duration_ms, log.status, log.outcome);
+fn model_entry(log: openlynx_model::observation::RequestLog) -> LogEntry {
+    let mut row = entry(LogKind::Model, log.duration_ms, log.status, log.outcome);
     row.model = log.model;
     row.protocol = Some(log.protocol.to_owned());
     let tokens = [log.input_tokens, log.output_tokens, log.total_tokens]

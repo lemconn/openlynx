@@ -2,7 +2,7 @@ export interface RequestLog {
   id: number;
   timestamp_ms: number;
   duration_ms: number;
-  kind: "llm";
+  kind: "model";
   status: number;
   outcome: string;
   model: string | null;
@@ -178,14 +178,14 @@ export async function getResources(signal: AbortSignal) {
 }
 
 export function getLogs(limit: number, before: number | undefined, signal: AbortSignal) {
-  const params = new URLSearchParams({ kind: "llm", limit: String(limit) });
+  const params = new URLSearchParams({ kind: "model", limit: String(limit) });
   if (before !== undefined) params.set("before", String(before));
   return read<RequestLog[]>("logs?" + params, signal);
 }
 
 export async function getActivity(signal: AbortSignal) {
   const [summary, settings, recent] = await Promise.all([
-    read<Summary>("logs/summary?kind=llm", signal),
+    read<Summary>("logs/summary?kind=model", signal),
     getSettings(signal),
     getLogs(4, undefined, signal),
   ]);

@@ -15,7 +15,7 @@ use sqlx::{
 use std::{collections::BTreeMap, fs, io, path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x4f4c5958; // OLYX
-const VERSION: i64 = 2;
+const VERSION: i64 = 3;
 const SCHEMA_V1: [&str; 8] = [
     "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
     "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
@@ -42,7 +42,7 @@ const SCHEMA_V1: [&str; 8] = [
     "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
     "CREATE INDEX logs_kind_id ON logs(kind, id)",
 ];
-const SCHEMA: [&str; 8] = [
+const SCHEMA_V2: [&str; 8] = [
     SCHEMA_V1[0],
     SCHEMA_V1[1],
     "CREATE TABLE mcps (
@@ -58,6 +58,24 @@ const SCHEMA: [&str; 8] = [
     SCHEMA_V1[5],
     SCHEMA_V1[6],
     SCHEMA_V1[7],
+];
+const SCHEMA: [&str; 8] = [
+    SCHEMA_V2[0],
+    SCHEMA_V2[1],
+    SCHEMA_V2[2],
+    SCHEMA_V2[3],
+    "CREATE TABLE logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('model', 'mcp')),
+    timestamp_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
+    status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 65535), outcome TEXT NOT NULL,
+    model TEXT, protocol TEXT, usage_state TEXT,
+    input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),
+    total_tokens INTEGER CHECK (total_tokens >= 0), service TEXT, method TEXT, tool TEXT
+) STRICT",
+    SCHEMA_V2[5],
+    SCHEMA_V2[6],
+    SCHEMA_V2[7],
 ];
 
 pub struct Store {
@@ -279,7 +297,7 @@ fn private_metadata(path: &Path) -> io::Result<fs::Metadata> {
 async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error> {
     // Full replacement must never discard an unknown column or rely on a missing constraint.
     let query = sqlx::query_as(
-        "SELECT application_id, user_version, objects, matched_v1, matched_v2
+        "SELECT application_id, user_version, objects, matched_v1, matched_v2, matched_v3
          FROM pragma_application_id(), pragma_user_version(), (
             SELECT count(*) AS objects,
                 count(*) FILTER (
@@ -289,26 +307,36 @@ async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error>
                 count(*) FILTER (
                     WHERE (type = 'table' AND sql IN (?9, ?10, ?11, ?12, ?13, ?14))
                        OR (type = 'index' AND sql IN (?15, ?16))
-                ) AS matched_v2
+                ) AS matched_v2,
+                count(*) FILTER (
+                    WHERE (type = 'table' AND sql IN (?17, ?18, ?19, ?20, ?21, ?22))
+                       OR (type = 'index' AND sql IN (?23, ?24))
+                ) AS matched_v3
             FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
          )",
     );
-    let identity: (i64, i64, i64, i64, i64) = SCHEMA_V1
+    let identity: (i64, i64, i64, i64, i64, i64) = SCHEMA_V1
         .iter()
+        .chain(SCHEMA_V2.iter())
         .chain(SCHEMA.iter())
         .fold(query, |query, ddl| query.bind(*ddl))
         .fetch_one(db)
         .await
         .map_err(|_| Error::Schema)?;
     match identity {
-        (0, 0, 0, 0, 0) => Ok(None),
-        (APPLICATION_ID, 1, objects, matched_v1, _)
+        (0, 0, 0, 0, 0, 0) => Ok(None),
+        (APPLICATION_ID, 1, objects, matched_v1, _, _)
             if objects == SCHEMA_V1.len() as i64 && matched_v1 == objects =>
         {
             Ok(Some(1))
         }
-        (APPLICATION_ID, VERSION, objects, _, matched_v2)
-            if objects == SCHEMA.len() as i64 && matched_v2 == objects =>
+        (APPLICATION_ID, 2, objects, _, matched_v2, _)
+            if objects == SCHEMA_V2.len() as i64 && matched_v2 == objects =>
+        {
+            Ok(Some(2))
+        }
+        (APPLICATION_ID, VERSION, objects, _, _, matched_v3)
+            if objects == SCHEMA.len() as i64 && matched_v3 == objects =>
         {
             Ok(Some(VERSION))
         }
@@ -316,9 +344,7 @@ async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error>
     }
 }
 
-async fn upgrade_v1_to_v2(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
-    password::read(tx).await?;
-    check_size_budget(tx, false).await?;
+async fn upgrade_mcps_v1_to_v2(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
     let rows: Vec<(String, String, Option<String>, String)> =
         sqlx::query_as("SELECT id, url, api_key, allowed_tools FROM mcps ORDER BY rowid")
             .fetch_all(&mut **tx)
@@ -346,6 +372,77 @@ async fn upgrade_v1_to_v2(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error>
         .await
         .map_err(|_| Error::Storage)?;
     }
+    Ok(())
+}
+
+async fn upgrade_logs_to_v3(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
+    let has_sequence: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'sqlite_sequence'",
+    )
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|_| Error::Schema)?;
+    let old_seq: Option<i64> = if has_sequence > 0 {
+        sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'logs'")
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|_| Error::Schema)?
+    } else {
+        None
+    };
+
+    for sql in [
+        "DROP INDEX logs_timestamp",
+        "DROP INDEX logs_kind_id",
+        "ALTER TABLE logs RENAME TO logs_old",
+        SCHEMA[4],
+        "INSERT INTO logs (
+            id, kind, timestamp_ms, duration_ms, status, outcome,
+            model, protocol, usage_state, input_tokens, output_tokens, total_tokens,
+            service, method, tool
+        )
+        SELECT
+            id,
+            CASE kind WHEN 'llm' THEN 'model' ELSE kind END,
+            timestamp_ms, duration_ms, status, outcome,
+            model, protocol, usage_state, input_tokens, output_tokens, total_tokens,
+            service, method, tool
+        FROM logs_old
+        ORDER BY id",
+        "DROP TABLE logs_old",
+    ] {
+        sqlx::query(sql)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+    }
+
+    if let Some(seq) = old_seq {
+        let updated =
+            sqlx::query("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'logs'")
+                .bind(seq)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+        if updated.rows_affected() == 0 {
+            sqlx::query("INSERT INTO sqlite_sequence (name, seq) VALUES ('logs', ?)")
+                .bind(seq)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+        }
+    }
+
+    for sql in [SCHEMA[6], SCHEMA[7]] {
+        sqlx::query(sql)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+    }
+    Ok(())
+}
+
+async fn finalize_upgrade(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
     sqlx::query(&format!("PRAGMA user_version = {VERSION}"))
         .execute(&mut **tx)
         .await
@@ -388,7 +485,17 @@ async fn initialize(
             }
         }
         Some(1) => {
-            upgrade_v1_to_v2(&mut tx).await?;
+            password::read(&mut tx).await?;
+            check_size_budget(&mut tx, false).await?;
+            upgrade_mcps_v1_to_v2(&mut tx).await?;
+            upgrade_logs_to_v3(&mut tx).await?;
+            finalize_upgrade(&mut tx).await?;
+        }
+        Some(2) => {
+            password::read(&mut tx).await?;
+            check_size_budget(&mut tx, true).await?;
+            upgrade_logs_to_v3(&mut tx).await?;
+            finalize_upgrade(&mut tx).await?;
         }
         Some(VERSION) => {
             password::read(&mut tx).await?;
@@ -702,7 +809,7 @@ mod tests {
             .unwrap();
         sqlx::query(
             "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome)
-             VALUES ('llm', unixepoch('now', '-2 days') * 1000, 12, 200, 'success')",
+             VALUES ('model', unixepoch('now', '-2 days') * 1000, 12, 200, 'success')",
         )
         .execute(&mut store.db)
         .await

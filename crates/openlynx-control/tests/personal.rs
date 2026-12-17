@@ -45,7 +45,7 @@ async fn default_key_survives_restart_under_exclusive_ownership() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
     let (id, saved): (String, String) = sqlx::query_as("SELECT id, secret FROM keys")
         .fetch_one(&mut db)
         .await
@@ -92,7 +92,8 @@ async fn mismatched_schema_versions_and_columns_fail_closed_without_modifying_th
     for damage in [
         "PRAGMA user_version = 0",
         "PRAGMA user_version = 1",
-        "PRAGMA user_version = 3",
+        "PRAGMA user_version = 2",
+        "PRAGMA user_version = 4",
         "PRAGMA user_version = 7",
         "PRAGMA user_version = 99",
         "ALTER TABLE settings ADD COLUMN other TEXT",
@@ -333,7 +334,7 @@ async fn maintenance_open_requires_an_idle_initialized_database_and_preserves_ro
     let mut db = connect(&path).await;
     sqlx::query(
         "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome)
-                 VALUES ('llm', 0, 0, 200, 'success')",
+                 VALUES ('model', 0, 0, 200, 'success')",
     )
     .execute(&mut db)
     .await
@@ -691,6 +692,7 @@ async fn foreign_database_and_future_schema_are_untouched() {
         "VACUUM;",
         "PRAGMA application_id = 7;",
         "PRAGMA user_version = 3;",
+        "PRAGMA application_id = 0x4f4c5958; PRAGMA user_version = 4;",
         "PRAGMA application_id = 0x4f4c5958; PRAGMA user_version = 99;",
         "PRAGMA application_id = 0x4f4c5958; PRAGMA user_version = 1; CREATE TABLE keep_me (value TEXT);",
     ] {
@@ -795,9 +797,9 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
-fn llm(timestamp_ms: i64) -> LogEntry {
+fn model_log(timestamp_ms: i64) -> LogEntry {
     LogEntry {
-        kind: LogKind::Llm,
+        kind: LogKind::Model,
         timestamp_ms,
         duration_ms: 32,
         status: 200,
@@ -823,7 +825,7 @@ async fn activity_pages_filter_by_kind_and_keep_resource_saves_independent() {
     let unknown = LogEntry {
         status: 0,
         outcome: "cancelled".into(),
-        ..llm(now)
+        ..model_log(now)
     };
     let mcp = LogEntry {
         kind: LogKind::Mcp,
@@ -846,7 +848,7 @@ async fn activity_pages_filter_by_kind_and_keep_resource_saves_independent() {
         input_tokens: Some(2),
         output_tokens: Some(1),
         total_tokens: Some(3),
-        ..llm(now)
+        ..model_log(now)
     };
     for entry in [&unknown, &mcp, &known] {
         store.append_log(entry).await.unwrap();
@@ -861,7 +863,7 @@ async fn activity_pages_filter_by_kind_and_keep_resource_saves_independent() {
     assert_eq!(last.len(), 1);
     assert_eq!(last[0].entry, unknown);
     let serialized = serde_json::to_value(&last[0]).unwrap();
-    assert_eq!(serialized["kind"], "llm");
+    assert_eq!(serialized["kind"], "model");
     assert_eq!(serialized["id"], last[0].id);
     assert_eq!(
         serialized.get("total_tokens"),
@@ -869,7 +871,7 @@ async fn activity_pages_filter_by_kind_and_keep_resource_saves_independent() {
     );
     assert_eq!(
         store
-            .logs(Some(LogKind::Llm), Some(first[0].id), 1)
+            .logs(Some(LogKind::Model), Some(first[0].id), 1)
             .await
             .unwrap(),
         last
@@ -905,7 +907,10 @@ async fn retention_controls_reads_and_physically_prunes_on_update_maintenance_an
     let now = now_ms();
     assert_eq!(store.settings().await.unwrap().log_retention_days, 7);
     for age in [0, 2, 8] {
-        store.append_log(&llm(now - age * DAY_MS)).await.unwrap();
+        store
+            .append_log(&model_log(now - age * DAY_MS))
+            .await
+            .unwrap();
     }
     assert_eq!(store.logs(None, None, 20).await.unwrap().len(), 2);
     assert_eq!(store.log_summary(None).await.unwrap().requests, 2);
@@ -941,7 +946,10 @@ async fn retention_controls_reads_and_physically_prunes_on_update_maintenance_an
         .unwrap();
     assert_eq!(store.logs(None, None, 20).await.unwrap().len(), 1);
     store.set_settings(short).await.unwrap();
-    store.append_log(&llm(now - 2 * DAY_MS)).await.unwrap();
+    store
+        .append_log(&model_log(now - 2 * DAY_MS))
+        .await
+        .unwrap();
     store.prune_logs().await.unwrap();
     store
         .set_settings(Settings {
@@ -961,7 +969,7 @@ async fn retention_controls_reads_and_physically_prunes_on_update_maintenance_an
     let mut store = Store::open(&path, || panic!("key is durable"))
         .await
         .unwrap();
-    store.append_log(&llm(now)).await.unwrap();
+    store.append_log(&model_log(now)).await.unwrap();
     assert!(store.logs(None, None, 1).await.unwrap()[0].id > recent_id);
     store.close().await.unwrap();
     let mut db = connect(&path).await;
@@ -978,9 +986,9 @@ async fn summaries_distinguish_unknown_zero_and_overflowing_usage() {
     let mut store = Store::open(&dir.path().join("gateway.db"), || "key".into())
         .await
         .unwrap();
-    let unknown = llm(now_ms());
+    let unknown = model_log(now_ms());
     for previous in [0, 1] {
-        let summary = store.log_summary(Some(LogKind::Llm)).await.unwrap();
+        let summary = store.log_summary(Some(LogKind::Model)).await.unwrap();
         assert_eq!(summary.requests, previous);
         assert_eq!(summary.requests_with_usage, 0);
         assert_eq!(summary.total_tokens, None);
@@ -1085,7 +1093,7 @@ async fn decision_providers_and_models_persist_without_schema_bump() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 2);
+    assert_eq!(version, 3);
     db.close().await.unwrap();
 
     let mut reopened = Store::open(&path, || unreachable!()).await.unwrap();
@@ -1116,10 +1124,11 @@ async fn decision_providers_and_models_persist_without_schema_bump() {
 }
 
 #[tokio::test]
-async fn v1_database_upgrades_in_place_to_v2_and_persists_stdio_mcps() {
+async fn v1_database_upgrades_in_place_to_v3_migrating_mcps_and_logs() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("v1.db");
     std::fs::write(&path, []).unwrap();
+    let now = now_ms();
     let mut db = connect(&path).await;
     for sql in [
         "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
@@ -1133,6 +1142,38 @@ async fn v1_database_upgrades_in_place_to_v2_and_persists_stdio_mcps() {
         "INSERT INTO keys (id, secret) VALUES ('default', 'sk-v1-key')",
         "INSERT INTO mcps (id, url, api_key, allowed_tools) VALUES ('remote', 'https://example.test/mcp', 'v1-tok', '[\"search\"]')",
         "INSERT INTO settings (id, log_retention_days) VALUES (1, 14)",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, model, protocol, usage_state, input_tokens, output_tokens, total_tokens)
+         VALUES ('llm', ?, 25, 200, 'complete', 'gpt-4.1-mini', 'chat-completions', 'complete', 3, 4, 7)",
+    )
+    .bind(now)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, service, method, tool)
+         VALUES ('mcp', ?, 10, 200, 'complete', 'remote', 'tools/call', 'search')",
+    )
+    .bind(now)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome)
+         VALUES ('llm', ?, 1, 200, 'complete')",
+    )
+    .bind(now)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query("DELETE FROM logs WHERE id = 3")
+        .execute(&mut db)
+        .await
+        .unwrap();
+    for sql in [
         "PRAGMA application_id = 0x4f4c5958",
         "PRAGMA user_version = 1",
     ] {
@@ -1146,6 +1187,24 @@ async fn v1_database_upgrades_in_place_to_v2_and_persists_stdio_mcps() {
     }
 
     let mut store = Store::open(&path, || unreachable!()).await.unwrap();
+    let model_logs = store.logs(Some(LogKind::Model), None, 10).await.unwrap();
+    assert_eq!(model_logs.len(), 1);
+    assert_eq!(model_logs[0].id, 1);
+    assert_eq!(model_logs[0].entry.kind, LogKind::Model);
+    assert_eq!(model_logs[0].entry.model.as_deref(), Some("gpt-4.1-mini"));
+    assert_eq!(model_logs[0].entry.total_tokens, Some(7));
+    let mcp_logs = store.logs(Some(LogKind::Mcp), None, 10).await.unwrap();
+    assert_eq!(mcp_logs.len(), 1);
+    assert_eq!(mcp_logs[0].id, 2);
+    assert_eq!(mcp_logs[0].entry.service.as_deref(), Some("remote"));
+
+    store.append_log(&model_log(now)).await.unwrap();
+    let after_append = store.logs(Some(LogKind::Model), None, 10).await.unwrap();
+    assert!(
+        after_append[0].id > 3,
+        "AUTOINCREMENT sequence must stay above deleted trailing id 3"
+    );
+
     let mut loaded = store.load().await.unwrap();
     assert_eq!(loaded.keys["default"], "sk-v1-key");
     assert_eq!(loaded.mcps.len(), 1);
@@ -1175,6 +1234,14 @@ async fn v1_database_upgrades_in_place_to_v2_and_persists_stdio_mcps() {
     store.save(&loaded).await.unwrap();
     store.close().await.unwrap();
 
+    let mut db = connect(&path).await;
+    let version: i64 = sqlx::query_scalar("PRAGMA user_version")
+        .fetch_one(&mut db)
+        .await
+        .unwrap();
+    assert_eq!(version, 3);
+    db.close().await.unwrap();
+
     let before = std::fs::read(&path).unwrap();
     let mut reopened = Store::open_existing(&path).await.unwrap();
     let reloaded = reopened.load().await.unwrap();
@@ -1186,6 +1253,94 @@ async fn v1_database_upgrades_in_place_to_v2_and_persists_stdio_mcps() {
         Some("secret-val")
     );
     assert_eq!(reloaded.mcps[1].cwd.as_deref(), Some(cwd.as_str()));
+    reopened.close().await.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[tokio::test]
+async fn v2_database_upgrades_in_place_to_v3_preserving_stdio_mcps_and_migrating_logs() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v2.db");
+    std::fs::write(&path, []).unwrap();
+    let now = now_ms();
+    let cwd = std::env::temp_dir().to_string_lossy().into_owned();
+    let mut db = connect(&path).await;
+    for sql in [
+        "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
+        "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
+        "CREATE TABLE mcps (\n    id TEXT PRIMARY KEY, url TEXT, api_key TEXT,\n    command TEXT, args TEXT, env TEXT, cwd TEXT, allowed_tools TEXT NOT NULL,\n    CHECK (\n        (url IS NOT NULL AND command IS NULL AND args IS NULL AND env IS NULL AND cwd IS NULL)\n        OR (command IS NOT NULL AND url IS NULL AND api_key IS NULL)\n    )\n) STRICT",
+        "CREATE TABLE keys (\n    id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)\n) STRICT",
+        "CREATE TABLE logs (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    kind TEXT NOT NULL CHECK (kind IN ('llm', 'mcp')),\n    timestamp_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),\n    status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 65535), outcome TEXT NOT NULL,\n    model TEXT, protocol TEXT, usage_state TEXT,\n    input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),\n    total_tokens INTEGER CHECK (total_tokens >= 0), service TEXT, method TEXT, tool TEXT\n) STRICT",
+        "CREATE TABLE settings (\n    id INTEGER PRIMARY KEY CHECK (id = 1),\n    log_retention_days INTEGER NOT NULL DEFAULT 7 CHECK (log_retention_days BETWEEN 1 AND 4294967295),\n    console_password_hash TEXT\n) STRICT",
+        "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
+        "CREATE INDEX logs_kind_id ON logs(kind, id)",
+        "INSERT INTO keys (id, secret) VALUES ('default', 'sk-v2-key')",
+        "INSERT INTO mcps (id, url, api_key, command, args, env, cwd, allowed_tools) VALUES ('remote', 'https://example.test/mcp', 'v2-tok', NULL, NULL, NULL, NULL, '[\"search\"]')",
+        "INSERT INTO settings (id, log_retention_days) VALUES (1, 14)",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO mcps (id, url, api_key, command, args, env, cwd, allowed_tools)
+         VALUES ('local_fs', NULL, NULL, 'npx', '[\"-y\",\"fs\"]', '{\"TOKEN\":\"secret-val\"}', ?, '[\"read_file\"]')",
+    )
+    .bind(&cwd)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, model, protocol, usage_state, input_tokens, output_tokens, total_tokens)
+         VALUES ('llm', ?, 40, 200, 'complete', 'claude-sonnet', 'messages', 'complete', 10, 5, 15)",
+    )
+    .bind(now)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, service, method, tool)
+         VALUES ('mcp', ?, 12, 200, 'complete', 'local_fs', 'tools/call', 'read_file')",
+    )
+    .bind(now)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    for sql in [
+        "PRAGMA application_id = 0x4f4c5958",
+        "PRAGMA user_version = 2",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    db.close().await.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let mut store = Store::open_existing(&path).await.unwrap();
+    let model_logs = store.logs(Some(LogKind::Model), None, 10).await.unwrap();
+    assert_eq!(model_logs.len(), 1);
+    assert_eq!(model_logs[0].entry.kind, LogKind::Model);
+    assert_eq!(model_logs[0].entry.model.as_deref(), Some("claude-sonnet"));
+    assert_eq!(model_logs[0].entry.total_tokens, Some(15));
+    let mcp_logs = store.logs(Some(LogKind::Mcp), None, 10).await.unwrap();
+    assert_eq!(mcp_logs.len(), 1);
+    assert_eq!(mcp_logs[0].entry.tool.as_deref(), Some("read_file"));
+
+    let loaded = store.load().await.unwrap();
+    assert_eq!(loaded.mcps.len(), 2);
+    assert_eq!(loaded.mcps[0].transport, Some(McpTransport::Http));
+    assert_eq!(loaded.mcps[1].transport, Some(McpTransport::Stdio));
+    assert_eq!(loaded.mcps[1].command.as_deref(), Some("npx"));
+    assert_eq!(
+        loaded.mcps[1].env.get("TOKEN").map(String::as_str),
+        Some("secret-val")
+    );
+    assert_eq!(loaded.mcps[1].cwd.as_deref(), Some(cwd.as_str()));
+    store.close().await.unwrap();
+
+    let before = std::fs::read(&path).unwrap();
+    let reopened = Store::open_existing(&path).await.unwrap();
     reopened.close().await.unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), before);
 }

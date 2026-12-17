@@ -1,8 +1,8 @@
 # OpenLynx SQLite schema
 
-## SQLite gateway, schema version 2
+## SQLite gateway, schema version 3
 
-`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates six SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 2`, and verifies the identity, tables and indexes on reopen. Existing schema version 1 databases are upgraded in place to version 2 inside an exclusive transaction while preserving all rows. For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
+`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates six SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 3`, and verifies the identity, tables and indexes on reopen. Existing schema version 1 and version 2 databases are upgraded in place to version 3 inside an exclusive transaction while preserving all rows (migrating v1 `mcps` for `stdio` fields and converting legacy `logs.kind = 'llm'` rows to `'model'`). For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
 
 The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 
@@ -22,10 +22,10 @@ The first transaction creates the schema and saves the generated default client 
 | Column | Type and meaning |
 |---|---|
 | `id` | `INTEGER PRIMARY KEY AUTOINCREMENT`, also the pagination cursor |
-| `kind` | `TEXT NOT NULL`, `llm` or `mcp` |
+| `kind` | `TEXT NOT NULL`, `model` or `mcp` |
 | `timestamp_ms`, `duration_ms` | `INTEGER NOT NULL`, Unix completion time and elapsed milliseconds |
 | `status`, `outcome` | `INTEGER NOT NULL` HTTP status (0 before headers) and `TEXT NOT NULL` final result |
-| `model`, `protocol`, `usage_state` | Nullable `TEXT`, public LLM model, client protocol and token observation state |
+| `model`, `protocol`, `usage_state` | Nullable `TEXT`, public model, client protocol and token observation state |
 | `input_tokens`, `output_tokens`, `total_tokens` | Nullable `INTEGER`, known nonnegative token counts |
 | `service`, `method`, `tool` | Nullable `TEXT`, MCP service, RPC method and permitted tool name |
 

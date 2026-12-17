@@ -159,7 +159,7 @@ async fn request_logs(
 ) -> Result<Json<Vec<Log>>, ApiError> {
     let Query(query) = query.map_err(|_| {
         Error::InvalidResource(
-            "Use kind=llm or kind=mcp, a positive before cursor, and a limit from 1 to 200.",
+            "Use kind=model or kind=mcp, a positive before cursor, and a limit from 1 to 200.",
         )
     })?;
     Ok(Json(
@@ -181,7 +181,7 @@ async fn log_summary(
     query: Result<Query<SummaryQuery>, QueryRejection>,
 ) -> Result<Json<LogSummary>, ApiError> {
     let Query(query) = query.map_err(|_| {
-        Error::InvalidResource("Use kind=llm or kind=mcp to filter the log summary.")
+        Error::InvalidResource("Use kind=model or kind=mcp to filter the log summary.")
     })?;
     Ok(Json(console.database.log_summary(query.kind).await?))
 }

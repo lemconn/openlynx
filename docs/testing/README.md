@@ -7,7 +7,7 @@ make check
 make test
 ```
 
-`make check` builds and lints the console, checks Rust formatting and type-checks the acceptance suite and all Rust workspace targets. `make test` runs the Rust workspace tests. To limit a run to one module, use e.g. `cargo test --locked -p openlynx-llm`. The root package also tests CLI parsing, embedded assets, HTTP lifecycle and shutdown. The storage tests cover SQLite ownership, schema checks, interrupted writes and password maintenance.
+`make check` builds and lints the console, checks Rust formatting and type-checks the acceptance suite and all Rust workspace targets. `make test` runs the Rust workspace tests. To limit a run to one module, use e.g. `cargo test --locked -p openlynx-codec` or `cargo test --locked -p openlynx-model`. The root package also tests CLI parsing, embedded assets, HTTP lifecycle and shutdown. The storage tests cover SQLite ownership, schema checks, interrupted writes and password maintenance.
 
 ## Exercise the distributed binary
 

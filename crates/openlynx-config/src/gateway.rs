@@ -1,11 +1,11 @@
 //! Personal gateway resources. Only the YAML loader interprets environment references.
 use anyhow::{Context, Result, bail, ensure};
 use openlynx_authn::KeyAuth;
-use openlynx_llm::{
+use openlynx_mcp::config as mcp;
+use openlynx_model::{
     Workload, config as llm,
     runtime::{Options, Policies},
 };
-use openlynx_mcp::config as mcp;
 pub use openlynx_provider::{Api, ModelType};
 use serde::{Deserialize, Serialize};
 use std::{
