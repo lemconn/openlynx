@@ -111,7 +111,7 @@ SQLite records one row when an LLM or MCP client request finishes, including rej
 
 | Local management request | Result |
 |---|---|
-| `GET /console/api/v1/logs` | Newest IDs first, 50 rows by default. Use `kind=llm` or `kind=mcp`, `limit=1` to `200`, and `before=<last-id>` for the next page. |
+| `GET /console/api/v1/logs` | Newest IDs first, 50 rows by default. Use `kind=model` or `kind=mcp`, `limit=1` to `200`, and `before=<last-id>` for the next page. |
 | `GET /console/api/v1/logs/summary` | `requests`, `requests_with_usage`, and the sum of known `total_tokens` in the retention window. Accepts the same `kind` filter. |
 | `GET /console/api/v1/settings` | Current `log_retention_days`, 7 by default. |
 | `PUT /console/api/v1/settings` | Accepts `{"log_retention_days":14}`. Choose a positive whole number of days. Shortening retention deletes expired rows immediately. |

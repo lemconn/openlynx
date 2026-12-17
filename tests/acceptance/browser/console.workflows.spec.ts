@@ -510,7 +510,7 @@ async function verifyRetention(page: Page, port: number, origin: string, key: st
   expect(await copyKey(page, "default")).toBe(key);
   await page.getByRole("link", { name: "Logs", exact: true }).click();
   await expect(page.getByRole("button", { name: "aged-ui-request" })).toBeVisible();
-  const before = (await request(port, "GET", "/console/api/v1/logs/summary?kind=llm")).requests;
+  const before = (await request(port, "GET", "/console/api/v1/logs/summary?kind=model")).requests;
   await page.getByRole("link", { name: "Settings", exact: true }).click();
   await page.reload();
   const days = page.getByLabel("Retention (days)");
@@ -543,7 +543,7 @@ test("manage models, keys and logs, then prune history after a gateway restart",
     const db = new DatabaseSync(database);
     try {
       db.prepare(`INSERT INTO logs(kind, timestamp_ms, duration_ms, status, outcome, model)
-                  VALUES ('llm', ?, 1, 200, 'complete', 'aged-ui-request')`).run(Date.now() - 2 * 86_400_000);
+                  VALUES ('model', ?, 1, 200, 'complete', 'aged-ui-request')`).run(Date.now() - 2 * 86_400_000);
     } finally {
       db.close();
     }

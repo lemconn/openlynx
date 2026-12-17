@@ -7,14 +7,14 @@ use sqlx::{Connection, QueryBuilder, Row, Sqlite, SqliteConnection, sqlite::Sqli
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum LogKind {
-    Llm,
+    Model,
     Mcp,
 }
 
 impl LogKind {
     fn as_str(self) -> &'static str {
         match self {
-            Self::Llm => "llm",
+            Self::Model => "model",
             Self::Mcp => "mcp",
         }
     }
@@ -196,7 +196,7 @@ fn retained(
 
 fn decode_log(row: SqliteRow) -> Result<Log, sqlx::Error> {
     let kind = match row.try_get("kind")? {
-        "llm" => LogKind::Llm,
+        "model" => LogKind::Model,
         "mcp" => LogKind::Mcp,
         _ => return Err(sqlx::Error::Decode("invalid log kind".into())),
     };

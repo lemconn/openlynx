@@ -229,7 +229,7 @@ mod tests {
 
     fn entry(duration_ms: i64) -> LogEntry {
         LogEntry {
-            kind: LogKind::Llm,
+            kind: LogKind::Model,
             timestamp_ms: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()

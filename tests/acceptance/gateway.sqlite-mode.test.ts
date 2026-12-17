@@ -329,7 +329,7 @@ test("SQLite resources, request logs and live changes persist across gateway res
         assert.equal(view.id, resource.id);
         assertRedacted(view, [querySecret]);
       }
-      for (const [path, kind] of [["/mcp/files", "mcp"], ["/v1/chat/completions", "llm"]]) {
+      for (const [path, kind] of [["/mcp/files", "mcp"], ["/v1/chat/completions", "model"]]) {
         await request(port, "HEAD", path, undefined, { key: client, expect: 405 });
         const [rejected] = await admin("GET", "logs?kind=" + kind);
         assert.deepEqual([rejected.status, rejected.outcome], [405, "error"], path);
@@ -390,12 +390,12 @@ test("SQLite resources, request logs and live changes persist across gateway res
       assert.equal(history.length, baseline + 3);
       assert.equal(new Set(history.map(({ id }) => id)).size, history.length);
       assert.deepEqual(await admin("GET", `logs?before=${history[0].id}&limit=1`), history.slice(1, 2));
-      assert.equal((await admin("GET", "logs/summary?kind=llm")).total_tokens, 6);
+      assert.equal((await admin("GET", "logs/summary?kind=model")).total_tokens, 6);
       assert.equal((await admin("GET", "logs/summary?kind=mcp")).total_tokens, null);
-      const [llm] = await admin("GET", "logs?kind=llm");
-      assert.deepEqual([llm.model, llm.protocol, llm.outcome, llm.input_tokens, llm.output_tokens],
+      const [modelLog] = await admin("GET", "logs?kind=model");
+      assert.deepEqual([modelLog.model, modelLog.protocol, modelLog.outcome, modelLog.input_tokens, modelLog.output_tokens],
         [PUBLIC_MODEL, "chat-completions", "complete", 4, 2]);
-      assert.ok(history.some((row) => row.kind === "llm" && row.usage_state === "missing" && row.total_tokens === null));
+      assert.ok(history.some((row) => row.kind === "model" && row.usage_state === "missing" && row.total_tokens === null));
       const [tool] = await admin("GET", "logs?kind=mcp");
       assert.deepEqual([tool.service, tool.method, tool.tool, tool.outcome], ["files", "tools/call", "read", "complete"]);
       assert.ok(history.some((row) => row.kind === "mcp" && row.tool === "broken" && row.status === 200 && row.outcome === "tool_error"));
@@ -417,7 +417,7 @@ test("SQLite resources, request logs and live changes persist across gateway res
         await mcp(port, client, "tools/list", undefined, 429);
         assert.equal((await admin("GET", "logs/summary")).requests, history.length + 2);
         const rejected: LogRow[] = await admin("GET", "logs?limit=2");
-        assert.deepEqual(rejected.map(({ kind, status }) => [kind, status]), [["mcp", 429], ["llm", 429]]);
+        assert.deepEqual(rejected.map(({ kind, status }) => [kind, status]), [["mcp", 429], ["model", 429]]);
       });
       assert.equal(held, newTarget);
       assert.equal((await admin("GET", "logs/summary")).requests, history.length + 3);

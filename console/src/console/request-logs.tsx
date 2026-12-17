@@ -50,7 +50,7 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
   const fields: [string, string | number | null][] = [
     ["ID", "#" + log.id],
     [c.time, new Date(log.timestamp_ms).toLocaleString(locale)],
-    [c.type, log.kind.toUpperCase()],
+    [c.type, log.kind === "model" ? c.model : String(log.kind).toUpperCase()],
     [c.result, result(log, c)],
     [c.status, log.status || "—"],
     [c.duration, formatDuration(log.duration_ms)],

@@ -111,7 +111,7 @@ SQLite 在每个 LLM 或 MCP 客户端请求结束时记录一行，涵盖被拒
 
 | 本地管理请求 | 返回结果 |
 |---|---|
-| `GET /console/api/v1/logs` | 按 ID 倒序返回，默认 50 条。用 `kind=llm` 或 `kind=mcp` 筛选，`limit` 可取 1 至 200，下一页传 `before=<上一页最后一条的ID>`。 |
+| `GET /console/api/v1/logs` | 按 ID 倒序返回，默认 50 条。用 `kind=model` 或 `kind=mcp` 筛选，`limit` 可取 1 至 200，下一页传 `before=<上一页最后一条的ID>`。 |
 | `GET /console/api/v1/logs/summary` | 返回保留期内的请求数 `requests`、有用量的请求数 `requests_with_usage` 和已知 token 用量之和 `total_tokens`。也支持 `kind` 筛选。 |
 | `GET /console/api/v1/settings` | 返回 `log_retention_days`，默认 7 天。 |
 | `PUT /console/api/v1/settings` | 接收 `{"log_retention_days":14}`，天数为正整数。缩短保留期会立即清理过期记录。 |
