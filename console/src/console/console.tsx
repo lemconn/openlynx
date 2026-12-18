@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Plug, Settings2, Sun,
+  Cable, FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Plug, Settings2, Sun,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "../lib/messages";
 import { getVersion, listResources, signOut, type ResourceKind, type Session } from "./api";
 import { OpenLynxWordmark } from "./brand-logo";
 import { CommandPalette } from "./command-palette";
+import { Connect } from "./connect";
 import { copy, type Copy } from "./copy";
 import { Overview } from "./overview";
 import { Logs } from "./request-logs";
@@ -118,6 +119,7 @@ function Workspace({
   const origin = import.meta.env.DEV ? import.meta.env.DEV_GATEWAY_ORIGIN : window.location.origin;
   const hostLabel = origin.replace(/^https?:\/\//, "");
   const titles: Record<string, string> = {
+    "/connect": c.connectNav,
     "/models": c.models,
     "/models/providers": c.providers,
     "/mcps": "MCP",
@@ -170,7 +172,7 @@ function Workspace({
       const key = event.key.toLowerCase();
       if (gPending.current) {
         gPending.current = false;
-        const map: Record<string, string> = { o: "/", m: "/models", p: "/mcps", k: "/keys", l: "/logs", s: "/settings" };
+        const map: Record<string, string> = { o: "/", c: "/connect", m: "/models", p: "/mcps", k: "/keys", l: "/logs", s: "/settings" };
         if (map[key]) navigate(map[key]);
       } else if (key === "g") {
         gPending.current = true;
@@ -211,6 +213,9 @@ function Workspace({
       <nav aria-label={c.menu}>
         <NavLink to="/" end onClick={() => setMenuOpen(false)} title={`${c.overview} (G O)`}>
           <House /><span className="nav-text">{c.overview}</span>
+        </NavLink>
+        <NavLink to="/connect" onClick={() => setMenuOpen(false)} title={`${c.connectNav} (G C)`}>
+          <Cable /><span className="nav-text">{c.connectNav}</span>
         </NavLink>
 
         <div className="nav-label">{c.resourcesGroup}</div>
@@ -321,6 +326,7 @@ function Workspace({
         <main key={location.pathname}>
           <Routes>
             <Route index element={<Overview c={c} locale={locale} passwordSet={session.password_set} />} />
+            <Route path="connect" element={<Connect c={c} />} />
             {resourcePages.map(([path, kind]) => (
               <Route
                 key={path}

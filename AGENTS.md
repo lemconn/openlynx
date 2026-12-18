@@ -8,6 +8,7 @@ OpenLynx is a Rust workspace for a lightweight, self-hosted LLM and MCP gateway.
 | `crates/openlynx-kernel/` | Candidate, generation, lease, component lifecycle, retirement and shutdown |
 | `crates/openlynx-config/`, `crates/openlynx-provider/` | Gateway configuration compilation and offline provider catalog |
 | `crates/openlynx-control/` | Local SQLite storage, resources, keys, logs and settings |
+| `crates/openlynx-connect/` | Local coding agent discovery, non-destructive config sync and restore |
 | `crates/openlynx-{protocol,codec}/` | Wire types, SSE framing, neutral IR and protocol codecs |
 | `crates/openlynx-{model,mcp}/` | Model data-plane execution and MCP tools |
 | `crates/openlynx-{authn,authz,balance,limit}/` | Reusable authentication, authorization, selection and admission |

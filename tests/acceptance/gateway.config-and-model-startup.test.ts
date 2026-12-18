@@ -49,11 +49,12 @@ async function checkConsoleIsUnmounted(port: number) {
   for (const path of ['/console/', '/console/logs', '/console/assets/missing.js']) {
     assert.equal((await raw(port, 'GET', path)).status, 404, path);
   }
-  for (const name of ['models', 'keys', 'logs', 'settings', 'version', 'session']) {
+  for (const name of ['models', 'keys', 'logs', 'settings', 'version', 'session', 'agents']) {
     await request(port, 'GET', '/console/api/v1/' + name, undefined, { expect: 404 });
   }
   await request(port, 'POST', '/console/api/v1/provider-catalog/refresh', undefined, { expect: 404 });
   await request(port, 'POST', '/console/api/v1/key-secret', { id: 'default' }, { expect: 404 });
+  await request(port, 'POST', '/console/api/v1/protocol-test', { protocol: 'chat-completions', target: 'x', key_id: 'default' }, { expect: 404 });
 }
 
 function checkHeadlessKeys(dir: string, args: string[], env: NodeJS.ProcessEnv) {

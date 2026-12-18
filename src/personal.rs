@@ -1,5 +1,6 @@
 //! Coordinate durable SQLite saves with local gateway activation.
 mod catalog;
+mod connect;
 mod database;
 mod http;
 mod logs;
@@ -22,7 +23,7 @@ use openlynx_control::{
 };
 use openlynx_kernel::{Candidate, Host};
 use serde_json::Value;
-use std::{path::PathBuf, sync::Arc};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 use tokio::sync::Mutex;
 
 pub(crate) fn openlynx_home() -> anyhow::Result<PathBuf> {
@@ -76,6 +77,26 @@ pub(crate) struct Console {
     database: Arc<Database>,
     application: Arc<bootstrap::Application>,
     host: Arc<Host<GatewayRuntime>>,
+    origin: String,
+    connect_dir: PathBuf,
+    connect_lock: Mutex<()>,
+}
+
+fn resolve_connect_dir(db_path: &std::path::Path) -> anyhow::Result<PathBuf> {
+    if default_database_path().is_ok_and(|default_db| default_db == db_path) {
+        return prepare_openlynx_subdir("connect");
+    }
+    let parent = db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let stem = db_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("openlynx.db");
+    let dir = parent.join(format!("{stem}.connect"));
+    ensure_private_dir(&dir)?;
+    Ok(dir)
 }
 
 impl Console {
@@ -83,11 +104,13 @@ impl Console {
         path: &std::path::Path,
         application: Arc<bootstrap::Application>,
         host: Arc<Host<GatewayRuntime>>,
-        port: u16,
+        address: SocketAddr,
     ) -> anyhow::Result<Arc<Self>> {
         let mut store = Store::open(path, client_key::generate).await?;
         let config = store.load().await?;
-        let sessions = session::Sessions::new(store.console_password().await?, port);
+        let sessions = session::Sessions::new(store.console_password().await?, address.port());
+        let connect_dir = resolve_connect_dir(path)?;
+        let origin = crate::serve::local_origin(address);
         let runtime = candidate(&application, &config)?;
         let database = Database::start(store)?;
         if let Err(error) = bootstrap::activate(&host, runtime).await {
@@ -103,6 +126,9 @@ impl Console {
             database,
             application,
             host,
+            origin,
+            connect_dir,
+            connect_lock: Mutex::new(()),
         }))
     }
 
@@ -177,7 +203,7 @@ mod tests {
         let path = directory.path().join("personal.db");
         let host = Arc::new(Host::new(Default::default()));
         let app = Arc::new(bootstrap::Application::new(1).unwrap());
-        let console = Console::open(&path, app, host.clone(), 19530)
+        let console = Console::open(&path, app, host.clone(), "127.0.0.1:19530".parse().unwrap())
             .await
             .unwrap();
         host.shutdown().await.unwrap();

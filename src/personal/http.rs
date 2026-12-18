@@ -1,4 +1,4 @@
-use super::{Console, catalog, session};
+use super::{Console, catalog, connect, session};
 use axum::{
     Json, Router,
     extract::{
@@ -223,6 +223,11 @@ pub(crate) fn mount(gateway: Router, console: Arc<Console>) -> Router {
         .route("/settings", get(settings).put(save_settings))
         .route("/provider-catalog", get(catalog::current))
         .route("/key-secret", post(key_secret))
+        .route("/agents", get(connect::list))
+        .route("/agents/:id/preview", post(connect::preview))
+        .route("/agents/:id/connect", post(connect::connect))
+        .route("/agents/:id/disconnect", post(connect::disconnect))
+        .route("/protocol-test", post(connect::protocol_test))
         .route(
             "/password",
             put(session::change_password).layer(password_body),

@@ -6,7 +6,7 @@
 
 运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。运行 `openlynx upgrade`（支持 `--check` 与 `--version X.Y.Z`）可下载、校验 SHA-256 并就地升级二进制，并在后台网关运行时自动重启切换到新版本。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
 
-在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧状态卡片中显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**显示 LLM 基础地址、保留期内的模型用量及最近的模型请求。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
+在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧状态卡片中显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**展示保留期内的模型用量、快速上手引导与最近模型请求。**接入**支持将模型（含 Claude Code 可选的 Opus/Sonnet/Haiku 分档指定）与 Streamable HTTP MCP 一键无损同步到已安装的 **Claude Code**、**Codex**、**Antigravity** 和 **OpenCode**（未安装的 Agent 将禁用接入；断开时自动还原），并提供按负载分类的交互式 `cURL` 示例与一键在线测试。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
 在 **模型 → 厂商** 页，点击内置厂商卡片上的 **连接** 保存上游 API 密钥，再选择 **完成** 或 **添加模型**。接入自己的上游时，点击 **添加厂商**，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content`、`interactions`、`embeddings`、`embed-content`、`systemone`、`decisions` 或 `gemini-decisions`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
 
@@ -115,6 +115,11 @@ SQLite 在每个 LLM 或 MCP 客户端请求结束时记录一行，涵盖被拒
 | `GET /console/api/v1/logs/summary` | 返回保留期内的请求数 `requests`、有用量的请求数 `requests_with_usage` 和已知 token 用量之和 `total_tokens`。也支持 `kind` 筛选。 |
 | `GET /console/api/v1/settings` | 返回 `log_retention_days`，默认 7 天。 |
 | `PUT /console/api/v1/settings` | 接收 `{"log_retention_days":14}`，天数为正整数。缩短保留期会立即清理过期记录。 |
+| `GET /console/api/v1/agents` | 列出支持的本地 Agent（`claude-code`、`codex`、`antigravity`、`opencode`）的探测与接入状态。 |
+| `POST /console/api/v1/agents/{id}/preview` | 根据 `{"key_id":"default","model":"…","sync_model":true,"mcps":["…"]}` 返回脱敏后的目标配置文件变更预览。 |
+| `POST /console/api/v1/agents/{id}/connect` | 保存接入前快照后，将网关模型路由与 Streamable HTTP MCP 写入对应本地 Agent 的配置文件。 |
+| `POST /console/api/v1/agents/{id}/disconnect` | 按快照将对应本地 Agent 的配置还原到接入前状态，并清理快照。 |
+| `POST /console/api/v1/protocol-test` | 发送最小回环测试请求（`{"protocol":"…","target":"…","key_id":"…"}`），返回脱敏后的请求内容与响应结果。 |
 
 例如，`curl -sS 'http://127.0.0.1:19530/console/api/v1/logs?kind=mcp&limit=10'` 可以读取最近十次 MCP 请求。网关启动时和运行期间每小时清理一次过期日志，查询始终使用当前保留期。已有较早的开发版数据库时，可以用 `openlynx --database ./openlynx-dev.db` 指定一个新文件试用。
 
