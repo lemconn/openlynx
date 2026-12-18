@@ -19,9 +19,18 @@ export const MODEL = 'openlynx/team/assistant';
 export const PUBLIC_MODEL = 'team/assistant';
 export const VENDOR_KEY = 'env.OPENLYNX_SQLITE_FIXTURE';
 
+const isolatedExcludedEnv = new Set([
+  'RUST_LOG',
+  'XDG_CONFIG_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+  'PNPM_HOME',
+  'VOLTA_HOME',
+]);
+
 export function gatewayEnvironment(dir: string, overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
-    !name.startsWith('OPENLYNX_') && name !== 'RUST_LOG'));
+    !name.startsWith('OPENLYNX_') && !isolatedExcludedEnv.has(name)));
   return { ...env, HOME: dir, USERPROFILE: dir, OPENLYNX_CONNECT_ISOLATED: '1', ...overrides };
 }
 

@@ -33,15 +33,6 @@ pub(crate) fn collect_search_paths(home_dir: &Path, isolated: bool) -> Vec<PathB
         push(home_dir.join(rel));
     }
 
-    if let Some(pnpm_home) = std::env::var_os("PNPM_HOME").filter(|v| !v.is_empty()) {
-        let p = PathBuf::from(pnpm_home);
-        push(p.join("bin"));
-        push(p);
-    }
-    if let Some(volta_home) = std::env::var_os("VOLTA_HOME").filter(|v| !v.is_empty()) {
-        push(PathBuf::from(volta_home).join("bin"));
-    }
-
     // nvm versions under ~/.nvm/versions/node/*/bin
     let nvm_versions = home_dir.join(".nvm/versions/node");
     if let Ok(entries) = std::fs::read_dir(nvm_versions) {
@@ -54,6 +45,14 @@ pub(crate) fn collect_search_paths(home_dir: &Path, isolated: bool) -> Vec<PathB
     }
 
     if !isolated {
+        if let Some(pnpm_home) = std::env::var_os("PNPM_HOME").filter(|v| !v.is_empty()) {
+            let p = PathBuf::from(pnpm_home);
+            push(p.join("bin"));
+            push(p);
+        }
+        if let Some(volta_home) = std::env::var_os("VOLTA_HOME").filter(|v| !v.is_empty()) {
+            push(PathBuf::from(volta_home).join("bin"));
+        }
         #[cfg(unix)]
         {
             push(PathBuf::from("/opt/homebrew/bin"));
