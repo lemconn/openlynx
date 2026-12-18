@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
@@ -43,13 +43,14 @@ async function consolePage(profile: Browser | BrowserContext) {
 async function withConsole<T>(
   directory: string, name: string, database: string,
   run: (port: number, origin: string) => Promise<T>,
+  env: NodeJS.ProcessEnv = {},
 ) {
   const port = await freePort();
   const address = `127.0.0.1:${port}`;
   return withGateway(directory, name, ["--database", database, "--listen", address], async () => {
     await waitReady(port);
     return run(port, `http://${address}`);
-  });
+  }, env);
 }
 
 function keyRow(page: Page, id: string) {
@@ -232,7 +233,7 @@ async function verifyLaunchNavigation(page: Page, origin: string) {
   const version = execFileSync(binary, ["--version"], { encoding: "utf8", timeout: 15_000 }).trim().split(/\s+/)[1];
   await expect(page.locator(".brand-badge")).toHaveText("v" + version);
   await expect(page.getByRole("navigation", { name: "Navigation" }).getByRole("link")).toHaveText([
-    "Overview", "Models", "MCP", "Keys", "Logs", "Settings",
+    "Overview", "Connect", "Models", "MCP", "Keys", "Logs", "Settings",
   ]);
   await expect(page.getByRole("main")).not.toContainText("MCP");
   await page.getByRole("button", { name: "Command palette" }).click();
@@ -394,14 +395,14 @@ async function verifyMobileNavigation(page: Page, key: string) {
   const menu = page.getByRole("button", { name: "导航" });
   await menu.click();
   await expect(page.getByRole("navigation", { name: "导航" }).getByRole("link")).toHaveText([
-    "概览", "模型", "MCP", "密钥", "日志", "设置",
+    "概览", "接入", "模型", "MCP", "密钥", "日志", "设置",
   ]);
   await expect(page.getByRole("link", { name: "日志", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
   await menu.click();
   await page.getByRole("link", { name: "概览", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "连接到 OpenLynx" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "概览", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await menu.click();
   await page.getByRole("link", { name: "密钥", exact: true }).click();
@@ -489,10 +490,9 @@ async function exerciseConsole(page: Page, port: number, origin: string, upstrea
   page.on("pageerror", error => { errors.push(String(error)); });
   await page.goto(origin + "/");
   await expect(page).toHaveURL(origin + "/console/");
-  await expect(page.getByRole("heading", { name: "Connect to OpenLynx" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await expect(page.getByText("No requests yet")).toBeVisible();
   await expect(page.locator(".stats div").filter({ hasText: "Total tokens" }).locator("dd")).toHaveText("—");
-  await expect(page.getByText(origin + "/v1", { exact: true })).toBeVisible();
   await verifyLaunchNavigation(page, origin);
   const key = await test.step("Configure a provider, custom model and client credential", () => configureLlm(page, port, upstream));
   await test.step("Configure and inspect a local stdio MCP server", () => manageStdioMcp(page, port, directory, key));
@@ -1025,4 +1025,190 @@ test("models list filters by workload, shows capabilities, connects keys inline,
       await page.setViewportSize({ width: 390, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }));
+});
+
+test("connect local agents and inspect protocol cURL snippets", async ({ context }) => {
+  await withTempDir("console-connect", async directory => {
+    const database = join(directory, "console.db");
+    const binDir = join(directory, ".local", "bin");
+    await mkdir(binDir, { recursive: true });
+    for (const bin of ["claude", "agy"]) {
+      const p = join(binDir, bin);
+      await writeFile(p, "#!/bin/sh\nexit 0\n");
+      await chmod(p, 0o755);
+    }
+
+    await mkdir(join(directory, ".claude"), { recursive: true });
+    await writeFile(
+      join(directory, ".claude", "settings.json"),
+      JSON.stringify({ hooks: { Stop: [] }, model: "sonnet" }, null, 2),
+    );
+    await mkdir(join(directory, ".codex"), { recursive: true });
+    await writeFile(
+      join(directory, ".codex", "config.toml"),
+      "# user codex comment\nmodel = \"o3\"\n",
+    );
+
+    await withFixtureUpstream(upstream =>
+      withConsole(directory, "connect", database, async (port, origin) => {
+        await request(port, "POST", "/console/api/v1/models", {
+          id: MODEL,
+          api_base: upstream.url + "/v1/chat/completions",
+          api_key: VENDOR_KEY,
+        }, { expect: 201 });
+        await request(port, "POST", "/console/api/v1/models", {
+          id: "openlynx/fast-haiku",
+          api_base: upstream.url + "/v1/chat/completions",
+          api_key: VENDOR_KEY,
+        }, { expect: 201 });
+        await request(port, "POST", "/console/api/v1/mcps", {
+          id: "github",
+          url: upstream.url + "/tools",
+          api_key: UPSTREAM,
+          allowed_tools: ["hidden"],
+        }, { expect: 201 });
+
+        const { key: defaultKey } = await request(port, "POST", "/console/api/v1/key-secret", { id: "default" });
+        const page = await consolePage(context);
+        await page.goto(origin + "/console/connect");
+        await expect(page.getByRole("heading", { name: "Connect", exact: true })).toBeVisible();
+
+        // Client key selector is visible even when only 1 key exists
+        const keySelect = page.getByRole("combobox", { name: "Client key", exact: true });
+        await expect(keySelect).toBeVisible();
+        await expect(keySelect).toContainText("default");
+
+        // Create a second client key and verify we can select it in the cURL test toolbar
+        await request(port, "POST", "/console/api/v1/keys", { id: "ci-test" }, { expect: 201 });
+        const { key: ciKey } = await request(port, "POST", "/console/api/v1/key-secret", { id: "ci-test" });
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        await keySelect.click();
+        await page.getByRole("option", { name: "ci-test", exact: true }).click();
+        await expect(keySelect).toContainText("ci-test");
+
+        const claudeCard = page.getByRole("article", { name: "Claude Code", exact: true });
+        const codexCard = page.getByRole("article", { name: "Codex", exact: true });
+        const agyCard = page.getByRole("article", { name: "Antigravity", exact: true });
+        const opencodeCard = page.getByRole("article", { name: "OpenCode", exact: true });
+
+        for (const card of [claudeCard, codexCard, agyCard]) {
+          await expect(card).toContainText("Detected");
+          await expect(card.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
+        }
+        await expect(opencodeCard).toContainText("Not installed");
+        await expect(opencodeCard.getByRole("button", { name: "Connect", exact: true })).toBeDisabled();
+
+        // Install OpenCode config and refresh
+        await mkdir(join(directory, ".config", "opencode"), { recursive: true });
+        await writeFile(
+          join(directory, ".config", "opencode", "opencode.jsonc"),
+          "{\n  // keep theme\n  \"theme\": \"dark\",\n}\n",
+        );
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        await expect(opencodeCard).toContainText("Detected");
+        await expect(opencodeCard.getByRole("button", { name: "Connect", exact: true })).toBeEnabled();
+
+        // Protocol cURL explorer + Send test closed loop
+        await page.getByRole("tab", { name: "Chat Completions", exact: true }).click();
+        await page.getByRole("button", { name: "Copy snippet" }).click();
+        const chatCurl = await page.evaluate(() => window.copiedText);
+        expect(chatCurl).toContain("$OPENLYNX_CLIENT_KEY");
+        expect(chatCurl).not.toContain("OPENLYNX_API_KEY");
+
+        await page.getByRole("button", { name: "Send test", exact: true }).click();
+        const testPanel = page.locator(".protocol-test-panel");
+        await expect(testPanel).toContainText("HTTP 200");
+        await expect(testPanel).toContainText(origin + "/v1/chat/completions");
+        await expect(testPanel).toContainText("/v1/chat/completions");
+        expect(await page.locator("body").innerText()).not.toContain(defaultKey);
+
+        await page.getByRole("tab", { name: "Messages", exact: true }).click();
+        await expect(page.getByText(origin + "/v1/messages", { exact: true })).toBeVisible();
+        await expect(testPanel).toHaveCount(0);
+
+        await page.getByRole("tab", { name: "MCP", exact: true }).click();
+        await expect(page.getByRole("tab", { name: "Streamable HTTP", exact: true })).toBeVisible();
+        await expect(page.getByText(origin + "/mcp/github", { exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "Copy snippet" }).click();
+        const mcpCurl = await page.evaluate(() => window.copiedText);
+        expect(mcpCurl).toContain(origin + "/mcp/github");
+        expect(mcpCurl).toContain("MCP-Protocol-Version: 2026-07-28");
+        await page.getByRole("button", { name: "Send test", exact: true }).click();
+        await expect(testPanel).toContainText("HTTP 200");
+        await expect(testPanel).toContainText("hidden");
+        expect(await page.locator("body").innerText()).not.toContain(ciKey);
+
+        const dialog = page.getByRole("dialog");
+        for (const card of [claudeCard, codexCard, agyCard, opencodeCard]) {
+          await card.getByRole("button", { name: "Connect", exact: true }).click();
+          await dialog.getByRole("checkbox", { name: "github" }).check();
+          if (card === claudeCard) {
+            await dialog.getByRole("button", { name: /Customize model tiers/ }).click();
+            await dialog.getByRole("combobox", { name: "Haiku / fast tier", exact: true }).click();
+            await page.getByRole("option", { name: "fast-haiku", exact: true }).click();
+          }
+          const previewBox = dialog.locator(".preview-files");
+          await expect(previewBox).toContainText(origin);
+          if (card === claudeCard) {
+            const scrolled = await previewBox.evaluate(el => {
+              const canScroll = el.scrollHeight > el.clientHeight;
+              el.scrollTop = 120;
+              return canScroll && el.scrollTop > 0;
+            });
+            expect(scrolled).toBe(true);
+          }
+          expect(await dialog.innerText()).not.toContain(ciKey);
+          expect(await dialog.innerText()).not.toContain(defaultKey);
+          await dialog.getByRole("button", { name: "Connect", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+          await expect(card).toContainText("Connected");
+        }
+
+        const claudeSettings = JSON.parse(await readFile(join(directory, ".claude", "settings.json"), "utf8"));
+        expect(claudeSettings.hooks).toEqual({ Stop: [] });
+        expect(claudeSettings.env.ANTHROPIC_BASE_URL).toBe(origin);
+        expect(claudeSettings.env.ANTHROPIC_AUTH_TOKEN).toBe(ciKey);
+        expect(claudeSettings.env.ANTHROPIC_MODEL).toBe(PUBLIC_MODEL);
+        expect(claudeSettings.env.ANTHROPIC_DEFAULT_HAIKU_MODEL).toBe("fast-haiku");
+
+        // Reopen Claude Code Manage dialog -> Haiku tier override is preloaded, and switching to MCP-only works
+        await claudeCard.getByRole("button", { name: "Manage", exact: true }).click();
+        await expect(dialog.getByRole("combobox", { name: "Haiku / fast tier", exact: true })).toContainText("fast-haiku");
+        await dialog.getByRole("combobox", { name: "Default model", exact: true }).click();
+        await page.getByRole("option", { name: "Do not configure (MCP only)", exact: true }).click();
+        await dialog.getByRole("button", { name: "Save changes", exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        const mcpOnlyClaude = JSON.parse(await readFile(join(directory, ".claude", "settings.json"), "utf8"));
+        expect(mcpOnlyClaude.env?.ANTHROPIC_BASE_URL).toBeUndefined();
+        expect(mcpOnlyClaude.hooks).toEqual({ Stop: [] });
+
+        const codexToml = await readFile(join(directory, ".codex", "config.toml"), "utf8");
+        expect(codexToml).toContain("# user codex comment");
+        expect(codexToml).toContain("model_provider = \"openlynx\"");
+        expect(codexToml).toContain("[mcp_servers.github]");
+
+        const agyGw = JSON.parse(await readFile(join(directory, ".gemini", "config", "config.json"), "utf8"));
+        expect(agyGw.gateway.enabled).toBe(true);
+        expect(agyGw.models.defaultModelId).toBe(PUBLIC_MODEL);
+
+        const ocJson = JSON.parse(await readFile(join(directory, ".config", "opencode", "opencode.jsonc"), "utf8"));
+        expect(ocJson.theme).toBe("dark");
+        expect(ocJson.model).toBe("openlynx/" + PUBLIC_MODEL);
+        expect(ocJson.mcp.github.type).toBe("remote");
+
+        // Disconnect Codex and verify comment & previous model are restored
+        await codexCard.getByRole("button", { name: "Manage", exact: true }).click();
+        await dialog.getByRole("button", { name: "Disconnect", exact: true }).click();
+        await expect(dialog).toHaveCount(0);
+        await expect(codexCard).toContainText("Detected");
+        const restoredCodex = await readFile(join(directory, ".codex", "config.toml"), "utf8");
+        expect(restoredCodex).toContain("# user codex comment");
+        expect(restoredCodex).toContain("model = \"o3\"");
+        expect(restoredCodex).not.toContain("openlynx");
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.close();
+      }, { PATH: `${binDir}:/usr/bin:/bin` }));
+  });
 });

@@ -1,0 +1,17 @@
+[package]
+name = "openlynx-connect"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Local AI coding agent discovery and configuration sync for OpenLynx"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml_edit = "0.22"
+
+[dev-dependencies]
+tempfile = "3"

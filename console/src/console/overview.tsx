@@ -1,41 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  Activity, Check, ChevronRight, Copy as CopyIcon, Grid2X2, Shield, Zap,
-} from "lucide-react";
+import { Activity, Check, ChevronRight, Shield, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Locale } from "../lib/messages";
 import { getActivity, listResources } from "./api";
 import { count, type Copy } from "./copy";
-import { LlmSnippetBox } from "./llm-snippet";
-import { protocols } from "./provider-endpoints";
 import { RefreshButton } from "./refresh-button";
 import { LogTable, QueryError } from "./request-logs";
-import { publicModelName } from "./resource-fields";
-import { useToast } from "./toast-context";
-
-function CopyEndpoint({ address, c }: { address: string; c: Copy }) {
-  const [state, setState] = useState<"idle" | "copied" | "manual">("idle");
-  const notify = useToast();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(address);
-      setState("copied");
-      notify(c.copied);
-    } catch {
-      setState("manual");
-    }
-  }
-  return (
-    <>
-      <button type="button" className="button sm" onClick={copy}>
-        {state === "copied" ? <Check /> : <CopyIcon />}
-        {state === "copied" ? c.copied : c.copy}
-      </button>
-      {state === "manual" && <span role="status">{c.copyManually}</span>}
-    </>
-  );
-}
 
 export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; passwordSet: boolean }) {
   const [showSteps, setShowSteps] = useState(false);
@@ -44,12 +15,9 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
   const keysQuery = useQuery({ queryKey: ["console", "list", "keys"], queryFn: ({ signal }) => listResources("keys", signal) });
   const activity = useQuery({ queryKey: ["console", "activity"], queryFn: ({ signal }) => getActivity(signal), refetchInterval: 15_000 });
 
-  const origin = import.meta.env.DEV ? import.meta.env.DEV_GATEWAY_ORIGIN : window.location.origin;
-  const address = origin + "/v1";
   const models = modelsQuery.data ?? [];
   const providers = providersQuery.data ?? [];
   const keys = keysQuery.data ?? [];
-  const sampleModel = models.length ? publicModelName(models[0]) : "your-model";
   const resourcesError = modelsQuery.error ?? providersQuery.error ?? keysQuery.error;
 
   const steps = [
@@ -68,8 +36,8 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
     <div className="page-wrap">
       <header className="page-heading">
         <div>
-          <h1>{c.title}</h1>
-          <p>{c.intro}</p>
+          <h1>{c.overview}</h1>
+          <p>{c.overviewIntro}</p>
         </div>
         <div className="actions">
           <RefreshButton c={c} />
@@ -103,27 +71,7 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
           )}
         </section>
 
-        <section className="card c7" aria-label={c.endpoint}>
-          <div className="connect-top">
-            <h2><Grid2X2 />{c.llmGateway}</h2>
-            <small>{c.openaiBase}</small>
-          </div>
-
-          <div className="endpoint-row">
-            <div className="address">{address}</div>
-            <CopyEndpoint address={address} c={c} />
-          </div>
-
-          <div className="proto-chips">
-            {protocols.map(p => (
-              <span key={p.id} className="chip">{p.name}</span>
-            ))}
-          </div>
-
-          <LlmSnippetBox origin={origin} model={sampleModel} c={c} />
-        </section>
-
-        <section className="card c5">
+        <section className="card c12">
           <div className="card-head">
             <h2>{allDone && !showSteps ? c.setupComplete : c.setupTitle}</h2>
             <div className="setup-head-actions">

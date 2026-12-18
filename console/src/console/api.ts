@@ -74,6 +74,62 @@ export interface CatalogProvider {
 interface Settings { log_retention_days: number }
 export interface Session { password_set: boolean; authenticated: boolean }
 
+export type AgentId = "claude-code" | "codex" | "antigravity" | "opencode";
+
+export interface AgentModelTiers {
+  opus?: string | null;
+  sonnet?: string | null;
+  haiku?: string | null;
+}
+
+export interface AgentView {
+  id: AgentId;
+  name: string;
+  detected: boolean;
+  connected: boolean;
+  binary_path: string | null;
+  config_paths: string[];
+  current_key_id: string | null;
+  current_model: string | null;
+  current_model_tiers?: AgentModelTiers | null;
+  synced_mcps: string[];
+}
+
+export interface AgentConnectInput {
+  key_id: string;
+  model?: string | null;
+  model_tiers?: AgentModelTiers;
+  mcps: string[];
+}
+
+export interface AgentPreviewFile {
+  path: string;
+  content: string;
+  exists: boolean;
+}
+
+export interface AgentPreview {
+  agent: AgentId;
+  files: AgentPreviewFile[];
+}
+
+export interface ProtocolTestInput {
+  protocol: ApiId | "mcp";
+  target: string;
+  key_id: string;
+}
+
+export interface ProtocolTestResult {
+  method: string;
+  url: string;
+  request_headers: [string, string][];
+  request_body: string;
+  status: number;
+  duration_ms: number;
+  response_body: string;
+  truncated: boolean;
+}
+
 export const loginRequiredEvent = "openlynx:login-required";
 
 export class ConsoleApiError extends Error {
@@ -190,4 +246,37 @@ export async function getActivity(signal: AbortSignal) {
     getLogs(4, undefined, signal),
   ]);
   return { summary, days: settings.log_retention_days, recent };
+}
+
+export function listAgents(signal: AbortSignal) {
+  return read<AgentView[]>("agents", signal);
+}
+
+export function previewAgentConnect(id: AgentId, body: AgentConnectInput, signal: AbortSignal) {
+  return api<AgentPreview>("agents/" + encodeURIComponent(id) + "/preview", {
+    method: "POST",
+    body: JSON.stringify(body),
+    signal,
+  });
+}
+
+export function connectAgent(id: AgentId, body: AgentConnectInput) {
+  return api<AgentView>("agents/" + encodeURIComponent(id) + "/connect", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export function disconnectAgent(id: AgentId) {
+  return api<AgentView>("agents/" + encodeURIComponent(id) + "/disconnect", {
+    method: "POST",
+  });
+}
+
+export function runProtocolTest(body: ProtocolTestInput, signal?: AbortSignal) {
+  return api<ProtocolTestResult>("protocol-test", {
+    method: "POST",
+    body: JSON.stringify(body),
+    signal,
+  });
 }

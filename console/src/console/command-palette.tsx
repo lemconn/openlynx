@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Building2, Copy as CopyIcon, FileText, Grid2X2, House, KeyRound, Moon, Plug, Search, Settings2, Sun,
+  Building2, Cable, Copy as CopyIcon, FileText, Grid2X2, House, KeyRound, Moon, Plug, Search, Settings2, Sun,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import type { Copy } from "./copy";
@@ -47,6 +47,7 @@ function CommandPaletteDialog({
 
   const commands = useMemo<CommandItem[]>(() => [
     { id: "go-overview", group: c.navigate, label: c.overview, hint: "G O", icon: <House />, run: () => navigate("/") },
+    { id: "go-connect", group: c.navigate, label: c.connectNav, hint: "G C", icon: <Cable />, run: () => navigate("/connect") },
     { id: "go-models", group: c.navigate, label: c.models, hint: "G M", icon: <Grid2X2 />, run: () => navigate("/models") },
     { id: "go-providers", group: c.navigate, label: c.providers, icon: <Building2 />, run: () => navigate("/models/providers") },
     { id: "go-mcps", group: c.navigate, label: "MCP", hint: "G P", icon: <Plug />, run: () => navigate("/mcps") },

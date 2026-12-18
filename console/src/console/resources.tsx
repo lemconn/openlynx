@@ -720,7 +720,7 @@ export function Resources({ kind, c }: {
                           mcpServers: {
                             [selection.row.id]: {
                               url: `${origin}/mcp/${encodeURIComponent(selection.row.id)}`,
-                              headers: { Authorization: "Bearer $OPENLYNX_KEY" },
+                              headers: { Authorization: "Bearer $OPENLYNX_CLIENT_KEY" },
                             },
                           },
                         }, null, 2);
@@ -734,7 +734,7 @@ export function Resources({ kind, c }: {
                     mcpServers: {
                       [selection.row.id]: {
                         url: `${origin}/mcp/${encodeURIComponent(selection.row.id)}`,
-                        headers: { Authorization: "Bearer $OPENLYNX_KEY" },
+                        headers: { Authorization: "Bearer $OPENLYNX_CLIENT_KEY" },
                       },
                     },
                   }, null, 2)}</pre>

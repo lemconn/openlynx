@@ -131,21 +131,21 @@ pub(crate) async fn run_with_daemon(
             Some(path) => path,
             None => personal::prepare_default_database()?,
         };
-        let console =
-            match personal::Console::open(&path, application, host.clone(), address.port()).await {
-                Ok(console) => console,
-                Err(error) => {
-                    return Err(
-                        match foreground_sqlite
-                            .then(crate::daemon::running_background_hint)
-                            .flatten()
-                        {
-                            Some(hint) => error.context(hint),
-                            None => error,
-                        },
-                    );
-                }
-            };
+        let console = match personal::Console::open(&path, application, host.clone(), address).await
+        {
+            Ok(console) => console,
+            Err(error) => {
+                return Err(
+                    match foreground_sqlite
+                        .then(crate::daemon::running_background_hint)
+                        .flatten()
+                    {
+                        Some(hint) => error.context(hint),
+                        None => error,
+                    },
+                );
+            }
+        };
         router = personal::mount(router, console.clone());
         tracing::info!(target: "openlynx::serve", database = %path.display(), "Personal SQLite gateway initialized");
         (Some(console), Some(path))

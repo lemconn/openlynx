@@ -12,7 +12,7 @@ function renderLlmSnippet(
   model: string,
   workload: ModelWorkload,
 ): { text: string; node: ReactNode } {
-  const key = "$OPENLYNX_KEY";
+  const key = "$OPENLYNX_CLIENT_KEY";
   if (workload === "decision") {
     if (tab === "Python") {
       const text = `import requests\n\nreply = requests.post(\n    "${origin}/v1/systemone",\n    headers={"Authorization": f"Bearer ${key}"},\n    json={\n        "model": "${model}",\n        "state": "Requesting a refund for a duplicate charge.",\n        "questions": {"refund": {"type": "noul", "instructions": "Is this a refund request?"}},\n    },\n).json()`;
@@ -105,7 +105,7 @@ function renderLlmSnippet(
     };
   }
   if (tab === "Codex CLI") {
-    const text = `[model_providers.openlynx]\nname = "OpenLynx"\nbase_url = "${origin}/v1"\nenv_key = "OPENLYNX_KEY"`;
+    const text = `[model_providers.openlynx]\nname = "OpenLynx"\nbase_url = "${origin}/v1"\nenv_key = "OPENLYNX_CLIENT_KEY"`;
     return {
       text,
       node: (
@@ -113,7 +113,7 @@ function renderLlmSnippet(
           <span className="t-k">[model_providers.openlynx]</span>{"\n"}
           name = <span className="t-s">"OpenLynx"</span>{"\n"}
           base_url = <span className="t-s">"{origin}/v1"</span>{"\n"}
-          env_key = <span className="t-s">"OPENLYNX_KEY"</span>
+          env_key = <span className="t-s">"OPENLYNX_CLIENT_KEY"</span>
         </>
       ),
     };

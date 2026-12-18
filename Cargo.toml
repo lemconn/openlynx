@@ -19,6 +19,7 @@ openlynx-provider = { path = "crates/openlynx-provider" }
 openlynx-model = { path = "crates/openlynx-model" }
 openlynx-mcp = { path = "crates/openlynx-mcp" }
 openlynx-authn = { path = "crates/openlynx-authn" }
+openlynx-connect = { path = "crates/openlynx-connect" }
 openlynx-limit = { path = "crates/openlynx-limit" }
 tokio.workspace = true
 tokio-util = { version = "0.7", features = ["rt"] }
@@ -57,6 +58,7 @@ members = [
     "crates/openlynx-balance",
     "crates/openlynx-codec",
     "crates/openlynx-config",
+    "crates/openlynx-connect",
     "crates/openlynx-control",
     "crates/openlynx-kernel",
     "crates/openlynx-limit",

@@ -22,7 +22,7 @@ export const VENDOR_KEY = 'env.OPENLYNX_SQLITE_FIXTURE';
 export function gatewayEnvironment(dir: string, overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) =>
     !name.startsWith('OPENLYNX_') && name !== 'RUST_LOG'));
-  return { ...env, HOME: dir, USERPROFILE: dir, ...overrides };
+  return { ...env, HOME: dir, USERPROFILE: dir, OPENLYNX_CONNECT_ISOLATED: '1', ...overrides };
 }
 
 export async function withTempDir<T>(name: string, run: (dir: string) => Promise<T>): Promise<T> {
