@@ -566,6 +566,7 @@ async fn upgrade_to_v4(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
             COALESCE(sum(cache_read_tokens), 0),
             COALESCE(sum(cache_write_tokens), 0)
         FROM logs
+        WHERE kind != 'model' OR (model IS NOT NULL AND trim(model) != '')
         GROUP BY 1, 2, 3",
         SCHEMA[7],
         SCHEMA[8],

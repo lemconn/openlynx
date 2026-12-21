@@ -1,14 +1,9 @@
 import { useState } from "react";
 import type { DailyUsagePoint } from "@/shared/api";
 import { count, type Copy, type Locale } from "@/shared/i18n";
+import { formatUsd } from "@/shared/format";
 
 export type ChartMetric = "tokens" | "cost";
-
-function formatUsd(cost: number): string {
-  if (cost === 0) return "$0.00";
-  if (cost < 0.01) return "$" + cost.toFixed(4);
-  return "$" + cost.toFixed(2);
-}
 
 function shortDate(iso: string): string {
   return iso.length >= 10 ? iso.slice(5) : iso;

@@ -30,7 +30,7 @@ The first transaction creates the schema and saves the generated default client 
 | `cache_read_tokens`, `cache_write_tokens` | Nullable `INTEGER`, known nonnegative prompt cache read and write token counts |
 | `service`, `method`, `tool` | Nullable `TEXT`, MCP service, RPC method and permitted tool name |
 
-`usage_hourly` stores durable write-time hourly rollups keyed by `(hour_ms, kind, model)` (`requests`, `succeeded`, `requests_with_usage`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`) updated in the same transaction as `logs` inserts. Pruning expired `logs` rows leaves `usage_hourly` intact for long-term gateway usage analytics.
+`usage_hourly` stores durable write-time hourly rollups keyed by `(hour_ms, kind, model)` (`requests`, `succeeded`, `requests_with_usage`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`) updated in the same transaction as `logs` inserts. Unattributed `model` log entries (`model IS NULL`) are omitted from `usage_hourly`. Pruning expired `logs` rows leaves `usage_hourly` intact for long-term gateway usage analytics.
 
 `logs_timestamp` indexes expiry by `timestamp_ms`. `logs_kind_id` indexes `(kind, id)` for filtered pages. The summary aggregates retained rows directly. `settings` stores one row with `id INTEGER PRIMARY KEY CHECK (id = 1)`. Its `log_retention_days INTEGER NOT NULL DEFAULT 7` holds a positive number of days. Saving the retention period prunes expired logs in the same transaction. [Request history and settings](../standalone/rust-serve.md#request-history-and-settings)
 

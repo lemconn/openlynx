@@ -18,8 +18,11 @@ impl Recorder {
                 Arc::new(move |log| db.record(mcp_entry(log)));
             request.extensions_mut().insert(callback);
         } else {
-            let callback: openlynx_model::observation::RequestObserver =
-                Arc::new(move |log| db.record(model_entry(log)));
+            let callback: openlynx_model::observation::RequestObserver = Arc::new(move |log| {
+                if log.protocol != "unknown" {
+                    db.record(model_entry(log));
+                }
+            });
             request.extensions_mut().insert(callback);
         }
     }
@@ -130,6 +133,61 @@ mod tests {
         assert_eq!(recent[0].entry.kind, LogKind::Mcp);
         assert_eq!(recent[0].entry.status, 503);
         drop(in_flight);
+        db.close().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn unknown_protocol_requests_are_ignored_while_recognized_errors_are_logged() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = Store::open(&directory.path().join("history.db"), || "first-key".into())
+            .await
+            .unwrap();
+        let db = Database::start(store).unwrap();
+        let recorder = Recorder(db.clone());
+        let mut unknown_req = Request::new(Body::empty());
+        recorder.clone().attach(&mut unknown_req);
+        let unknown_cb = unknown_req
+            .extensions_mut()
+            .remove::<openlynx_model::observation::RequestObserver>()
+            .unwrap();
+        unknown_cb(openlynx_model::observation::RequestLog {
+            model: None,
+            protocol: "unknown",
+            outcome: "error",
+            status: 404,
+            duration_ms: 0,
+            usage_state: "not_attempted",
+            input_tokens: None,
+            output_tokens: None,
+            total_tokens: None,
+            cache_read_tokens: None,
+            cache_write_tokens: None,
+        });
+
+        let mut messages_req = Request::new(Body::empty());
+        recorder.attach(&mut messages_req);
+        let messages_cb = messages_req
+            .extensions_mut()
+            .remove::<openlynx_model::observation::RequestObserver>()
+            .unwrap();
+        messages_cb(openlynx_model::observation::RequestLog {
+            model: None,
+            protocol: "messages",
+            outcome: "error",
+            status: 401,
+            duration_ms: 1,
+            usage_state: "not_attempted",
+            input_tokens: None,
+            output_tokens: None,
+            total_tokens: None,
+            cache_read_tokens: None,
+            cache_write_tokens: None,
+        });
+
+        let recent = db.logs(Some(LogKind::Model), None, 10).await.unwrap();
+        assert_eq!(recent.len(), 1);
+        assert_eq!(recent[0].entry.protocol.as_deref(), Some("messages"));
+        assert_eq!(recent[0].entry.status, 401);
         db.close().await.unwrap();
     }
 }

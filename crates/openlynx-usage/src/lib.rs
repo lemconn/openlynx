@@ -350,11 +350,10 @@ pub fn build_gateway_usage(
         let output = u64::try_from(row.output_tokens).unwrap_or(0);
         let total = u64::try_from(row.total_tokens).unwrap_or(0);
 
-        let model_name = if row.model.trim().is_empty() {
-            "unknown"
-        } else {
-            row.model.as_str()
-        };
+        let model_name = row.model.trim();
+        if model_name.is_empty() {
+            continue;
+        }
         let (cost, priced) = pricing::price_tokens(
             model_name,
             None,
@@ -543,5 +542,53 @@ mod tests {
         assert!(report.summary.estimated_cost_usd > 0.0);
         assert!(report.unpriced_models.is_empty());
         assert_eq!(report.daily.len(), 7);
+    }
+
+    #[test]
+    fn gateway_usage_ignores_unattributed_empty_model_rows() {
+        let now = now_unix_ms();
+        let hour_ms = now.div_euclid(3_600_000) * 3_600_000;
+        let rows = vec![
+            UsageHourlyRow {
+                hour_ms,
+                kind: LogKind::Model,
+                model: String::new(),
+                requests: 2,
+                succeeded: 0,
+                requests_with_usage: 0,
+                input_tokens: 0,
+                output_tokens: 0,
+                total_tokens: 0,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+            UsageHourlyRow {
+                hour_ms,
+                kind: LogKind::Model,
+                model: "gpt-5.4-mini".to_string(),
+                requests: 1,
+                succeeded: 1,
+                requests_with_usage: 1,
+                input_tokens: 31,
+                output_tokens: 45,
+                total_tokens: 76,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+            },
+        ];
+
+        let report = build_gateway_usage(
+            &rows,
+            &BTreeMap::new(),
+            &GatewayUsageQuery {
+                window: UsageWindow::SevenDays,
+                utc_offset_minutes: 0,
+            },
+        );
+        assert_eq!(report.summary.requests, 1);
+        assert_eq!(report.summary.succeeded, 1);
+        assert_eq!(report.by_model.len(), 1);
+        assert_eq!(report.by_model[0].model, "gpt-5.4-mini");
+        assert!(report.unpriced_models.is_empty());
     }
 }

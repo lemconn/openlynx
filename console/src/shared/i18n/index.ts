@@ -192,6 +192,12 @@ const en = {
   usageSeparateNote: "Local agent usage reads on-disk session files directly and is independent of Gateway API totals.",
   cacheRead: "Cache read",
   cacheWrite: "Cache write",
+  usageStateComplete: "Complete",
+  usageStatePartial: "Partial",
+  usageStateMissing: "Not reported",
+  usageStateInvalid: "Invalid",
+  usageStateNotAttempted: "Not attempted",
+  unresolvedModel: "Unresolved",
 };
 
 export type Copy = typeof en;
@@ -382,6 +388,12 @@ const zh: Copy = {
   usageSeparateNote: "本地 Agent 统计直接扫描本机会话文件，与网关 API 统计相互独立、互不干扰。",
   cacheRead: "缓存读取",
   cacheWrite: "缓存写入",
+  usageStateComplete: "完整",
+  usageStatePartial: "部分记录",
+  usageStateMissing: "未返回",
+  usageStateInvalid: "无效",
+  usageStateNotAttempted: "未调用上游",
+  unresolvedModel: "未指定模型",
 };
 
 export const copy: Record<Locale, Copy> = { "en-US": en, "zh-CN": zh };

@@ -5,15 +5,25 @@
 
 /* ── Logs Split View & Inspector ───────────────────── */
 .logs-layout {
-  flex: 1;
-  min-height: 0;
   display: flex;
+  align-items: flex-start;
   gap: 16px;
 }
 .logs-table-pane { flex: 1; min-width: 0; overflow: auto; }
+.logs-table-pane tbody td:last-child { width: 24px; padding-left: 4px; padding-right: 10px; }
+.logs-layout.has-inspector .logs-table-pane th,
+.logs-layout.has-inspector .logs-table-pane td { padding-inline: 10px; }
+.logs-layout.has-inspector .logs-table-pane td:last-child { padding-left: 2px; padding-right: 8px; }
+.logs-layout.has-inspector .target { max-width: 220px; }
+@media (max-width: 1360px) {
+  .logs-layout.has-inspector .dur-bar { display: none; }
+}
 .inspector-pane {
-  width: 360px;
+  width: 320px;
   flex-shrink: 0;
+  position: sticky;
+  top: 20px;
+  max-height: calc(100dvh - 80px);
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--subtle);

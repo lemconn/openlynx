@@ -256,6 +256,7 @@ pub(crate) fn mount(gateway: Router, console: Arc<Console>) -> Router {
         .with_state(console);
     let local = Router::new()
         .route("/", get(|| async { Redirect::temporary("/console/") }))
+        .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
         .nest_service("/console", super::web::routes().nest("/api/v1", api))
         .route_layer(middleware::from_fn(local_only));
     gateway.layer(axum::Extension(recorder)).merge(local)
