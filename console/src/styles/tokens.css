@@ -1,0 +1,106 @@
+/* ──────────────────────────────────────────────────────────────────────────
+   OpenLynx Console — Monochrome Desktop-Ready Design System
+   Dark & light neutral tokens · D4 animated logo · Status-only color
+   ────────────────────────────────────────────────────────────────────────── */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Hiragino Sans GB", sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --ease-spring: cubic-bezier(.22, 1, .36, 1);
+  --rail-w: 232px;
+  --window-inset: 12px;
+
+  color-scheme: dark;
+  --app: #0e0e10;
+  --panel: #161618;
+  --subtle: #1b1b1e;
+  --hover: #222225;
+  --selected: #2a2a2e;
+  --line: #26262a;
+  --line-strong: #34343a;
+  --text: #ececee;
+  --text-2: #a1a1aa;
+  --text-3: #71717a;
+  --primary: #ececee;
+  --primary-fg: #111113;
+  --primary-hover: #ffffff;
+  --ok: #4cb782;
+  --ok-soft: rgba(76, 183, 130, .12);
+  --warn: #d6a24a;
+  --warn-soft: rgba(214, 162, 74, .12);
+  --err: #e5636a;
+  --err-soft: rgba(229, 99, 106, .12);
+  --code-bg: #121214;
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, .04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .25);
+  --shadow-pop: 0 20px 48px rgba(0, 0, 0, .55), 0 0 0 1px var(--line-strong);
+  --t-key: var(--text-2);
+  --t-str: var(--text);
+  --t-var: var(--text);
+  --t-com: var(--text-3);
+  --t-fn: var(--text);
+
+  /* Legacy token aliases mapped to monochrome system */
+  --bg: var(--app);
+  --surface: var(--panel);
+  --surface-2: var(--subtle);
+  --surface-3: var(--selected);
+  --line-2: var(--line-strong);
+  --line-3: var(--text-3);
+  --primary-bg: var(--primary);
+  --series-2: var(--line-strong);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --app: #f4f4f5;
+  --panel: #ffffff;
+  --subtle: #f8f8f9;
+  --hover: #efeff1;
+  --selected: #e7e7ea;
+  --line: #e6e6e9;
+  --line-strong: #d4d4d8;
+  --text: #18181b;
+  --text-2: #52525b;
+  --text-3: #8a8a93;
+  --primary: #18181b;
+  --primary-fg: #ffffff;
+  --primary-hover: #2c2c32;
+  --ok: #2f9e5f;
+  --ok-soft: rgba(47, 158, 95, .10);
+  --warn: #b7791f;
+  --warn-soft: rgba(183, 121, 31, .10);
+  --err: #cf4545;
+  --err-soft: rgba(207, 69, 69, .10);
+  --code-bg: #f8f8f9;
+  --highlight: none;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .04);
+  --shadow-pop: 0 16px 40px rgba(0, 0, 0, .12), 0 0 0 1px var(--line);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--app);
+  color: var(--text);
+  font: 13.5px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+h1, h2, h3, p, dl, dd, ul, ol { margin: 0; }
+button, input, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+button:disabled { opacity: .45; cursor: not-allowed; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-radius: 6px; }
+svg { width: 16px; height: 16px; flex-shrink: 0; stroke-width: 1.7; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.mono { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.num { font-variant-numeric: tabular-nums; }
+
+[hidden] { display: none !important; }

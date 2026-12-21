@@ -20,7 +20,7 @@ SQLite 首次启动时将生成的客户端密钥保存在数据库中。文件�
 |---|---|
 | `src/` | CLI、后台生命周期与自更新、配置代际装配、HTTP 监听、请求租约、进程退出 |
 | `src/personal/`、`src/personal.rs` | 本机控制台与管理 API、会话、请求记录及 SQLite 工作线程 |
-| `console/` | React 控制台，由根二进制嵌入构建产物 |
+| `console/` | 模块化 React 控制台（`src/{app,shared,ui,modules,styles}`），由根二进制嵌入构建产物 |
 | `openlynx-kernel` | 校验和启动组件、发布代际、分配租约、回收旧代和关闭 |
 | `openlynx-config` | 校验 YAML、单模型及数据库配置，生成 LLM、MCP 运行配置和客户端认证表 |
 | `openlynx-control` | 资源编辑、SQLite 文件所有权、事务、密码校验值、日志与设置 |

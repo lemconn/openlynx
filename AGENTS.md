@@ -12,7 +12,7 @@ OpenLynx is a Rust workspace for a lightweight, self-hosted LLM and MCP gateway.
 | `crates/openlynx-{protocol,codec}/` | Wire types, SSE framing, neutral IR and protocol codecs |
 | `crates/openlynx-{model,mcp}/` | Model data-plane execution and MCP tools |
 | `crates/openlynx-{authn,authz,balance,limit}/` | Reusable authentication, authorization, selection and admission |
-| `console/` | React and TypeScript source for the embedded web console |
+| `console/` | Modular React and TypeScript source (`src/{app,shared,ui,modules,styles}`) for the embedded web console |
 | `tests/acceptance/`, `tests/*.rs` | TypeScript process and browser acceptance, Rust YAML routing and Unix terminal tests |
 
 ## Working in this repository
