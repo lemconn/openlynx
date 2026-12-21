@@ -18,6 +18,7 @@ mod openrouter;
 mod siliconflow;
 mod siliconflow_cn;
 mod togetherai;
+mod typesafe;
 mod xai;
 mod zai;
 mod zhipuai;
@@ -40,6 +41,7 @@ pub const PROVIDERS: &[&Provider] = &[
     &siliconflow::PROVIDER,
     &siliconflow_cn::PROVIDER,
     &togetherai::PROVIDER,
+    &typesafe::PROVIDER,
     &xai::PROVIDER,
     &zai::PROVIDER,
     &zhipuai::PROVIDER,
