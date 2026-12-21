@@ -27,6 +27,7 @@ aside#sidebar {
   padding: 6px 8px 14px 8px;
   flex: none;
 }
+.brand-head { display: inline-flex; align-items: flex-end; gap: 6px; min-width: 0; }
 .brand-link { display: inline-flex; align-items: center; color: var(--text); flex: none; }
 .olx-logo { display: block; height: 18px; width: auto; overflow: visible; }
 .olx-logo .ch { transform: translateX(var(--x0)); }
@@ -110,45 +111,10 @@ aside#sidebar nav a[aria-current="page"] svg { opacity: 1; }
   gap: 8px;
 }
 
-.status-card {
-  padding: 9px 10px;
-  border-radius: var(--r-md);
-  background: var(--subtle);
-  border: 1px solid var(--line);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  font-size: 12px;
-}
-.status-indicator {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 500;
-  color: var(--text);
-}
-.pulse {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--ok);
-  flex: none;
-}
 .brand-badge {
-  font: 500 11px var(--mono);
+  font: 500 10.5px/1 var(--mono);
   color: var(--text-3);
-}
-.status-meta {
-  font: 11px var(--mono);
-  color: var(--text-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding-bottom: 1px;
   white-space: nowrap;
 }
 
