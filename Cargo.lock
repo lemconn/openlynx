@@ -1301,7 +1301,7 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "openlynx"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1336,7 +1336,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-authn"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "http",
  "serde",
@@ -1347,7 +1347,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-authz"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "openlynx-authn",
  "serde",
@@ -1356,7 +1356,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-balance"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "rand 0.8.6",
  "serde",
@@ -1364,7 +1364,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-codec"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "base64 0.22.1",
  "openlynx-protocol",
@@ -1376,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-config"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "anyhow",
  "openlynx-authn",
@@ -1392,7 +1392,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-connect"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1403,7 +1403,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-control"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "argon2",
  "openlynx-config",
@@ -1419,7 +1419,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-kernel"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "async-trait",
  "tokio",
@@ -1428,7 +1428,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-limit"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "thiserror",
  "tokio",
@@ -1436,7 +1436,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-mcp"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -1464,7 +1464,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-model"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "axum",
  "bytes",
@@ -1490,7 +1490,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-protocol"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1498,7 +1498,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-provider"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1506,7 +1506,7 @@ dependencies = [
 
 [[package]]
 name = "openlynx-usage"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "openlynx-control",
  "openlynx-provider",
