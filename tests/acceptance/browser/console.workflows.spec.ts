@@ -241,6 +241,10 @@ async function verifyLaunchNavigation(page: Page, origin: string) {
   await expect(page.getByRole("navigation", { name: "Navigation" }).getByRole("link")).toHaveText([
     "Overview", "Connect", "Models", "MCP", "Keys", "Usage", "Logs", "Settings",
   ]);
+  await expect(page.locator("#sidebar").getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
+    "href",
+    "https://github.com/lemconn/openlynx",
+  );
   await expect(page.getByRole("main")).not.toContainText("MCP");
   await page.getByRole("button", { name: "Command palette" }).click();
   await expect(page.getByRole("dialog")).toContainText("MCP");
@@ -1310,6 +1314,72 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
       ].join("\n") + "\n",
     );
 
+    // Seed Cline extension task session
+    const clineDir = join(directory, ".cline", "tasks", "task-1");
+    await mkdir(clineDir, { recursive: true });
+    await writeFile(
+      join(clineDir, "ui_messages.json"),
+      JSON.stringify([
+        {
+          ts: Date.now(),
+          type: "say",
+          say: "api_req_started",
+          modelInfo: { modelId: "deepseek-chat", providerId: "deepseek" },
+          text: JSON.stringify({ tokensIn: 80, tokensOut: 20, cacheReads: 0, cacheWrites: 0 }),
+        },
+      ]),
+    );
+
+    // Seed OpenClaw session
+    const openclawDir = join(directory, ".openclaw", "agents", "main", "sessions");
+    await mkdir(openclawDir, { recursive: true });
+    await writeFile(
+      join(openclawDir, "oc-1.jsonl"),
+      JSON.stringify({
+        type: "message",
+        message: {
+          role: "assistant",
+          model: "gpt-5.2",
+          usage: { input: 40, output: 10 },
+          timestamp: nowIso,
+        },
+      }) + "\n",
+    );
+
+    // Seed empty OpenCode message file (0 tokens -> must NOT appear in Usage filter bar)
+    const emptyOpencodeDir = join(directory, ".local", "share", "opencode", "storage", "message");
+    await mkdir(emptyOpencodeDir, { recursive: true });
+    await writeFile(join(emptyOpencodeDir, "empty.json"), JSON.stringify({ role: "assistant" }));
+
+    // Seed DeepSeek Harness session (including an old 400-day event to exercise "All" window bucketing)
+    const dshDir = join(directory, ".dsh", "sessions", "proj", "dsh-1");
+    await mkdir(dshDir, { recursive: true });
+    const oldTs = Date.now() - 400 * 86_400_000;
+    await writeFile(
+      join(dshDir, "session.v4.jsonl"),
+      [
+        JSON.stringify({ type: "session", version: 4, id: "dsh-1", createdAt: oldTs }),
+        JSON.stringify({
+          type: "request/header",
+          seq: 1,
+          time: oldTs,
+          data: { header: { config: { provider: "deepseek-official", model: "deepseek-reasoner" } } },
+        }),
+        JSON.stringify({
+          type: "assistant/message",
+          seq: 2,
+          time: oldTs,
+          data: { usage: { inputTokens: 20, outputTokens: 5 } },
+        }),
+        JSON.stringify({
+          type: "assistant/message",
+          seq: 3,
+          time: Date.now(),
+          data: { usage: { inputTokens: 60, outputTokens: 15 } },
+        }),
+      ].join("\n") + "\n",
+    );
+
     await withFixtureUpstream(upstream =>
       withConsole(directory, "usage", database, async (port, origin) => {
         await request(port, "POST", "/console/api/v1/models", {
@@ -1329,7 +1399,7 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
         const page = await consolePage(context);
         // Overview: 4 global cards + Quick setup auto-hidden once provider, model, and request exist
         await page.goto(origin + "/console/");
-        await expect(page.locator(".ov-stats")).toContainText("575");
+        await expect(page.locator(".ov-stats")).toContainText("800");
         await expect(page.locator(".ov-stats")).toContainText("100% succeeded");
         await expect(page.getByRole("heading", { name: "Quick setup" })).toHaveCount(0);
         await page.locator(".ov-stats .metric-card").filter({ hasText: "Gateway tokens" }).locator(".metric-value").click();
@@ -1340,17 +1410,61 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
         await page.getByRole("tab", { name: "Local Agents", exact: true }).click();
         await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
 
-        // Local Agents view: 100+20+80+25 (225) + 300+50 (350) = 575 tokens
+        // Local Agents view: Claude(225) + Codex(350) + Cline(100) + OpenClaw(50) + DSH(75) = 800 tokens
         await expect(page.locator(".usage-table").getByText("Claude Code")).toBeVisible();
         await expect(page.locator(".usage-table").getByText("Codex")).toBeVisible();
+        await expect(page.locator(".usage-table").getByText("Cline")).toBeVisible();
+        await expect(page.locator(".usage-table").getByText("OpenClaw")).toBeVisible();
+        await expect(page.locator(".usage-table").getByText("DeepSeek Harness")).toBeVisible();
+        const agentFilters = page.getByRole("group", { name: "Agent" });
+        await expect(agentFilters.getByRole("button", { name: "OpenCode", exact: true })).toHaveCount(0);
+        await expect(agentFilters.getByRole("button", { name: "OpenClaw", exact: true })).toBeVisible();
         await expect(page.getByText("claude-haiku-4-5")).toBeVisible();
         await expect(page.getByText("gpt-5.4-mini")).toBeVisible();
-        await expect(page.locator(".usage-stats")).toContainText("575");
+        await expect(page.locator(".usage-stats")).toContainText("800");
+
+        // Filter by OpenClaw under 7D and switch back to All agents
+        await page.getByRole("button", { name: "7D", exact: true }).click();
+        await agentFilters.getByRole("button", { name: "OpenClaw", exact: true }).click();
+        await expect(page.locator(".usage-stats")).toContainText("50");
+        await agentFilters.getByRole("button", { name: "All agents", exact: true }).click();
+        await expect(page.locator(".usage-stats")).toContainText("800");
+
+        // Seed a real OpenCode message and verify OpenCode name + SVG icon + 7D filter roundtrip
+        await writeFile(
+          join(emptyOpencodeDir, "oc-real.json"),
+          JSON.stringify({
+            id: "msg-oc-1",
+            sessionID: "oc-sess-1",
+            role: "assistant",
+            modelID: "gpt-5.2",
+            providerID: "openai",
+            time: { created: Date.now() },
+            tokens: { input: 30, output: 20 },
+          }),
+        );
+        await page.getByRole("button", { name: "Refresh", exact: true }).click();
+        const opencodeBtn = agentFilters.getByRole("button", { name: "OpenCode", exact: true });
+        await expect(opencodeBtn).toBeVisible();
+        await expect(opencodeBtn.locator('svg[viewBox="0 0 240 300"]')).toHaveCount(1);
+        await opencodeBtn.click();
+        await expect(page.locator(".usage-stats")).toContainText("50");
+        await agentFilters.getByRole("button", { name: "All agents", exact: true }).click();
+        await expect(page.locator(".usage-stats")).toContainText("850");
+        await page.getByRole("button", { name: "30D", exact: true }).click();
+        await expect(page.locator(".usage-stats")).toContainText("850");
+
+        // Switching to "All" window aggregates >180 days cleanly without horizontal page overflow
+        await page.getByRole("button", { name: "All", exact: true }).click();
+        await expect(page.locator(".usage-stats")).toContainText("875");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.getByRole("button", { name: "30D", exact: true }).click();
+        await expect(page.locator(".usage-stats")).toContainText("850");
 
         // Deleting a local session file preserves its archived usage in SQLite
         await rm(join(claudeProj, "s1.jsonl"));
         await page.reload();
-        await expect(page.locator(".usage-stats")).toContainText("575");
+        await expect(page.locator(".usage-stats")).toContainText("850");
 
         // Verify Local Agents | Gateway API segmented switcher matches shared .resource-tabs styling
         const agentsTab = page.getByRole("tab", { name: "Local Agents", exact: true });
@@ -1389,6 +1503,11 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
         expect(
           await page.locator(".logs-table-pane .table-scroll").evaluate(el => el.scrollWidth <= el.clientWidth),
         ).toBe(true);
+        await page.goto(origin + "/console/settings");
+        await expect(page.getByRole("link", { name: "lemconn/openlynx", exact: true })).toHaveAttribute(
+          "href",
+          "https://github.com/lemconn/openlynx",
+        );
         await page.goto(origin + "/console/usage");
 
         await page.setViewportSize({ width: 390, height: 844 });

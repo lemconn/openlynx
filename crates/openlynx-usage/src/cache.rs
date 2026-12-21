@@ -1,4 +1,4 @@
-use openlynx_connect::AgentId;
+use crate::UsageAgentId;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,6 +23,10 @@ impl UsageEnv {
             "XDG_CONFIG_HOME",
             "ANTIGRAVITY_DATA_DIR",
             "OPENCODE_DATA_DIR",
+            "CLINE_DATA_DIR",
+            "OPENCLAW_DIR",
+            "DSH_HOME",
+            "APPDATA",
         ] {
             if let Some(val) = std::env::var_os(key).filter(|v| !v.is_empty()) {
                 env_overrides.insert(key.to_string(), PathBuf::from(val));
@@ -62,7 +66,7 @@ impl UsageEnv {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawUsageEvent {
-    pub agent: AgentId,
+    pub agent: UsageAgentId,
     pub timestamp_ms: i64,
     pub model: String,
     pub provider_hint: Option<String>,

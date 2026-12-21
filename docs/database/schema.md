@@ -1,8 +1,8 @@
 # OpenLynx SQLite schema
 
-## SQLite gateway, schema version 5
+## SQLite gateway, schema version 6
 
-`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates nine SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 5`, and verifies the identity, tables and indexes on reopen. Existing schema version 1, version 2, version 3 and version 4 databases are upgraded in place to version 5 inside an exclusive transaction while preserving all rows (migrating v1 `mcps` for `stdio` fields, converting legacy `logs.kind = 'llm'` rows to `'model'`, adding `logs.cache_read_tokens` and `logs.cache_write_tokens`, backfilling `usage_hourly` from existing `logs`, and creating `agent_usage_sources` and `agent_usage_hourly` before startup pruning). For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
+`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates nine SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 6`, and verifies the identity, tables and indexes on reopen. Existing schema version 1 through version 5 databases are upgraded in place to version 6 inside an exclusive transaction while preserving all rows (migrating v1 `mcps` for `stdio` fields, converting legacy `logs.kind = 'llm'` rows to `'model'`, adding `logs.cache_read_tokens` and `logs.cache_write_tokens`, backfilling `usage_hourly` from existing `logs`, creating `agent_usage_sources` and `agent_usage_hourly` with `CHECK (length(trim(agent)) > 0)`, and relaxing v5's fixed 4-agent check constraint). For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
 
 The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 

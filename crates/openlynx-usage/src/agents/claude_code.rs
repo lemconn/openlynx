@@ -1,7 +1,7 @@
 use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::UsageAgentId;
 use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv, encode_cost_nanos};
 use crate::time::parse_rfc3339_ms;
-use openlynx_connect::AgentId;
 use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -24,7 +24,13 @@ pub(crate) fn plan_sync(
             continue;
         }
         let events = dedupe_events(parse_file(&path));
-        updates.push(events_to_sync(key, AgentId::ClaudeCode, fp, events, None));
+        updates.push(events_to_sync(
+            key,
+            UsageAgentId::ClaudeCode,
+            fp,
+            events,
+            None,
+        ));
     }
 }
 
@@ -163,7 +169,7 @@ fn parse_file(path: &Path) -> Vec<RawUsageEvent> {
         };
 
         events.push(RawUsageEvent {
-            agent: AgentId::ClaudeCode,
+            agent: UsageAgentId::ClaudeCode,
             timestamp_ms,
             model,
             provider_hint: Some("anthropic".to_string()),

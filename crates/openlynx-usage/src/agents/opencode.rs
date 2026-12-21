@@ -1,6 +1,6 @@
 use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::UsageAgentId;
 use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv, encode_cost_nanos};
-use openlynx_connect::AgentId;
 use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use serde::Deserialize;
 use sqlx::{Connection, Row, SqliteConnection, sqlite::SqliteConnectOptions};
@@ -38,7 +38,13 @@ pub(crate) async fn plan_sync(
                     deduped.push(ev);
                 }
             }
-            updates.push(events_to_sync(key, AgentId::OpenCode, fp, deduped, None));
+            updates.push(events_to_sync(
+                key,
+                UsageAgentId::OpenCode,
+                fp,
+                deduped,
+                None,
+            ));
         }
 
         let legacy_dir = dir.join("storage/message");
@@ -55,7 +61,13 @@ pub(crate) async fn plan_sync(
                     continue;
                 }
                 let events = parse_legacy_json(&path);
-                updates.push(events_to_sync(key, AgentId::OpenCode, fp, events, None));
+                updates.push(events_to_sync(
+                    key,
+                    UsageAgentId::OpenCode,
+                    fp,
+                    events,
+                    None,
+                ));
             }
         }
     }
@@ -283,7 +295,7 @@ fn parse_payload(
     };
 
     Some(RawUsageEvent {
-        agent: AgentId::OpenCode,
+        agent: UsageAgentId::OpenCode,
         timestamp_ms: ts,
         model,
         provider_hint: provider,

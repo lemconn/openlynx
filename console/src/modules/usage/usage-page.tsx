@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Activity, BarChart3, Coins, Layers, Zap } from "lucide-react";
 import {
   getGatewayUsage,
   getLocalUsage,
-  type AgentId,
   type ModelUsageBreakdown,
+  type UsageAgentId,
   type UsageWindow,
 } from "@/shared/api";
 import { count, type Copy, type Locale } from "@/shared/i18n";
@@ -18,11 +18,14 @@ import { UsageChart } from "./usage-chart";
 
 type UsageTab = "agents" | "gateway";
 
-const AGENT_NAMES: Record<AgentId, string> = {
+const AGENT_NAMES: Record<UsageAgentId, string> = {
   "claude-code": "Claude Code",
   codex: "Codex",
   antigravity: "Antigravity",
   opencode: "OpenCode",
+  cline: "Cline",
+  openclaw: "OpenClaw",
+  "deepseek-harness": "DeepSeek Harness",
 };
 
 function formatPercent(rate: number): string {
@@ -33,7 +36,7 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const tab: UsageTab = searchParams.get("tab") === "gateway" ? "gateway" : "agents";
   const [window, setWindow] = useState<UsageWindow>("30d");
-  const [agentFilter, setAgentFilter] = useState<AgentId | null>(null);
+  const [agentFilter, setAgentFilter] = useState<UsageAgentId | null>(null);
 
   function selectTab(next: UsageTab) {
     setSearchParams(next === "gateway" ? { tab: "gateway" } : {}, { replace: true });
@@ -42,8 +45,10 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
   const localQuery = useQuery({
     queryKey: ["console", "usage", "agents", window, agentFilter],
     queryFn: ({ signal }) => getLocalUsage(window, agentFilter, signal),
+    placeholderData: keepPreviousData,
     enabled: tab === "agents",
   });
+  const detectedAgents = localQuery.data?.detected_agents ?? (agentFilter ? [agentFilter] : []);
 
   const gatewayQuery = useQuery({
     queryKey: ["console", "usage", "gateway", window],
@@ -105,7 +110,7 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
           ))}
         </div>
 
-        {tab === "agents" && (localQuery.data?.detected_agents.length ?? 0) > 0 && (
+        {tab === "agents" && (detectedAgents.length > 0 || agentFilter !== null) && (
           <div className="filters" role="group" aria-label={c.usageAgent}>
             <button
               type="button"
@@ -114,7 +119,7 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
             >
               {c.usageAllAgents}
             </button>
-            {localQuery.data!.detected_agents.map(id => (
+            {detectedAgents.map(id => (
               <button
                 key={id}
                 type="button"
@@ -122,7 +127,7 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
                 onClick={() => setAgentFilter(prev => (prev === id ? null : id))}
               >
                 <AgentLogo id={id} />
-                <span>{AGENT_NAMES[id]}</span>
+                <span>{AGENT_NAMES[id] ?? id}</span>
               </button>
             ))}
           </div>

@@ -7,9 +7,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-openlynx-connect = { path = "../openlynx-connect" }
 openlynx-control = { path = "../openlynx-control" }
 openlynx-provider = { path = "../openlynx-provider" }
+ruzstd = "0.8"
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

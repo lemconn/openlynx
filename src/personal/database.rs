@@ -36,6 +36,7 @@ enum Command {
     AgentUsageSources(Reply<Vec<AgentUsageSource>>),
     SyncAgentUsage(Vec<AgentUsageSourceSync>, Vec<String>, Reply<()>),
     AgentUsageHourly(Option<i64>, Reply<Vec<AgentUsageHourlyRow>>),
+    ActiveAgentUsageClaims(Reply<Vec<(String, String)>>),
     Settings(Reply<Settings>),
     SetSettings(Settings, Reply<Settings>),
     SetPassword(Option<ConsolePassword>, Reply<()>),
@@ -172,6 +173,10 @@ impl Database {
             .await
     }
 
+    pub(crate) async fn active_agent_usage_claims(&self) -> Result<Vec<(String, String)>, Error> {
+        self.request(Command::ActiveAgentUsageClaims).await
+    }
+
     pub(crate) async fn settings(&self) -> Result<Settings, Error> {
         self.request(Command::Settings).await
     }
@@ -259,6 +264,14 @@ async fn run(
             }
             Some(Command::AgentUsageHourly(since_hour_ms, reply)) => {
                 let _ = reply.send(store.agent_usage_hourly(since_hour_ms).await);
+            }
+            Some(Command::ActiveAgentUsageClaims(reply)) => {
+                let result = if incomplete.load(Ordering::Acquire) {
+                    Err(Error::Storage)
+                } else {
+                    store.active_agent_usage_claims().await
+                };
+                let _ = reply.send(result);
             }
             Some(Command::Settings(reply)) => {
                 let _ = reply.send(store.settings().await);

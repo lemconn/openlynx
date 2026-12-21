@@ -279,6 +279,17 @@ export function Settings({
             <div className="setting-label">{c.storage}</div>
             <span className="tag">{c.sqliteLocal}</span>
           </div>
+          <div className="setting-row">
+            <div className="setting-label">GitHub</div>
+            <a
+              className="mono setting-link"
+              href="https://github.com/lemconn/openlynx"
+              target="_blank"
+              rel="noreferrer"
+            >
+              lemconn/openlynx
+            </a>
+          </div>
         </section>
       </div>
     </section>
