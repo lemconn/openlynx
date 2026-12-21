@@ -36,7 +36,7 @@ SQLite 首次启动时将生成的客户端密钥保存在数据库中。文件�
 
 ## SQLite、控制台与生效顺序
 
-数据库包含 `providers`、`models`、`mcps`、`keys`、`logs`、`settings` 和 `usage_hourly` 七张表。存储模块检查文件身份、权限、应用标识和 schema 版本，并由运行实例独占打开。控制台校验连接对端和 Host，浏览器请求还校验来源。设置密码后，受保护的管理操作要求当前进程签发的会话。[数据库结构](../database/schema.md) · [管理 API](../../src/personal/http.rs)
+数据库包含 `providers`、`models`、`mcps`、`keys`、`logs`、`settings`、`usage_hourly`、`agent_usage_sources` 和 `agent_usage_hourly` 九张表。存储模块检查文件身份、权限、应用标识和 schema 版本，并由运行实例独占打开。控制台校验连接对端和 Host，浏览器请求还校验来源。设置密码后，受保护的管理操作要求当前进程签发的会话。[数据库结构](../database/schema.md) · [管理 API](../../src/personal/http.rs)
 
 控制台串行处理路由资源变更。它在当前配置的副本上应用编辑、校验凭证和路由、构建完整候选运行时，然后用 SQLite 事务保存并请求内核发布。发布成功后，新请求获取新代际。发布失败时恢复之前的持久配置。如果提交结果不确定，或恢复操作失败，控制台关闭存储并停止接受资源写入。[配置变更实现](../../src/personal.rs) · [代际与请求租约](lifecycle.md)
 

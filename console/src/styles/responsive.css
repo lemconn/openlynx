@@ -1,7 +1,7 @@
 /* ── Responsive ────────────────────────────────────── */
 @media (max-width: 1120px) {
   .c7, .c5 { grid-column: span 12; }
-  .usage-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .usage-stats, .ov-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
   .app { padding: 0; }

@@ -1,5 +1,5 @@
 use openlynx_connect::AgentId;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -76,19 +76,6 @@ pub struct RawUsageEvent {
     pub stored_cost: Option<u64>, // fixed-point 1e-9 USD to keep Eq
 }
 
-impl RawUsageEvent {
-    pub fn total_tokens(&self) -> u64 {
-        self.uncached_input_tokens
-            .saturating_add(self.cache_read_tokens)
-            .saturating_add(self.cache_write_tokens)
-            .saturating_add(self.output_tokens)
-    }
-
-    pub fn stored_cost_usd(&self) -> Option<f64> {
-        self.stored_cost.map(|nanos| nanos as f64 / 1_000_000_000.0)
-    }
-}
-
 pub(crate) fn encode_cost_nanos(cost: Option<f64>) -> Option<u64> {
     cost.filter(|c| c.is_finite() && *c > 0.0)
         .map(|c| (c * 1_000_000_000.0).round().clamp(0.0, u64::MAX as f64) as u64)
@@ -131,50 +118,20 @@ impl FileFingerprint {
             wal_len,
         })
     }
-}
 
-struct CachedFile {
-    fingerprint: FileFingerprint,
-    events: Vec<RawUsageEvent>,
-}
-
-#[derive(Default)]
-pub struct UsageCache {
-    files: HashMap<PathBuf, CachedFile>,
-}
-
-impl UsageCache {
-    pub(crate) fn get_if_fresh(
-        &self,
-        path: &Path,
-        fingerprint: FileFingerprint,
-    ) -> Option<&[RawUsageEvent]> {
-        self.files
-            .get(path)
-            .filter(|entry| entry.fingerprint == fingerprint)
-            .map(|entry| entry.events.as_slice())
+    pub(crate) fn mtime_ns_i64(self) -> i64 {
+        i64::try_from(self.modified_ns).unwrap_or(i64::MAX)
     }
 
-    pub(crate) fn insert(
-        &mut self,
-        path: PathBuf,
-        fingerprint: FileFingerprint,
-        events: Vec<RawUsageEvent>,
-    ) {
-        self.files.insert(
-            path,
-            CachedFile {
-                fingerprint,
-                events,
-            },
-        );
+    pub(crate) fn size_i64(self) -> i64 {
+        i64::try_from(self.len).unwrap_or(i64::MAX)
     }
 
-    pub(crate) fn retain_prefix_or_all(&mut self, active_paths: &[PathBuf]) {
-        if self.files.len() <= active_paths.len().saturating_add(64) {
-            return;
-        }
-        let active: std::collections::HashSet<&PathBuf> = active_paths.iter().collect();
-        self.files.retain(|path, _| active.contains(path));
+    pub(crate) fn wal_mtime_ns_i64(self) -> i64 {
+        i64::try_from(self.wal_modified_ns).unwrap_or(i64::MAX)
+    }
+
+    pub(crate) fn wal_size_i64(self) -> i64 {
+        i64::try_from(self.wal_len).unwrap_or(i64::MAX)
     }
 }

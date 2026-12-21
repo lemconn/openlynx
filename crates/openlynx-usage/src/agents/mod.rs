@@ -3,10 +3,22 @@ pub mod claude_code;
 pub mod codex;
 pub mod opencode;
 
-use crate::cache::{FileFingerprint, RawUsageEvent, UsageCache, UsageEnv};
-use std::collections::HashSet;
+use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv};
+use openlynx_connect::AgentId;
+use openlynx_control::personal::activity::{
+    AgentUsageHourlyInput, AgentUsageSource, AgentUsageSourceSync,
+};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+
+pub const PARSER_VERSION: i64 = 1;
+
+#[derive(Debug, Default)]
+pub struct LocalUsageSyncPlan {
+    pub updates: Vec<AgentUsageSourceSync>,
+    pub superseded_keys: Vec<String>,
+}
 
 const MAX_DIR_DEPTH: usize = 10;
 
@@ -52,52 +64,116 @@ fn walk_dir(
     }
 }
 
-pub(crate) fn load_cached_sync<F>(
-    cache: &mut UsageCache,
-    files: &[PathBuf],
-    include_wal: bool,
-    parse: F,
-) -> Vec<RawUsageEvent>
-where
-    F: Fn(&Path) -> Vec<RawUsageEvent>,
-{
-    let mut all = Vec::new();
-    for path in files {
-        let Some(fp) = FileFingerprint::of(path, include_wal) else {
-            continue;
-        };
-        if let Some(cached) = cache.get_if_fresh(path, fp) {
-            all.extend_from_slice(cached);
-        } else {
-            let parsed = parse(path);
-            all.extend_from_slice(&parsed);
-            cache.insert(path.clone(), fp, parsed);
-        }
-    }
-    all
+pub(crate) fn is_fresh(known: Option<&&AgentUsageSource>, fp: FileFingerprint) -> bool {
+    let Some(src) = known else {
+        return false;
+    };
+    src.parser_version == PARSER_VERSION
+        && src.mtime_ns == fp.mtime_ns_i64()
+        && src.size_bytes == fp.size_i64()
+        && src.wal_mtime_ns == fp.wal_mtime_ns_i64()
+        && src.wal_size_bytes == fp.wal_size_i64()
 }
 
-pub(crate) async fn collect_all_agents(
+pub(crate) fn events_to_sync(
+    source_key: String,
+    agent: AgentId,
+    fp: FileFingerprint,
+    events: Vec<RawUsageEvent>,
+    explicit_sessions: Option<Vec<String>>,
+) -> AgentUsageSourceSync {
+    let mut session_set = BTreeSet::new();
+    if let Some(explicit) = explicit_sessions {
+        for s in explicit {
+            if !s.trim().is_empty() {
+                session_set.insert(s);
+            }
+        }
+    }
+    let mut buckets: BTreeMap<(i64, String, String, String), AgentUsageHourlyInput> =
+        BTreeMap::new();
+    for ev in events {
+        if !ev.session_id.trim().is_empty() {
+            session_set.insert(ev.session_id);
+        }
+        let hour_ms = ev
+            .timestamp_ms
+            .div_euclid(3_600_000)
+            .saturating_mul(3_600_000);
+        let key = (
+            hour_ms,
+            ev.model,
+            ev.provider_hint.unwrap_or_default(),
+            ev.native_claude_session_id.unwrap_or_default(),
+        );
+        let entry = buckets
+            .entry(key.clone())
+            .or_insert_with(|| AgentUsageHourlyInput {
+                hour_ms: key.0,
+                model: key.1,
+                provider_hint: key.2,
+                claim_session: key.3,
+                turns: 0,
+                uncached_input_tokens: 0,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+                output_tokens: 0,
+                stored_cost_nanos: 0,
+            });
+        entry.turns = entry.turns.saturating_add(1);
+        entry.uncached_input_tokens = entry
+            .uncached_input_tokens
+            .saturating_add(i64::try_from(ev.uncached_input_tokens).unwrap_or(i64::MAX));
+        entry.cache_read_tokens = entry
+            .cache_read_tokens
+            .saturating_add(i64::try_from(ev.cache_read_tokens).unwrap_or(i64::MAX));
+        entry.cache_write_tokens = entry
+            .cache_write_tokens
+            .saturating_add(i64::try_from(ev.cache_write_tokens).unwrap_or(i64::MAX));
+        entry.output_tokens = entry
+            .output_tokens
+            .saturating_add(i64::try_from(ev.output_tokens).unwrap_or(i64::MAX));
+        if let Some(cost) = ev.stored_cost {
+            entry.stored_cost_nanos = entry
+                .stored_cost_nanos
+                .saturating_add(i64::try_from(cost).unwrap_or(i64::MAX));
+        }
+    }
+    let sessions: Vec<String> = session_set.into_iter().collect();
+    let sessions_json = serde_json::to_string(&sessions).unwrap_or_else(|_| "[]".to_string());
+    AgentUsageSourceSync {
+        source: AgentUsageSource {
+            source_key,
+            agent: agent.as_str().to_string(),
+            mtime_ns: fp.mtime_ns_i64(),
+            size_bytes: fp.size_i64(),
+            wal_mtime_ns: fp.wal_mtime_ns_i64(),
+            wal_size_bytes: fp.wal_size_i64(),
+            parser_version: PARSER_VERSION,
+            sessions: sessions_json,
+        },
+        buckets: buckets.into_values().collect(),
+    }
+}
+
+pub async fn plan_local_usage_sync(
     env: &UsageEnv,
-    cache: &mut UsageCache,
-) -> Vec<RawUsageEvent> {
-    let mut tracked_files = Vec::new();
-    let claude_events = claude_code::collect(env, cache, &mut tracked_files);
-    let claude_sessions: HashSet<String> =
-        claude_events.iter().map(|e| e.session_id.clone()).collect();
-
-    let codex_events = codex::collect(env, cache, &mut tracked_files);
-    let antigravity_events = antigravity::collect(env, cache, &mut tracked_files).await;
-    let opencode_events = opencode::collect(env, cache, &mut tracked_files, &claude_sessions).await;
-
-    cache.retain_prefix_or_all(&tracked_files);
-
-    let mut all = Vec::with_capacity(
-        claude_events.len() + codex_events.len() + antigravity_events.len() + opencode_events.len(),
-    );
-    all.extend(claude_events);
-    all.extend(codex_events);
-    all.extend(antigravity_events);
-    all.extend(opencode_events);
-    all
+    known_sources: &[AgentUsageSource],
+) -> LocalUsageSyncPlan {
+    let known_map: HashMap<&str, &AgentUsageSource> = known_sources
+        .iter()
+        .map(|src| (src.source_key.as_str(), src))
+        .collect();
+    let mut plan = LocalUsageSyncPlan::default();
+    claude_code::plan_sync(env, &known_map, &mut plan.updates);
+    codex::plan_sync(env, &known_map, &mut plan.updates);
+    antigravity::plan_sync(
+        env,
+        &known_map,
+        &mut plan.updates,
+        &mut plan.superseded_keys,
+    )
+    .await;
+    opencode::plan_sync(env, &known_map, &mut plan.updates).await;
+    plan
 }

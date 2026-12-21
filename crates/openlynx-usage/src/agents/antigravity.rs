@@ -1,9 +1,10 @@
 mod proto;
 
-use super::{collect_files_with_extension, load_cached_sync};
-use crate::cache::{FileFingerprint, RawUsageEvent, UsageCache, UsageEnv};
+use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv};
 use crate::time::parse_rfc3339_ms;
 use openlynx_connect::AgentId;
+use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use proto::{
     ModelUsage, parse_generator_metadata, parse_step_metadata, parse_trajectory_timestamp,
 };
@@ -16,46 +17,87 @@ use std::path::{Path, PathBuf};
 
 const DEFAULT_MODEL: &str = "gemini-internal-model";
 
-pub(crate) async fn collect(
+pub(crate) async fn plan_sync(
     env: &UsageEnv,
-    cache: &mut UsageCache,
-    tracked_files: &mut Vec<PathBuf>,
-) -> Vec<RawUsageEvent> {
+    known_map: &HashMap<&str, &AgentUsageSource>,
+    updates: &mut Vec<AgentUsageSourceSync>,
+    superseded_keys: &mut Vec<String>,
+) {
     let roots = discover_roots(env);
     let db_files = discover_db_files(&roots);
-    tracked_files.extend(db_files.iter().cloned());
 
-    let mut events = Vec::new();
     let mut db_sessions = HashSet::new();
+    for src in known_map.values() {
+        if src.agent == AgentId::Antigravity.as_str()
+            && src.source_key.ends_with(".db")
+            && let Ok(sessions) = serde_json::from_str::<Vec<String>>(&src.sessions)
+        {
+            db_sessions.extend(sessions);
+        }
+    }
+    for path in &db_files {
+        if let Some(stem) = path.file_stem().and_then(|s| s.to_str())
+            && !stem.trim().is_empty()
+        {
+            db_sessions.insert(stem.to_string());
+        }
+    }
 
     for path in &db_files {
         let Some(fp) = FileFingerprint::of(path, true) else {
             continue;
         };
-        let parsed = if let Some(cached) = cache.get_if_fresh(path, fp) {
-            cached.to_vec()
-        } else {
-            let parsed = parse_sqlite_file(path).await;
-            cache.insert(path.clone(), fp, parsed.clone());
-            parsed
-        };
-        for ev in parsed {
-            db_sessions.insert(ev.session_id.clone());
-            events.push(ev);
+        let key = path.to_string_lossy().into_owned();
+        if is_fresh(known_map.get(key.as_str()), fp) {
+            continue;
         }
+        let parsed = dedupe_events(parse_sqlite_file(path).await);
+        let explicit = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| vec![s.to_string()]);
+        updates.push(events_to_sync(
+            key,
+            AgentId::Antigravity,
+            fp,
+            parsed,
+            explicit,
+        ));
     }
 
     // Fallback to brain/*/transcript.jsonl only for sessions not present in conversations/*.db.
     let transcripts = discover_transcripts(&roots);
-    tracked_files.extend(transcripts.iter().cloned());
-    let transcript_events = load_cached_sync(cache, &transcripts, false, parse_transcript_file);
-    for ev in transcript_events {
-        if !db_sessions.contains(&ev.session_id) {
-            events.push(ev);
+    for path in transcripts {
+        let session_id = path
+            .parent()
+            .and_then(|p| p.parent())
+            .and_then(|p| p.parent())
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or("unknown");
+        let key = path.to_string_lossy().into_owned();
+        if db_sessions.contains(session_id) {
+            if known_map.contains_key(key.as_str()) {
+                superseded_keys.push(key);
+            }
+            continue;
         }
+        let Some(fp) = FileFingerprint::of(&path, false) else {
+            continue;
+        };
+        if is_fresh(known_map.get(key.as_str()), fp) {
+            continue;
+        }
+        let parsed = dedupe_events(parse_transcript_file(&path));
+        updates.push(events_to_sync(
+            key,
+            AgentId::Antigravity,
+            fp,
+            parsed,
+            Some(vec![session_id.to_string()]),
+        ));
     }
-
-    dedupe_events(events)
 }
 
 fn discover_roots(env: &UsageEnv) -> Vec<PathBuf> {
@@ -627,21 +669,26 @@ mod tests {
         .unwrap();
 
         let env = UsageEnv::isolated(dir.path().to_path_buf());
-        let mut cache = UsageCache::default();
-        let mut tracked = Vec::new();
-        let events = collect(&env, &mut cache, &mut tracked).await;
-        assert_eq!(events.len(), 2);
-        assert!(events.iter().any(|e| {
-            e.session_id == "sess-db"
-                && e.uncached_input_tokens == 100
-                && e.cache_read_tokens == 40
-                && e.output_tokens == 25
+        let mut updates = Vec::new();
+        let mut superseded = Vec::new();
+        plan_sync(&env, &HashMap::new(), &mut updates, &mut superseded).await;
+        assert_eq!(updates.len(), 2);
+        assert!(superseded.is_empty());
+        assert!(updates.iter().any(|u| {
+            u.source.sessions.contains("sess-db")
+                && u.buckets.iter().any(|b| {
+                    b.uncached_input_tokens == 100
+                        && b.cache_read_tokens == 40
+                        && b.output_tokens == 25
+                })
         }));
-        assert!(events.iter().any(|e| {
-            e.session_id == "sess-tr"
-                && e.uncached_input_tokens == 50
-                && e.cache_read_tokens == 10
-                && e.output_tokens == 5
+        assert!(updates.iter().any(|u| {
+            u.source.sessions.contains("sess-tr")
+                && u.buckets.iter().any(|b| {
+                    b.uncached_input_tokens == 50
+                        && b.cache_read_tokens == 10
+                        && b.output_tokens == 5
+                })
         }));
     }
 }

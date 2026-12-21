@@ -1,37 +1,70 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, Check, ChevronRight, Shield, Zap } from "lucide-react";
+import { Activity, Check, ChevronRight, Coins, Laptop, Terminal, Zap } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { Locale } from "@/shared/i18n";
-import { getActivity, listResources } from "@/shared/api";
+import { getActivity, getGatewayUsage, getLocalUsage, listAgents, listResources } from "@/shared/api";
 import { count, type Copy } from "@/shared/i18n";
+import { formatCompact, formatUsd } from "@/shared/format";
 import { RefreshButton } from "@/ui/refresh-button";
 import { LogTable } from "@/modules/logs/logs-page";
 import { QueryError } from "@/ui/query-error";
 
-export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; passwordSet: boolean }) {
-  const [showSteps, setShowSteps] = useState(false);
+export function Overview({ c, locale }: { c: Copy; locale: Locale }) {
   const modelsQuery = useQuery({ queryKey: ["console", "list", "models"], queryFn: ({ signal }) => listResources("models", signal) });
   const providersQuery = useQuery({ queryKey: ["console", "list", "providers"], queryFn: ({ signal }) => listResources("providers", signal) });
-  const keysQuery = useQuery({ queryKey: ["console", "list", "keys"], queryFn: ({ signal }) => listResources("keys", signal) });
   const activity = useQuery({ queryKey: ["console", "activity"], queryFn: ({ signal }) => getActivity(signal), refetchInterval: 15_000 });
+  const gatewayUsage = useQuery({
+    queryKey: ["console", "usage", "gateway", "7d"],
+    queryFn: ({ signal }) => getGatewayUsage("7d", signal),
+    refetchInterval: 15_000,
+  });
+  const localUsage = useQuery({
+    queryKey: ["console", "usage", "agents", "7d", null],
+    queryFn: ({ signal }) => getLocalUsage("7d", null, signal),
+    staleTime: 10_000,
+    refetchInterval: 30_000,
+  });
+  const agentsQuery = useQuery({
+    queryKey: ["console", "agents"],
+    queryFn: ({ signal }) => listAgents(signal),
+    staleTime: 10_000,
+  });
 
   const models = modelsQuery.data ?? [];
   const providers = providersQuery.data ?? [];
-  const keys = keysQuery.data ?? [];
-  const resourcesError = modelsQuery.error ?? providersQuery.error ?? keysQuery.error;
+  const agents = agentsQuery.data ?? [];
+  const resourcesError = modelsQuery.error ?? providersQuery.error;
+
+  const gwSummary = gatewayUsage.data?.summary;
+  const gwRequests = gwSummary?.requests ?? activity.data?.summary.requests ?? 0;
+  const gwSuccessPct = gwRequests > 0 && gwSummary
+    ? Math.round((gwSummary.succeeded / gwRequests) * 100)
+    : 0;
+  const gwTokens = gwSummary?.total_tokens ?? activity.data?.summary.total_tokens ?? 0;
+  const gwCost = gwSummary?.estimated_cost_usd ?? 0;
+
+  const agentSummary = localUsage.data?.summary;
+  const agentTokens = agentSummary?.total_tokens ?? 0;
+  const agentCost = agentSummary?.estimated_cost_usd ?? 0;
+  const detectedCount = agents.filter(agent => agent.detected).length;
+  const connectedCount = agents.filter(agent => agent.connected).length;
+
+  const setupReady =
+    !providersQuery.isPending &&
+    !modelsQuery.isPending &&
+    !gatewayUsage.isPending &&
+    !agentsQuery.isPending;
 
   const steps = [
-    { done: providers.length > 0, label: c.stepProvider, to: "/models/providers", meta: providers.length ? count(providers.length, locale) : undefined },
+    { done: providers.length > 0 || models.length > 0, label: c.stepProvider, to: "/models/providers", meta: providers.length ? count(providers.length, locale) : undefined },
     { done: models.length > 0, label: c.stepModel, to: "/models", meta: models.length ? count(models.length, locale) : undefined },
-    { done: keys.length > 0, label: c.stepKey, to: "/keys", meta: keys.length ? count(keys.length, locale) : undefined },
-    { done: (activity.data?.summary.requests ?? 0) > 0, label: c.stepRequest, to: "/logs" },
-    { done: passwordSet, label: c.stepPassword, to: "/settings" },
+    { done: gwRequests > 0 || (activity.data?.recent.length ?? 0) > 0 || connectedCount > 0, label: c.stepConnectOrTest, to: "/connect" },
   ];
   const doneCount = steps.filter(step => step.done).length;
   const allDone = doneCount === steps.length;
   const nextIndex = steps.findIndex(step => !step.done);
   const progressPct = Math.round((doneCount / steps.length) * 100);
+  const sevenDays = c.days.replace("{n}", count(7, locale));
 
   return (
     <div className="page-wrap">
@@ -47,49 +80,99 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
 
       <div className="ov-grid">
         <section className="c12" aria-label={c.activity}>
-          {activity.isPending ? (
-            <div className="card"><p className="loading" role="status">{c.loading}</p></div>
-          ) : activity.isError ? (
-            <div className="card"><QueryError error={activity.error} retry={() => void activity.refetch()} c={c} /></div>
+          {gatewayUsage.isError && activity.isError ? (
+            <div className="card">
+              <QueryError
+                error={gatewayUsage.error ?? activity.error}
+                retry={() => {
+                  void gatewayUsage.refetch();
+                  void activity.refetch();
+                }}
+                c={c}
+              />
+            </div>
           ) : (
-            <dl className="stats">
-              <div className="card metric-card">
-                <dt><Activity />{c.requests}</dt>
-                <dd>{count(activity.data.summary.requests, locale)}</dd>
+            <div className="stats ov-stats">
+              <Link className="card metric-card metric-card-clickable" to="/logs">
+                <span className="metric-label">
+                  <Activity />
+                  {c.ovGatewayRequests}
+                  <span className="metric-head-link" aria-hidden="true">
+                    <ChevronRight />
+                  </span>
+                </span>
+                <strong className="metric-value">
+                  {gatewayUsage.isPending && activity.isPending ? "—" : count(gwRequests, locale)}
+                </strong>
                 <small className="metric-sub">
-                  {activity.data.days === 1 ? c.oneDay : c.days.replace("{n}", count(activity.data.days, locale))}
+                  {sevenDays}
+                  {gwRequests > 0 && gwSummary ? ` · ${c.usageSuccessRate.replace("{pct}", String(gwSuccessPct))}` : ""}
                 </small>
-              </div>
-              <div className="card metric-card">
-                <dt><Shield />{c.measured}</dt>
-                <dd>{count(activity.data.summary.requests_with_usage, locale)}</dd>
-              </div>
-              <div className="card metric-card">
-                <dt><Zap />{c.tokens}</dt>
-                <dd>{count(activity.data.summary.total_tokens, locale)}</dd>
-              </div>
-            </dl>
+              </Link>
+              <Link className="card metric-card metric-card-clickable" to="/usage?tab=gateway">
+                <span className="metric-label">
+                  <Zap />
+                  {c.ovGatewayTokens}
+                  <span className="metric-head-link" aria-hidden="true">
+                    <ChevronRight />
+                  </span>
+                </span>
+                <strong className="metric-value" title={count(gwTokens, locale)}>
+                  {gatewayUsage.isPending && activity.isPending ? "—" : formatCompact(gwTokens, locale)}
+                </strong>
+                <small className="metric-sub">
+                  {sevenDays} · {formatUsd(gwCost)}
+                </small>
+              </Link>
+              <Link className="card metric-card metric-card-clickable" to="/usage">
+                <span className="metric-label">
+                  <Coins />
+                  {c.ovAgentTokens}
+                  <span className="metric-head-link" aria-hidden="true">
+                    <ChevronRight />
+                  </span>
+                </span>
+                <strong className="metric-value" title={count(agentTokens, locale)}>
+                  {localUsage.isPending ? "—" : formatCompact(agentTokens, locale)}
+                </strong>
+                <small className="metric-sub">
+                  {localUsage.isPending ? c.loading : `${sevenDays} · ${formatUsd(agentCost)}`}
+                </small>
+              </Link>
+              <Link className="card metric-card metric-card-clickable" to="/connect">
+                <span className="metric-label">
+                  {connectedCount > 0 ? <Laptop /> : <Terminal />}
+                  {c.localAgents}
+                  <span className="metric-head-link" aria-hidden="true">
+                    <ChevronRight />
+                  </span>
+                </span>
+                <strong className="metric-value">
+                  {agentsQuery.isPending ? "—" : `${connectedCount} / ${detectedCount}`}
+                </strong>
+                <small className="metric-sub">
+                  {agentsQuery.isPending
+                    ? c.loading
+                    : c.ovAgentsSub
+                        .replace("{connected}", count(connectedCount, locale))
+                        .replace("{detected}", count(detectedCount, locale))}
+                </small>
+              </Link>
+            </div>
           )}
         </section>
 
-        <section className="card c12">
-          <div className="card-head">
-            <h2>{allDone && !showSteps ? c.setupComplete : c.setupTitle}</h2>
-            <div className="setup-head-actions">
-              <span className="mono num">{doneCount}/{steps.length}</span>
-              {allDone && (
-                <button type="button" className="button ghost sm" onClick={() => setShowSteps(prev => !prev)}>
-                  {showSteps ? c.hideSteps : c.showSteps}
-                </button>
-              )}
+        {setupReady && !allDone && (
+          <section className="card c12">
+            <div className="card-head">
+              <h2>{c.setupTitle}</h2>
+              <div className="setup-head-actions">
+                <span className="mono num">{doneCount}/{steps.length}</span>
+              </div>
             </div>
-          </div>
-          <div className="progress-track" aria-hidden="true">
-            <div className="progress-fill" style={{ width: `${progressPct}%` }} />
-          </div>
-          {allDone && !showSteps ? (
-            <p className="setup-done-note">{c.setupComplete}</p>
-          ) : (
+            <div className="progress-track" aria-hidden="true">
+              <div className="progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
             <div className="setup-card">
               <ol className="setup-steps">
                 {steps.map((step, i) => (
@@ -114,8 +197,8 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
                 ))}
               </ol>
             </div>
-          )}
-        </section>
+          </section>
+        )}
 
         {resourcesError && (
           <div className="card c12">
@@ -124,7 +207,6 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
               retry={() => {
                 void modelsQuery.refetch();
                 void providersQuery.refetch();
-                void keysQuery.refetch();
               }}
               c={c}
             />
@@ -134,7 +216,7 @@ export function Overview({ c, locale, passwordSet }: { c: Copy; locale: Locale; 
         {activity.data && (
           <section className="card c12">
             <div className="card-head">
-              <h2>{c.recent}</h2>
+              <h2>{c.recentGatewayRequests}</h2>
               <Link className="quiet" to="/logs">{c.viewLogs}<ChevronRight /></Link>
             </div>
             <LogTable rows={activity.data.recent} c={c} locale={locale} embedded />

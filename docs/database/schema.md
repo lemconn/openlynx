@@ -1,8 +1,8 @@
 # OpenLynx SQLite schema
 
-## SQLite gateway, schema version 4
+## SQLite gateway, schema version 5
 
-`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates seven SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 4`, and verifies the identity, tables and indexes on reopen. Existing schema version 1, version 2 and version 3 databases are upgraded in place to version 4 inside an exclusive transaction while preserving all rows (migrating v1 `mcps` for `stdio` fields, converting legacy `logs.kind = 'llm'` rows to `'model'`, adding `logs.cache_read_tokens` and `logs.cache_write_tokens`, and backfilling `usage_hourly` from existing `logs` before startup pruning). For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
+`openlynx [serve]` opens `~/.openlynx/data/openlynx.db` or the file given by `--database PATH`. One gateway owns the file. It creates nine SQLite `STRICT` tables, sets `PRAGMA application_id = 0x4F4C5958` and `PRAGMA user_version = 5`, and verifies the identity, tables and indexes on reopen. Existing schema version 1, version 2, version 3 and version 4 databases are upgraded in place to version 5 inside an exclusive transaction while preserving all rows (migrating v1 `mcps` for `stdio` fields, converting legacy `logs.kind = 'llm'` rows to `'model'`, adding `logs.cache_read_tokens` and `logs.cache_write_tokens`, backfilling `usage_hourly` from existing `logs`, and creating `agent_usage_sources` and `agent_usage_hourly` before startup pruning). For databases from earlier development builds, select a fresh path with `--database`. [Schema and storage code](../../crates/openlynx-control/src/personal.rs)
 
 The four resource tables use the configured resource ID as a `TEXT PRIMARY KEY`.
 
@@ -31,6 +31,8 @@ The first transaction creates the schema and saves the generated default client 
 | `service`, `method`, `tool` | Nullable `TEXT`, MCP service, RPC method and permitted tool name |
 
 `usage_hourly` stores durable write-time hourly rollups keyed by `(hour_ms, kind, model)` (`requests`, `succeeded`, `requests_with_usage`, `input_tokens`, `output_tokens`, `total_tokens`, `cache_read_tokens`, `cache_write_tokens`) updated in the same transaction as `logs` inserts. Unattributed `model` log entries (`model IS NULL`) are omitted from `usage_hourly`. Pruning expired `logs` rows leaves `usage_hourly` intact for long-term gateway usage analytics.
+
+`agent_usage_sources` tracks incremental file fingerprints (`source_key`, `agent`, `mtime_ns`, `size_bytes`, `wal_mtime_ns`, `wal_size_bytes`, `parser_version`, `sessions`) for local coding agent session files. `agent_usage_hourly` (indexed by `agent_usage_hourly_hour` on `hour_ms`) stores per-source hourly token buckets (`turns`, `uncached_input_tokens`, `cache_read_tokens`, `cache_write_tokens`, `output_tokens`, `stored_cost_nanos`) keyed by `(source_key, hour_ms, model, provider_hint, claim_session)`. Active files replace only their own buckets when modified, while deleted external session files retain their archived rows permanently.
 
 `logs_timestamp` indexes expiry by `timestamp_ms`. `logs_kind_id` indexes `(kind, id)` for filtered pages. The summary aggregates retained rows directly. `settings` stores one row with `id INTEGER PRIMARY KEY CHECK (id = 1)`. Its `log_retention_days INTEGER NOT NULL DEFAULT 7` holds a positive number of days. Saving the retention period prunes expired logs in the same transaction. [Request history and settings](../standalone/rust-serve.md#request-history-and-settings)
 

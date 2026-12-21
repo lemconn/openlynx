@@ -1,22 +1,31 @@
-use super::{collect_files_with_extension, load_cached_sync};
-use crate::cache::{RawUsageEvent, UsageCache, UsageEnv, encode_cost_nanos};
+use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv, encode_cost_nanos};
 use crate::time::parse_rfc3339_ms;
 use openlynx_connect::AgentId;
+use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-pub(crate) fn collect(
+pub(crate) fn plan_sync(
     env: &UsageEnv,
-    cache: &mut UsageCache,
-    tracked_files: &mut Vec<PathBuf>,
-) -> Vec<RawUsageEvent> {
+    known_map: &HashMap<&str, &AgentUsageSource>,
+    updates: &mut Vec<AgentUsageSourceSync>,
+) {
     let files = discover_files(env);
-    tracked_files.extend(files.iter().cloned());
-    let raw = load_cached_sync(cache, &files, false, parse_file);
-    dedupe_events(raw)
+    for path in files {
+        let Some(fp) = FileFingerprint::of(&path, false) else {
+            continue;
+        };
+        let key = path.to_string_lossy().into_owned();
+        if is_fresh(known_map.get(key.as_str()), fp) {
+            continue;
+        }
+        let events = dedupe_events(parse_file(&path));
+        updates.push(events_to_sync(key, AgentId::ClaudeCode, fp, events, None));
+    }
 }
 
 fn discover_files(env: &UsageEnv) -> Vec<PathBuf> {
@@ -218,14 +227,15 @@ mod tests {
         std::fs::write(&file, format!("{line1}\n{line2}\n{line3}\n")).unwrap();
 
         let env = UsageEnv::isolated(dir.path().to_path_buf());
-        let mut cache = UsageCache::default();
-        let mut tracked = Vec::new();
-        let events = collect(&env, &mut cache, &mut tracked);
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[0].uncached_input_tokens, 10);
-        assert_eq!(events[0].cache_write_tokens, 20);
-        assert_eq!(events[0].cache_read_tokens, 100);
-        assert_eq!(events[0].output_tokens, 15);
-        assert_eq!(events[1].output_tokens, 10);
+        let mut updates = Vec::new();
+        plan_sync(&env, &HashMap::new(), &mut updates);
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].buckets.len(), 1);
+        let bucket = &updates[0].buckets[0];
+        assert_eq!(bucket.turns, 2);
+        assert_eq!(bucket.uncached_input_tokens, 15);
+        assert_eq!(bucket.cache_write_tokens, 20);
+        assert_eq!(bucket.cache_read_tokens, 220);
+        assert_eq!(bucket.output_tokens, 25);
     }
 }

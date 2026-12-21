@@ -35,6 +35,8 @@ async fn default_key_survives_restart_under_exclusive_ownership() {
     assert_eq!(
         tables,
         [
+            "agent_usage_hourly",
+            "agent_usage_sources",
             "keys",
             "logs",
             "mcps",
@@ -53,7 +55,7 @@ async fn default_key_survives_restart_under_exclusive_ownership() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
     let (id, saved): (String, String) = sqlx::query_as("SELECT id, secret FROM keys")
         .fetch_one(&mut db)
         .await
@@ -102,7 +104,8 @@ async fn mismatched_schema_versions_and_columns_fail_closed_without_modifying_th
         "PRAGMA user_version = 1",
         "PRAGMA user_version = 2",
         "PRAGMA user_version = 3",
-        "PRAGMA user_version = 5",
+        "PRAGMA user_version = 4",
+        "PRAGMA user_version = 6",
         "PRAGMA user_version = 7",
         "PRAGMA user_version = 99",
         "ALTER TABLE settings ADD COLUMN other TEXT",
@@ -1119,7 +1122,7 @@ async fn decision_providers_and_models_persist_without_schema_bump() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
     db.close().await.unwrap();
 
     let mut reopened = Store::open(&path, || unreachable!()).await.unwrap();
@@ -1265,7 +1268,7 @@ async fn v1_database_upgrades_in_place_to_v3_migrating_mcps_and_logs() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, 5);
     db.close().await.unwrap();
 
     let before = std::fs::read(&path).unwrap();
@@ -1474,4 +1477,133 @@ async fn v3_database_upgrades_in_place_to_v4_backfilling_usage_hourly_and_surviv
     let reopened = Store::open_existing(&path).await.unwrap();
     reopened.close().await.unwrap();
     assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[tokio::test]
+async fn v4_database_upgrades_to_v5_and_retains_agent_usage_after_source_deletion() {
+    use openlynx_control::personal::activity::{
+        AgentUsageHourlyInput, AgentUsageSource, AgentUsageSourceSync,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v4.db");
+    std::fs::write(&path, []).unwrap();
+    let mut db = connect(&path).await;
+    for sql in [
+        "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
+        "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
+        "CREATE TABLE mcps (\n    id TEXT PRIMARY KEY, url TEXT, api_key TEXT,\n    command TEXT, args TEXT, env TEXT, cwd TEXT, allowed_tools TEXT NOT NULL,\n    CHECK (\n        (url IS NOT NULL AND command IS NULL AND args IS NULL AND env IS NULL AND cwd IS NULL)\n        OR (command IS NOT NULL AND url IS NULL AND api_key IS NULL)\n    )\n) STRICT",
+        "CREATE TABLE keys (\n    id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)\n) STRICT",
+        "CREATE TABLE logs (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    kind TEXT NOT NULL CHECK (kind IN ('model', 'mcp')),\n    timestamp_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),\n    status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 65535), outcome TEXT NOT NULL,\n    model TEXT, protocol TEXT, usage_state TEXT,\n    input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),\n    total_tokens INTEGER CHECK (total_tokens >= 0),\n    cache_read_tokens INTEGER CHECK (cache_read_tokens >= 0),\n    cache_write_tokens INTEGER CHECK (cache_write_tokens >= 0),\n    service TEXT, method TEXT, tool TEXT\n) STRICT",
+        "CREATE TABLE settings (\n    id INTEGER PRIMARY KEY CHECK (id = 1),\n    log_retention_days INTEGER NOT NULL DEFAULT 7 CHECK (log_retention_days BETWEEN 1 AND 4294967295),\n    console_password_hash TEXT\n) STRICT",
+        "CREATE TABLE usage_hourly (\n    hour_ms INTEGER NOT NULL,\n    kind TEXT NOT NULL CHECK (kind IN ('model', 'mcp')),\n    model TEXT NOT NULL,\n    requests INTEGER NOT NULL CHECK (requests >= 0),\n    succeeded INTEGER NOT NULL CHECK (succeeded >= 0),\n    requests_with_usage INTEGER NOT NULL CHECK (requests_with_usage >= 0),\n    input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),\n    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),\n    total_tokens INTEGER NOT NULL CHECK (total_tokens >= 0),\n    cache_read_tokens INTEGER NOT NULL CHECK (cache_read_tokens >= 0),\n    cache_write_tokens INTEGER NOT NULL CHECK (cache_write_tokens >= 0),\n    PRIMARY KEY (hour_ms, kind, model)\n) STRICT",
+        "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
+        "CREATE INDEX logs_kind_id ON logs(kind, id)",
+        "INSERT INTO keys (id, secret) VALUES ('default', 'sk-v4-key')",
+        "INSERT INTO settings (id, log_retention_days) VALUES (1, 7)",
+        "PRAGMA application_id = 0x4f4c5958",
+        "PRAGMA user_version = 4",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    db.close().await.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let mut store = Store::open_existing(&path).await.unwrap();
+    let hour_ms = 1_797_825_600_000i64;
+    let initial = vec![
+        AgentUsageSourceSync {
+            source: AgentUsageSource {
+                source_key: "/tmp/claude-1.jsonl".into(),
+                agent: "claude-code".into(),
+                mtime_ns: 100,
+                size_bytes: 500,
+                wal_mtime_ns: 0,
+                wal_size_bytes: 0,
+                parser_version: 1,
+                sessions: r#"["s1"]"#.into(),
+            },
+            buckets: vec![AgentUsageHourlyInput {
+                hour_ms,
+                model: "claude-haiku-4-5".into(),
+                provider_hint: "anthropic".into(),
+                claim_session: String::new(),
+                turns: 1,
+                uncached_input_tokens: 100,
+                cache_read_tokens: 20,
+                cache_write_tokens: 10,
+                output_tokens: 30,
+                stored_cost_nanos: 0,
+            }],
+        },
+        AgentUsageSourceSync {
+            source: AgentUsageSource {
+                source_key: "/tmp/ag-transcript.jsonl".into(),
+                agent: "antigravity".into(),
+                mtime_ns: 100,
+                size_bytes: 200,
+                wal_mtime_ns: 0,
+                wal_size_bytes: 0,
+                parser_version: 1,
+                sessions: r#"["ag1"]"#.into(),
+            },
+            buckets: vec![AgentUsageHourlyInput {
+                hour_ms,
+                model: "gemini-2.5-pro".into(),
+                provider_hint: "google".into(),
+                claim_session: String::new(),
+                turns: 1,
+                uncached_input_tokens: 50,
+                cache_read_tokens: 0,
+                cache_write_tokens: 0,
+                output_tokens: 10,
+                stored_cost_nanos: 0,
+            }],
+        },
+    ];
+    store.sync_agent_usage(&initial, &[]).await.unwrap();
+
+    // Updating an active file replaces its buckets idempotently; superseding ag-transcript removes only it.
+    let updated = vec![AgentUsageSourceSync {
+        source: AgentUsageSource {
+            source_key: "/tmp/claude-1.jsonl".into(),
+            agent: "claude-code".into(),
+            mtime_ns: 200,
+            size_bytes: 900,
+            wal_mtime_ns: 0,
+            wal_size_bytes: 0,
+            parser_version: 1,
+            sessions: r#"["s1"]"#.into(),
+        },
+        buckets: vec![AgentUsageHourlyInput {
+            hour_ms,
+            model: "claude-haiku-4-5".into(),
+            provider_hint: "anthropic".into(),
+            claim_session: String::new(),
+            turns: 2,
+            uncached_input_tokens: 250,
+            cache_read_tokens: 40,
+            cache_write_tokens: 10,
+            output_tokens: 60,
+            stored_cost_nanos: 0,
+        }],
+    }];
+    store
+        .sync_agent_usage(&updated, &["/tmp/ag-transcript.jsonl".into()])
+        .await
+        .unwrap();
+
+    // Even when claude-1.jsonl is deleted from disk (no further sync updates), its archived rows stay durable.
+    let sources = store.agent_usage_sources().await.unwrap();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].source_key, "/tmp/claude-1.jsonl");
+    let rows = store.agent_usage_hourly(None).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].turns, 2);
+    assert_eq!(rows[0].uncached_input_tokens, 250);
+    store.close().await.unwrap();
 }

@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { expect, test, type Browser, type BrowserContext, type Page, type Route } from "@playwright/test";
@@ -339,7 +339,7 @@ async function verifyDestinationEdits(page: Page, port: number, upstream: string
 }
 
 function requestCount(page: Page) {
-  return page.locator(".stats div").filter({ has: page.getByText("Requests", { exact: true }) }).locator("dd");
+  return page.locator(".ov-stats .metric-card").filter({ has: page.getByText("Gateway requests", { exact: true }) }).locator(".metric-value");
 }
 
 async function verifyRequestHistory(page: Page, port: number, origin: string, upstream: string, key: string) {
@@ -508,7 +508,7 @@ async function exerciseConsole(page: Page, port: number, origin: string, upstrea
   await expect(page).toHaveURL(origin + "/console/");
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await expect(page.getByText("No requests yet")).toBeVisible();
-  await expect(page.locator(".stats div").filter({ hasText: "Total tokens" }).locator("dd")).toHaveText("—");
+  await expect(page.locator(".ov-stats .metric-card").filter({ hasText: "Gateway tokens" }).locator(".metric-value")).toHaveText("0");
   await verifyLaunchNavigation(page, origin);
   const key = await test.step("Configure a provider, custom model and client credential", () => configureLlm(page, port, upstream));
   await test.step("Configure and inspect a local stdio MCP server", () => manageStdioMcp(page, port, directory, key));
@@ -534,9 +534,9 @@ async function verifyRetention(page: Page, port: number, origin: string, key: st
   await days.fill("1");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("status")).toHaveText("Changes saved");
+  expect((await request(port, "GET", "/console/api/v1/logs/summary?kind=model")).requests).toBe(before - 1);
   await page.getByRole("link", { name: "Overview", exact: true }).click();
-  await expect(page.getByText("Last 1 day", { exact: true })).toBeVisible();
-  await expect(requestCount(page)).toHaveText(String(before - 1));
+  await expect(page.locator(".ov-stats")).toContainText("Last 7 days");
   await page.getByRole("link", { name: "View logs" }).click();
   await expect(page.locator("tbody tr").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "aged-ui-request" })).toHaveCount(0);
@@ -1327,7 +1327,17 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
         await fetch(origin + "/v1/chat/completions", { method: "HEAD" });
 
         const page = await consolePage(context);
-        await page.goto(origin + "/console/usage");
+        // Overview: 4 global cards + Quick setup auto-hidden once provider, model, and request exist
+        await page.goto(origin + "/console/");
+        await expect(page.locator(".ov-stats")).toContainText("575");
+        await expect(page.locator(".ov-stats")).toContainText("100% succeeded");
+        await expect(page.getByRole("heading", { name: "Quick setup" })).toHaveCount(0);
+        await page.locator(".ov-stats .metric-card").filter({ hasText: "Gateway tokens" }).locator(".metric-value").click();
+        await expect(page).toHaveURL(/\/console\/usage\?tab=gateway$/);
+        await expect(page.getByRole("tab", { name: "Gateway API", exact: true })).toHaveAttribute("aria-selected", "true");
+        await expect(page.getByRole("cell", { name: PUBLIC_MODEL, exact: true })).toBeVisible();
+
+        await page.getByRole("tab", { name: "Local Agents", exact: true }).click();
         await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
 
         // Local Agents view: 100+20+80+25 (225) + 300+50 (350) = 575 tokens
@@ -1335,6 +1345,11 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
         await expect(page.locator(".usage-table").getByText("Codex")).toBeVisible();
         await expect(page.getByText("claude-haiku-4-5")).toBeVisible();
         await expect(page.getByText("gpt-5.4-mini")).toBeVisible();
+        await expect(page.locator(".usage-stats")).toContainText("575");
+
+        // Deleting a local session file preserves its archived usage in SQLite
+        await rm(join(claudeProj, "s1.jsonl"));
+        await page.reload();
         await expect(page.locator(".usage-stats")).toContainText("575");
 
         // Verify Local Agents | Gateway API segmented switcher matches shared .resource-tabs styling

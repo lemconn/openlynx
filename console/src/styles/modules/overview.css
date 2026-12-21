@@ -9,8 +9,23 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
+.ov-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .metric-card { padding: 16px 18px; display: flex; flex-direction: column; }
-.stats dt {
+.metric-card-clickable {
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+.metric-card-clickable:hover {
+  border-color: var(--line-strong);
+  background: var(--subtle);
+}
+.metric-card-clickable:focus-visible {
+  border-radius: var(--r-md);
+}
+.stats dt,
+.metric-label {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -19,8 +34,21 @@
   color: var(--text-2);
   margin-bottom: 8px;
 }
-.stats dt svg { width: 14px; height: 14px; color: var(--text-3); }
-.stats dd {
+.stats dt svg,
+.metric-label svg { width: 14px; height: 14px; color: var(--text-3); }
+.metric-head-link {
+  margin-left: auto;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  color: var(--text-3);
+  transition: color 120ms ease, transform 120ms ease;
+}
+.metric-card-clickable:hover .metric-head-link { color: var(--text); transform: translateX(1px); }
+.stats dd,
+.metric-value {
   font-size: 24px;
   font-weight: 600;
   letter-spacing: -.02em;
