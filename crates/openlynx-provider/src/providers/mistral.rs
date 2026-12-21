@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/mistral.json. Run `make provider ID=mistral` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "mistral",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.0,
+                cache_read: Some(0.015),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4-1-flash-1017",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 1.2,
+                cache_read: Some(0.007),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ministral-14b-2512",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 0.2,
+                cache_read: Some(0.02),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ministral-14b-latest",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 0.2,
+                cache_read: Some(0.02),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ministral-3b-2512",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.1,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ministral-3b-latest",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.1,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ministral-8b-2512",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.15,
+                cache_read: Some(0.015),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ministral-8b-latest",
@@ -87,6 +129,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.15,
+                cache_read: Some(0.015),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-5-flash",
@@ -97,6 +145,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.21,
+                output: 0.6,
+                cache_read: Some(0.025),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-5-nano",
@@ -107,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.105,
+                output: 0.3,
+                cache_read: Some(0.0125),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-embed",
@@ -117,6 +177,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.0,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-large-4",
@@ -127,6 +193,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.7,
+                output: 2.1,
+                cache_read: Some(0.07),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-large-latest",
@@ -137,6 +209,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.7,
+                output: 2.1,
+                cache_read: Some(0.07),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-small-2603",
@@ -147,6 +225,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.6,
+                cache_read: Some(0.015),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mistral-small-latest",
@@ -157,6 +241,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.6,
+                cache_read: Some(0.015),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "voxtral-small-2507",
@@ -167,6 +257,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.3,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "voxtral-small-latest",
@@ -177,6 +273,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.3,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "zai-glm-5-3",
@@ -187,6 +289,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.14),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "zai-glm-5-3-flash",
@@ -197,6 +305,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.5,
+                cache_read: Some(0.03),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "zai-glm-5-4",
@@ -207,6 +321,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.18),
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

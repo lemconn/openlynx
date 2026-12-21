@@ -34,7 +34,15 @@ async fn default_key_survives_restart_under_exclusive_ownership() {
     .unwrap();
     assert_eq!(
         tables,
-        ["keys", "logs", "mcps", "models", "providers", "settings"]
+        [
+            "keys",
+            "logs",
+            "mcps",
+            "models",
+            "providers",
+            "settings",
+            "usage_hourly"
+        ]
     );
     let application_id: i64 = sqlx::query_scalar("PRAGMA application_id")
         .fetch_one(&mut db)
@@ -45,7 +53,7 @@ async fn default_key_survives_restart_under_exclusive_ownership() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     let (id, saved): (String, String) = sqlx::query_as("SELECT id, secret FROM keys")
         .fetch_one(&mut db)
         .await
@@ -93,7 +101,8 @@ async fn mismatched_schema_versions_and_columns_fail_closed_without_modifying_th
         "PRAGMA user_version = 0",
         "PRAGMA user_version = 1",
         "PRAGMA user_version = 2",
-        "PRAGMA user_version = 4",
+        "PRAGMA user_version = 3",
+        "PRAGMA user_version = 5",
         "PRAGMA user_version = 7",
         "PRAGMA user_version = 99",
         "ALTER TABLE settings ADD COLUMN other TEXT",
@@ -810,6 +819,8 @@ fn model_log(timestamp_ms: i64) -> LogEntry {
         input_tokens: None,
         output_tokens: None,
         total_tokens: None,
+        cache_read_tokens: None,
+        cache_write_tokens: None,
         service: None,
         method: None,
         tool: None,
@@ -842,12 +853,16 @@ async fn activity_pages_filter_by_kind_and_keep_resource_saves_independent() {
         input_tokens: None,
         output_tokens: None,
         total_tokens: None,
+        cache_read_tokens: None,
+        cache_write_tokens: None,
     };
     let known = LogEntry {
         usage_state: Some("complete".into()),
         input_tokens: Some(2),
         output_tokens: Some(1),
         total_tokens: Some(3),
+        cache_read_tokens: Some(1),
+        cache_write_tokens: Some(0),
         ..model_log(now)
     };
     for entry in [&unknown, &mcp, &known] {
@@ -1093,7 +1108,7 @@ async fn decision_providers_and_models_persist_without_schema_bump() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     db.close().await.unwrap();
 
     let mut reopened = Store::open(&path, || unreachable!()).await.unwrap();
@@ -1239,7 +1254,7 @@ async fn v1_database_upgrades_in_place_to_v3_migrating_mcps_and_logs() {
         .fetch_one(&mut db)
         .await
         .unwrap();
-    assert_eq!(version, 3);
+    assert_eq!(version, 4);
     db.close().await.unwrap();
 
     let before = std::fs::read(&path).unwrap();
@@ -1337,6 +1352,95 @@ async fn v2_database_upgrades_in_place_to_v3_preserving_stdio_mcps_and_migrating
         Some("secret-val")
     );
     assert_eq!(loaded.mcps[1].cwd.as_deref(), Some(cwd.as_str()));
+    store.close().await.unwrap();
+
+    let before = std::fs::read(&path).unwrap();
+    let reopened = Store::open_existing(&path).await.unwrap();
+    reopened.close().await.unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+}
+
+#[tokio::test]
+async fn v3_database_upgrades_in_place_to_v4_backfilling_usage_hourly_and_surviving_prune() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("v3.db");
+    std::fs::write(&path, []).unwrap();
+    let now = now_ms();
+    let old_ts = now - 30 * DAY_MS;
+    let mut db = connect(&path).await;
+    for sql in [
+        "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
+        "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
+        "CREATE TABLE mcps (\n    id TEXT PRIMARY KEY, url TEXT, api_key TEXT,\n    command TEXT, args TEXT, env TEXT, cwd TEXT, allowed_tools TEXT NOT NULL,\n    CHECK (\n        (url IS NOT NULL AND command IS NULL AND args IS NULL AND env IS NULL AND cwd IS NULL)\n        OR (command IS NOT NULL AND url IS NULL AND api_key IS NULL)\n    )\n) STRICT",
+        "CREATE TABLE keys (\n    id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE CHECK (length(secret) > 0)\n) STRICT",
+        "CREATE TABLE logs (\n    id INTEGER PRIMARY KEY AUTOINCREMENT,\n    kind TEXT NOT NULL CHECK (kind IN ('model', 'mcp')),\n    timestamp_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),\n    status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 65535), outcome TEXT NOT NULL,\n    model TEXT, protocol TEXT, usage_state TEXT,\n    input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),\n    total_tokens INTEGER CHECK (total_tokens >= 0), service TEXT, method TEXT, tool TEXT\n) STRICT",
+        "CREATE TABLE settings (\n    id INTEGER PRIMARY KEY CHECK (id = 1),\n    log_retention_days INTEGER NOT NULL DEFAULT 7 CHECK (log_retention_days BETWEEN 1 AND 4294967295),\n    console_password_hash TEXT\n) STRICT",
+        "CREATE INDEX logs_timestamp ON logs(timestamp_ms)",
+        "CREATE INDEX logs_kind_id ON logs(kind, id)",
+        "INSERT INTO keys (id, secret) VALUES ('default', 'sk-v3-key')",
+        "INSERT INTO settings (id, log_retention_days) VALUES (1, 7)",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, model, protocol, usage_state, input_tokens, output_tokens, total_tokens)
+         VALUES ('model', ?, 40, 200, 'complete', 'gpt-4.1-mini', 'chat-completions', 'complete', 100, 20, 120)",
+    )
+    .bind(old_ts)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, service, method, tool)
+         VALUES ('mcp', ?, 12, 200, 'complete', 'local_fs', 'tools/call', 'read_file')",
+    )
+    .bind(now)
+    .execute(&mut db)
+    .await
+    .unwrap();
+    for sql in [
+        "PRAGMA application_id = 0x4f4c5958",
+        "PRAGMA user_version = 3",
+    ] {
+        sqlx::query(sql).execute(&mut db).await.unwrap();
+    }
+    db.close().await.unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    }
+
+    let mut store = Store::open_existing(&path).await.unwrap();
+    store
+        .append_log(&LogEntry {
+            usage_state: Some("complete".into()),
+            input_tokens: Some(50),
+            output_tokens: Some(10),
+            total_tokens: Some(60),
+            cache_read_tokens: Some(30),
+            cache_write_tokens: Some(5),
+            ..model_log(now)
+        })
+        .await
+        .unwrap();
+    store.prune_logs().await.unwrap();
+
+    let hourly = store.usage_hourly(None).await.unwrap();
+    assert_eq!(hourly.len(), 3);
+    let old_model = hourly
+        .iter()
+        .find(|row| row.model == "gpt-4.1-mini")
+        .expect("backfilled old model usage must survive prune");
+    assert_eq!(old_model.requests, 1);
+    assert_eq!(old_model.succeeded, 1);
+    assert_eq!(old_model.total_tokens, 120);
+    let new_model = hourly
+        .iter()
+        .find(|row| row.model == "deepseek/chat")
+        .expect("new model usage");
+    assert_eq!(new_model.cache_read_tokens, 30);
+    assert_eq!(new_model.cache_write_tokens, 5);
     store.close().await.unwrap();
 
     let before = std::fs::read(&path).unwrap();

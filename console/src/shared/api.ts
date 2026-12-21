@@ -11,6 +11,8 @@ export interface RequestLog {
   input_tokens: number | null;
   output_tokens: number | null;
   total_tokens: number | null;
+  cache_read_tokens?: number | null;
+  cache_write_tokens?: number | null;
 }
 
 interface Summary {
@@ -52,6 +54,13 @@ export interface Resource {
   allowed_tools?: string[];
 }
 
+export interface ModelCost {
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_write?: number;
+}
+
 export interface CatalogModel {
   id: string;
   type?: ModelWorkload;
@@ -61,6 +70,7 @@ export interface CatalogModel {
   reasoning?: boolean;
   tools?: boolean;
   vision?: boolean;
+  cost?: ModelCost;
 }
 
 export interface CatalogProvider {
@@ -280,4 +290,110 @@ export function runProtocolTest(body: ProtocolTestInput, signal?: AbortSignal) {
     body: JSON.stringify(body),
     signal,
   });
+}
+
+export type UsageWindow = "7d" | "30d" | "month" | "all";
+
+export interface UsageSummary {
+  turns: number;
+  active_days: number;
+  uncached_input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cache_hit_rate: number;
+  estimated_cost_usd: number;
+}
+
+export interface DailyUsagePoint {
+  date: string;
+  turns: number;
+  uncached_input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  estimated_cost_usd: number;
+}
+
+export interface AgentUsageBreakdown {
+  id: AgentId;
+  name: string;
+  turns: number;
+  uncached_input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cache_hit_rate: number;
+  estimated_cost_usd: number;
+}
+
+export interface ModelUsageBreakdown {
+  model: string;
+  turns: number;
+  uncached_input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cache_hit_rate: number;
+  estimated_cost_usd: number;
+  priced: boolean;
+}
+
+export interface LocalUsageReport {
+  window: UsageWindow;
+  agent: AgentId | null;
+  detected_agents: AgentId[];
+  summary: UsageSummary;
+  daily: DailyUsagePoint[];
+  by_agent: AgentUsageBreakdown[];
+  by_model: ModelUsageBreakdown[];
+  unpriced_models: string[];
+}
+
+export interface GatewayUsageSummary {
+  requests: number;
+  succeeded: number;
+  requests_with_usage: number;
+  mcp_requests: number;
+  active_days: number;
+  uncached_input_tokens: number;
+  cache_read_tokens: number;
+  cache_write_tokens: number;
+  output_tokens: number;
+  total_tokens: number;
+  cache_hit_rate: number;
+  estimated_cost_usd: number;
+}
+
+export interface GatewayUsageReport {
+  window: UsageWindow;
+  summary: GatewayUsageSummary;
+  daily: DailyUsagePoint[];
+  by_model: ModelUsageBreakdown[];
+  unpriced_models: string[];
+}
+
+function localUtcOffsetMinutes() {
+  return -new Date().getTimezoneOffset();
+}
+
+export function getLocalUsage(window: UsageWindow, agent: AgentId | null, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    window,
+    utc_offset_minutes: String(localUtcOffsetMinutes()),
+  });
+  if (agent) params.set("agent", agent);
+  return read<LocalUsageReport>("usage/agents?" + params, signal);
+}
+
+export function getGatewayUsage(window: UsageWindow, signal: AbortSignal) {
+  const params = new URLSearchParams({
+    window,
+    utc_offset_minutes: String(localUtcOffsetMinutes()),
+  });
+  return read<GatewayUsageReport>("usage/gateway?" + params, signal);
 }

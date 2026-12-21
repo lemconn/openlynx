@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/zai.json. Run `make provider ID=zai` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "zai",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.1,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "glm-4.5",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 2.2,
+                cache_read: Some(0.11),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.5-air",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 1.1,
+                cache_read: Some(0.03),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.5-airx",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.1,
+                output: 4.5,
+                cache_read: Some(0.22),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.5-flash",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: Some(0.0),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.5-x",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.2,
+                output: 8.9,
+                cache_read: Some(0.45),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.5v",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 1.8,
+                cache_read: Some(0.11),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.6",
@@ -87,6 +129,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 2.2,
+                cache_read: Some(0.11),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.6v",
@@ -97,6 +145,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 0.9,
+                cache_read: Some(0.05),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.6v-flash",
@@ -107,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: Some(0.0),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.6v-flashx",
@@ -117,6 +177,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.04,
+                output: 0.4,
+                cache_read: Some(0.004),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.7",
@@ -127,6 +193,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 2.2,
+                cache_read: Some(0.11),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.7-flash",
@@ -137,6 +209,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: Some(0.0),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-4.7-flashx",
@@ -147,6 +225,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.07,
+                output: 0.4,
+                cache_read: Some(0.01),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5",
@@ -157,6 +241,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 3.2,
+                cache_read: Some(0.2),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5-turbo",
@@ -167,6 +257,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.2,
+                output: 4.0,
+                cache_read: Some(0.24),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.1",
@@ -177,6 +273,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.2",
@@ -187,6 +289,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.3",
@@ -197,6 +305,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.3-flash",
@@ -207,6 +321,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.5,
+                cache_read: Some(0.03),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.3-flashx",
@@ -217,6 +337,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.37,
+                output: 1.25,
+                cache_read: Some(0.075),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.3-flashx-legal",
@@ -227,6 +353,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.37,
+                output: 1.25,
+                cache_read: Some(0.075),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.4",
@@ -237,6 +369,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5v-turbo",
@@ -247,6 +385,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.2,
+                output: 4.0,
+                cache_read: Some(0.24),
+                cache_write: Some(0.0),
+            }),
         },
     ],
     endpoints: &[

@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/minimax-cn.json. Run `make provider ID=minimax-cn` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "minimax-cn",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1498,
+                output: 0.5993,
+                cache_read: Some(0.003),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "MiniMax-M3",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3137,
+                output: 1.2549,
+                cache_read: Some(0.0627),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "MiniMax-M3.1-Flash",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1494,
+                output: 0.5976,
+                cache_read: Some(0.0149),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "MiniMax-M4",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.7491,
+                output: 2.9963,
+                cache_read: Some(0.0449),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "MiniMax-M4-Highspeed",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.4981,
+                output: 5.9925,
+                cache_read: Some(0.0899),
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

@@ -1,6 +1,7 @@
 /* ── Responsive ────────────────────────────────────── */
 @media (max-width: 1120px) {
   .c7, .c5 { grid-column: span 12; }
+  .usage-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
   .app { padding: 0; }
@@ -25,7 +26,7 @@
   .mobile-bar { display: flex; }
   .mobile-toggle { display: inline-grid; }
   .page-wrap, .page-wrap.page-full { padding: 20px 18px 36px; height: auto; }
-  .stats { grid-template-columns: 1fr; }
+  .stats, .usage-stats { grid-template-columns: 1fr; }
   .logs-layout { flex-direction: column; }
   .inspector-pane { width: 100%; max-height: 360px; }
 }
@@ -45,8 +46,8 @@
   .selection-summary small { display: none; }
   .setting-row { flex-direction: column; align-items: flex-start; }
   .agent-grid { grid-template-columns: minmax(0, 1fr); }
-  .proto-cat-tabs { width: 100%; overflow-x: auto; }
-  .proto-cat-tab { flex: 1; text-align: center; }
+  .proto-cat-tabs { width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+  .proto-cat-tabs button { flex: 1; }
   .protocol-toolbar { flex-direction: column; align-items: stretch; }
   .protocol-params { flex-direction: column; align-items: stretch; }
   .protocol-target-select, .protocol-key-select { min-width: 0; width: 100%; }

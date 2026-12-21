@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/alibaba.json. Run `make provider ID=alibaba` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "alibaba",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.44,
+                output: 1.32,
+                cache_read: Some(0.044),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4-pro",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.4,
+                output: 4.8,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4-pro-0813",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.272,
+                output: 3.816,
+                cache_read: Some(0.127),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4.1-flash",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 1.2,
+                cache_read: Some(0.006),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4.1-flash-1017",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.283,
+                output: 1.131,
+                cache_read: Some(0.006),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4.1-flash-1214",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 1.2,
+                cache_read: Some(0.006),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "glm-5.1",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "glm-5.2",
@@ -87,6 +129,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.28),
+                cache_write: Some(0.0),
+            }),
         },
         ModelInfo {
             id: "glm-5.2-fast-preview",
@@ -97,6 +145,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.8,
+                output: 8.8,
+                cache_read: Some(0.56),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "glm-5.3",
@@ -107,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.28),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "glm-5.3-prime",
@@ -117,6 +177,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.8,
+                output: 8.8,
+                cache_read: Some(0.56),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "glm-5.4",
@@ -127,6 +193,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.28),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "kimi-k2.7-code",
@@ -137,6 +209,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.95,
+                output: 4.0,
+                cache_read: Some(0.19),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "kimi-k3",
@@ -147,6 +225,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 3.0,
+                output: 15.0,
+                cache_read: Some(0.3),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "kimi-k3.1-pro",
@@ -157,6 +241,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.837,
+                output: 9.611,
+                cache_read: Some(0.184),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "kimi-k3.1-pro-prime",
@@ -167,6 +257,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 4.0,
+                output: 20.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "kimi/kimi-k3",
@@ -177,6 +273,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 3.0,
+                output: 15.0,
+                cache_read: Some(0.3),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mindlab/macaron-v1-tall",
@@ -187,6 +289,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.45,
+                output: 2.6,
+                cache_read: Some(0.08),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mindlab/macaron-v1.1-coding-venti",
@@ -197,6 +305,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.19,
+                output: 3.74,
+                cache_read: Some(0.22),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mindlab/macaron-v1.1-venti",
@@ -207,6 +321,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.19,
+                output: 3.74,
+                cache_read: Some(0.22),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "mindlab/macaron-v1.1-venti-pro",
@@ -217,6 +337,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-flash-character",
@@ -227,6 +353,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.05,
+                output: 0.4,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-mt-flash",
@@ -237,6 +369,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.16,
+                output: 0.49,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-mt-lite",
@@ -247,6 +385,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.12,
+                output: 0.36,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-mt-plus",
@@ -257,6 +401,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.46,
+                output: 7.37,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-plus-character",
@@ -267,6 +417,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.5,
+                output: 1.4,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-plus-character-ja",
@@ -277,6 +433,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.5,
+                output: 1.4,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen-vl-ocr",
@@ -287,6 +449,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.07,
+                output: 0.16,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.5-omni-flash",
@@ -297,6 +465,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.4,
+                output: 2.2,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.5-omni-plus",
@@ -307,6 +481,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 8.3,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.6-27b",
@@ -317,6 +497,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 3.6,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.6-35b-a3b",
@@ -327,6 +513,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.375,
+                output: 2.25,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.6-flash",
@@ -337,6 +529,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.25,
+                output: 1.5,
+                cache_read: Some(0.025),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.6-plus",
@@ -347,6 +545,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.5,
+                output: 3.0,
+                cache_read: Some(0.05),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.7-flash",
@@ -357,6 +561,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.03,
+                output: 0.13,
+                cache_read: Some(0.006),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.7-max",
@@ -367,6 +577,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 7.5,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.7-plus",
@@ -377,6 +593,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.276,
+                output: 1.101,
+                cache_read: Some(0.056),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.7-text-embedding",
@@ -387,6 +609,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.07,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.8-2.4t-a95b",
@@ -397,6 +625,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 6.0,
+                cache_read: Some(0.25),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.8-27b",
@@ -407,6 +641,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.5,
+                output: 3.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.8-flash",
@@ -417,6 +657,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.113,
+                output: 0.382,
+                cache_read: Some(0.014),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.8-max",
@@ -427,6 +673,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 6.0,
+                cache_read: Some(0.25),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.8-max-0902",
@@ -437,6 +689,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 6.0,
+                cache_read: Some(0.25),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen3.8-omni-flash",
@@ -447,6 +705,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.47,
+                cache_read: Some(0.016),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen4-35b-a3b",
@@ -457,6 +721,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.06,
+                output: 0.36,
+                cache_read: Some(0.003),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen4-max",
@@ -467,6 +737,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.413,
+                output: 4.24,
+                cache_read: Some(0.071),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "text-embedding-v3",
@@ -477,6 +753,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.07,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "text-embedding-v4",
@@ -487,6 +769,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.07,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "tongyi-embedding-vision-flash",
@@ -497,6 +785,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.09,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "tongyi-embedding-vision-plus",
@@ -507,6 +801,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.09,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ZHIPU/GLM-5.2",
@@ -517,6 +817,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ZHIPU/GLM-5.3",
@@ -527,6 +833,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

@@ -58,34 +58,7 @@
 
 .connect-protocols { overflow: hidden; }
 .connect-top-title { display: grid; gap: 2px; min-width: 0; }
-.proto-cat-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: var(--subtle);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  flex-shrink: 0;
-}
-.proto-cat-tab {
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-2);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-.proto-cat-tab:hover { color: var(--text); }
-.proto-cat-tab.active {
-  background: var(--panel);
-  color: var(--text);
-  box-shadow: var(--shadow-sm);
-}
+.proto-cat-tabs { flex-shrink: 0; }
 
 .connect-protocols .proto-chips {
   padding: 12px 18px 8px;

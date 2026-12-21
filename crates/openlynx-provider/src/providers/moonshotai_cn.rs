@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/moonshotai-cn.json. Run `make provider ID=moonshotai-cn` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "moonshotai-cn",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.9879,
+                output: 14.9395,
+                cache_read: Some(0.2988),
+                cache_write: Some(2.9879),
+            }),
         },
         ModelInfo {
             id: "kimi-k3.1-pro",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.9437,
+                output: 10.1671,
+                cache_read: Some(0.1944),
+                cache_write: Some(1.9437),
+            }),
         },
         ModelInfo {
             id: "kimi-k3.1-pro-highspeed",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 3.8874,
+                output: 20.3342,
+                cache_read: Some(0.1944),
+                cache_write: Some(3.8874),
+            }),
         },
     ],
     endpoints: &[

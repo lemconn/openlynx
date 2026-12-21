@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/google.json. Run `make provider ID=google` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "google",
@@ -21,6 +21,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.4,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-3-flash-preview",
@@ -35,6 +41,32 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.5,
+                output: 3.0,
+                cache_read: Some(0.05),
+                cache_write: None,
+            }),
+        },
+        ModelInfo {
+            id: "gemini-3.1-flash-lite",
+            r#type: ModelType::Chat,
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
+            context: Some(1048576),
+            output: Some(65536),
+            reasoning: true,
+            tools: true,
+            vision: true,
+            cost: Some(ModelCost {
+                input: 0.25,
+                output: 1.5,
+                cache_read: Some(0.025),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-3.1-pro-preview",
@@ -49,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 12.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-3.1-pro-preview-customtools",
@@ -63,6 +101,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 12.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-3.5-flash-lite",
@@ -77,6 +121,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 2.5,
+                cache_read: Some(0.03),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-3.6-flash",
@@ -91,6 +141,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.5,
+                output: 7.5,
+                cache_read: Some(0.15),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-3.8-flash",
@@ -105,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.5,
+                output: 7.5,
+                cache_read: Some(0.15),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-4-carbon",
@@ -119,6 +181,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 4.0,
+                output: 20.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-4-hydrogen",
@@ -133,6 +201,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.5,
+                output: 7.5,
+                cache_read: Some(0.075),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-4-neon",
@@ -147,6 +221,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 3.0,
+                output: 15.0,
+                cache_read: Some(0.15),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-decision-1",
@@ -157,6 +237,44 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
+        },
+        ModelInfo {
+            id: "gemini-decision-2",
+            r#type: ModelType::Decision,
+            apis: &[Api::GeminiDecisions],
+            context: Some(262144),
+            output: Some(1),
+            reasoning: false,
+            tools: false,
+            vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
+        },
+        ModelInfo {
+            id: "gemini-embedding-001",
+            r#type: ModelType::Embedding,
+            apis: &[Api::Embeddings, Api::EmbedContent],
+            context: Some(2048),
+            output: Some(1),
+            reasoning: false,
+            tools: false,
+            vision: false,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-embedding-2",
@@ -167,6 +285,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-flash-latest",
@@ -181,6 +305,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.5,
+                output: 7.5,
+                cache_read: Some(0.15),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-flash-lite-latest",
@@ -195,6 +325,32 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 2.5,
+                cache_read: Some(0.03),
+                cache_write: None,
+            }),
+        },
+        ModelInfo {
+            id: "gemini-helium",
+            r#type: ModelType::Chat,
+            apis: &[
+                Api::ChatCompletions,
+                Api::GenerateContent,
+                Api::Interactions,
+            ],
+            context: Some(1048576),
+            output: Some(65536),
+            reasoning: true,
+            tools: true,
+            vision: true,
+            cost: Some(ModelCost {
+                input: 1.5,
+                output: 7.5,
+                cache_read: Some(0.075),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-pro-latest",
@@ -209,6 +365,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 12.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemini-robotics-er-2-preview",
@@ -223,6 +385,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 5.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemma-4-26b-a4b-it",
@@ -237,6 +405,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gemma-4-31b-it",
@@ -251,6 +425,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

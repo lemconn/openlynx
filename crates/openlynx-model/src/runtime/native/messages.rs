@@ -144,8 +144,19 @@ impl Counters {
             prompt_tokens: input,
             completion_tokens: next.output,
             total_tokens: total,
-            cache_creation: None,
-            prompt_tokens_details: None,
+            cache_creation: (next.created != 0).then(|| {
+                Box::new(openlynx_codec::ir::CacheCreationUsage {
+                    input_tokens: next.created,
+                    ephemeral_5m_input_tokens: next.creation.map(|(five, _)| five),
+                    ephemeral_1h_input_tokens: next.creation.map(|(_, hour)| hour),
+                })
+            }),
+            prompt_tokens_details: (next.read != 0).then(|| {
+                openlynx_codec::ir::PromptTokensDetails {
+                    cached_tokens: Some(next.read),
+                    audio_tokens: None,
+                }
+            }),
             completion_tokens_details: None,
         })
     }

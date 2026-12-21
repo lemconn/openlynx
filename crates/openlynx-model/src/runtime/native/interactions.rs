@@ -97,7 +97,12 @@ fn usage(value: &Value) -> Result<Option<Usage>, Failure> {
         completion_tokens,
         total_tokens: computed_total,
         cache_creation: None,
-        prompt_tokens_details: None,
+        prompt_tokens_details: cached.filter(|&n| n != 0).map(|n| {
+            openlynx_codec::ir::PromptTokensDetails {
+                cached_tokens: Some(n),
+                audio_tokens: None,
+            }
+        }),
         completion_tokens_details: None,
     }))
 }

@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/deepseek.json. Run `make provider ID=deepseek` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "deepseek",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.6,
+                cache_read: Some(0.003),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-v4-pro",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.66,
+                output: 1.98,
+                cache_read: Some(0.022),
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

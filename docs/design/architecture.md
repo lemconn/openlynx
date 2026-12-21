@@ -25,6 +25,7 @@ SQLite 首次启动时将生成的客户端密钥保存在数据库中。文件�
 | `openlynx-config` | 校验 YAML、单模型及数据库配置，生成 LLM、MCP 运行配置和客户端认证表 |
 | `openlynx-control` | 资源编辑、SQLite 文件所有权、事务、密码校验值、日志与设置 |
 | `openlynx-connect` | 本地编程 Agent 探测、无损配置同步（模型与 HTTP MCP）及快照还原 |
+| `openlynx-usage` | 本地编程 Agent 离线会话用量解析、离线计价与网关按小时汇总聚合 |
 | `openlynx-provider` | 内置厂商的端点、密钥规则与离线模型目录 |
 | `openlynx-model`、`openlynx-codec`、`openlynx-protocol` | 模型数据面执行与原生直通、按负载分立的中立 IR 与星型协议编解码，以及线协议类型与有界 SSE 解析 |
 | `openlynx-mcp` | MCP Streamable HTTP 入口、工具允许列表、上游调用与交付 |
@@ -35,7 +36,7 @@ SQLite 首次启动时将生成的客户端密钥保存在数据库中。文件�
 
 ## SQLite、控制台与生效顺序
 
-数据库包含 `providers`、`models`、`mcps`、`keys`、`logs` 和 `settings` 六张表。存储模块检查文件身份、权限、应用标识和 schema 版本，并由运行实例独占打开。控制台校验连接对端和 Host，浏览器请求还校验来源。设置密码后，受保护的管理操作要求当前进程签发的会话。[数据库结构](../database/schema.md) · [管理 API](../../src/personal/http.rs)
+数据库包含 `providers`、`models`、`mcps`、`keys`、`logs`、`settings` 和 `usage_hourly` 七张表。存储模块检查文件身份、权限、应用标识和 schema 版本，并由运行实例独占打开。控制台校验连接对端和 Host，浏览器请求还校验来源。设置密码后，受保护的管理操作要求当前进程签发的会话。[数据库结构](../database/schema.md) · [管理 API](../../src/personal/http.rs)
 
 控制台串行处理路由资源变更。它在当前配置的副本上应用编辑、校验凭证和路由、构建完整候选运行时，然后用 SQLite 事务保存并请求内核发布。发布成功后，新请求获取新代际。发布失败时恢复之前的持久配置。如果提交结果不确定，或恢复操作失败，控制台关闭存储并停止接受资源写入。[配置变更实现](../../src/personal.rs) · [代际与请求租约](lifecycle.md)
 

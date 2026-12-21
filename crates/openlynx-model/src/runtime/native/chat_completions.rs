@@ -54,24 +54,35 @@ pub(super) fn response(
         None
     } else {
         let usage = &value["usage"];
-        super::validate_cache_write(
-            &usage["prompt_tokens_details"],
-            usage["prompt_tokens"]
-                .as_u64()
-                .ok_or_else(Failure::upstream)?,
-        )?;
+        let prompt_tokens = usage["prompt_tokens"]
+            .as_u64()
+            .ok_or_else(Failure::upstream)?;
+        super::validate_cache_write(&usage["prompt_tokens_details"], prompt_tokens)?;
+        let cached_tokens = usage["prompt_tokens_details"]["cached_tokens"]
+            .as_u64()
+            .filter(|&n| n != 0 && n <= prompt_tokens);
+        let cache_write = usage["prompt_tokens_details"]["cache_write_tokens"]
+            .as_u64()
+            .filter(|&n| n != 0);
         Some(Usage {
-            prompt_tokens: usage["prompt_tokens"]
-                .as_u64()
-                .ok_or_else(Failure::upstream)?,
+            prompt_tokens,
             completion_tokens: usage["completion_tokens"]
                 .as_u64()
                 .ok_or_else(Failure::upstream)?,
             total_tokens: usage["total_tokens"]
                 .as_u64()
                 .ok_or_else(Failure::upstream)?,
-            cache_creation: None,
-            prompt_tokens_details: None,
+            cache_creation: cache_write.map(|input_tokens| {
+                Box::new(openlynx_codec::ir::CacheCreationUsage {
+                    input_tokens,
+                    ephemeral_5m_input_tokens: None,
+                    ephemeral_1h_input_tokens: None,
+                })
+            }),
+            prompt_tokens_details: cached_tokens.map(|n| openlynx_codec::ir::PromptTokensDetails {
+                cached_tokens: Some(n),
+                audio_tokens: None,
+            }),
             completion_tokens_details: None,
         })
     };

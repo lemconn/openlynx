@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/openai.json. Run `make provider ID=openai` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "openai",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 30.0,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5-search-api",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.25,
+                output: 10.0,
+                cache_read: Some(0.125),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.2",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.75,
+                output: 14.0,
+                cache_read: Some(0.175),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.2-pro",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 21.0,
+                output: 168.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.4",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 15.0,
+                cache_read: Some(0.25),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.4-mini",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.75,
+                output: 4.5,
+                cache_read: Some(0.075),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.4-pro",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 30.0,
+                output: 180.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.5",
@@ -87,6 +129,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 30.0,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.5-pro",
@@ -97,6 +145,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 30.0,
+                output: 180.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.6",
@@ -107,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 30.0,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.6-cyber",
@@ -117,6 +177,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 12.5,
+                output: 75.0,
+                cache_read: Some(1.25),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.6-luna",
@@ -127,6 +193,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 1.2,
+                cache_read: Some(0.02),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.6-sol",
@@ -137,6 +209,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 30.0,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-5.6-terra",
@@ -147,6 +225,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 12.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6-astra",
@@ -157,6 +241,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 10.0,
+                output: 50.0,
+                cache_read: Some(1.0),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6-astra-healthcare",
@@ -167,6 +257,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 10.0,
+                output: 50.0,
+                cache_read: Some(1.0),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6-cyber",
@@ -177,6 +273,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 20.0,
+                output: 100.0,
+                cache_read: Some(2.0),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6-luna",
@@ -187,6 +289,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.5,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6-luna-healthcare",
@@ -197,6 +305,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.5,
+                cache_read: Some(0.01),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6-sol",
@@ -207,6 +321,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.1-sol",
@@ -217,6 +337,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.1-sol-healthcare",
@@ -227,6 +353,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.1-terra",
@@ -237,6 +369,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 5.0,
+                cache_read: Some(0.05),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.1-terra-healthcare",
@@ -247,6 +385,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 5.0,
+                cache_read: Some(0.05),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.2-astra",
@@ -257,6 +401,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 8.0,
+                output: 40.0,
+                cache_read: Some(0.4),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.2-astra-healthcare",
@@ -267,6 +417,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 8.0,
+                output: 40.0,
+                cache_read: Some(0.4),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.2-sol",
@@ -277,6 +433,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.2-sol-healthcare",
@@ -287,6 +449,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.3-astra",
@@ -297,6 +465,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 8.0,
+                output: 40.0,
+                cache_read: Some(0.4),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-6.3-astra-healthcare",
@@ -307,6 +481,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 8.0,
+                output: 40.0,
+                cache_read: Some(0.4),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "gpt-audio-1.5",
@@ -317,6 +497,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 10.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "text-embedding-3-large",
@@ -327,6 +513,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.13,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "text-embedding-3-small",
@@ -337,6 +529,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.02,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "text-embedding-ada-002",
@@ -347,6 +545,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

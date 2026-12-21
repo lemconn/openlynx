@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/xai.json. Run `make provider ID=xai` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "xai",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.25,
+                output: 2.5,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "grok-4.20-0309-reasoning",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.25,
+                output: 2.5,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "grok-4.20-multi-agent-0309",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.25,
+                output: 2.5,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "grok-4.3",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.25,
+                output: 2.5,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "grok-4.5",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 6.0,
+                cache_read: Some(0.3),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "grok-4.6",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 6.0,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "grok-4.7",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 6.0,
+                cache_read: Some(0.5),
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

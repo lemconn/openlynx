@@ -56,15 +56,33 @@ fn parse_usage(usage: Option<&Value>) -> Result<Option<Usage>, Failure> {
     {
         return Err(Failure::upstream());
     }
-    if let Some(details) = obj.get("input_tokens_details").filter(|v| !v.is_null()) {
+    let details = obj.get("input_tokens_details").filter(|v| !v.is_null());
+    if let Some(details) = details {
         validate_cache_write(details, input)?;
     }
+    let cached_tokens = details
+        .and_then(|d| d.get("cached_tokens"))
+        .and_then(Value::as_u64)
+        .filter(|&n| n != 0 && n <= input);
+    let cache_write = details
+        .and_then(|d| d.get("cache_write_tokens"))
+        .and_then(Value::as_u64)
+        .filter(|&n| n != 0);
     Ok(Some(Usage {
         prompt_tokens: input,
         completion_tokens: output,
         total_tokens: total,
-        cache_creation: None,
-        prompt_tokens_details: None,
+        cache_creation: cache_write.map(|input_tokens| {
+            Box::new(openlynx_codec::ir::CacheCreationUsage {
+                input_tokens,
+                ephemeral_5m_input_tokens: None,
+                ephemeral_1h_input_tokens: None,
+            })
+        }),
+        prompt_tokens_details: cached_tokens.map(|n| openlynx_codec::ir::PromptTokensDetails {
+            cached_tokens: Some(n),
+            audio_tokens: None,
+        }),
         completion_tokens_details: None,
     }))
 }

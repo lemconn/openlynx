@@ -52,6 +52,8 @@ fn entry(kind: LogKind, duration_ms: u64, status: u16, outcome: &str) -> LogEntr
         input_tokens: None,
         output_tokens: None,
         total_tokens: None,
+        cache_read_tokens: None,
+        cache_write_tokens: None,
         service: None,
         method: None,
         tool: None,
@@ -62,14 +64,28 @@ fn model_entry(log: openlynx_model::observation::RequestLog) -> LogEntry {
     let mut row = entry(LogKind::Model, log.duration_ms, log.status, log.outcome);
     row.model = log.model;
     row.protocol = Some(log.protocol.to_owned());
-    let tokens = [log.input_tokens, log.output_tokens, log.total_tokens]
-        .map(|value| value.map(i64::try_from).transpose());
+    let tokens = [
+        log.input_tokens,
+        log.output_tokens,
+        log.total_tokens,
+        log.cache_read_tokens,
+        log.cache_write_tokens,
+    ]
+    .map(|value| value.map(i64::try_from).transpose());
     row.usage_state = Some(
         match tokens {
-            [Ok(input), Ok(output), Ok(total)] => {
+            [
+                Ok(input),
+                Ok(output),
+                Ok(total),
+                Ok(cache_read),
+                Ok(cache_write),
+            ] => {
                 row.input_tokens = input;
                 row.output_tokens = output;
                 row.total_tokens = total;
+                row.cache_read_tokens = cache_read;
+                row.cache_write_tokens = cache_write;
                 log.usage_state
             }
             _ => "invalid",

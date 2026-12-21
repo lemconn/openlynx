@@ -147,6 +147,7 @@ test("console password and sessions survive, expire and clear across SQLite rest
       await checkConsoleRedirect(port);
       const protectedRoutes = [
         ["GET", "models"], ["GET", "version"], ["GET", "logs/summary"], ["GET", "provider-catalog"],
+        ["GET", "usage/agents"], ["GET", "usage/gateway"],
         ["POST", "key-secret", { id: "default" }],
         ["PUT", "settings", { log_retention_days: 42 }], ["DELETE", "keys/default"],
         ["PUT", "password", { new_password: "ignored" }],
@@ -392,6 +393,9 @@ test("SQLite resources, request logs and live changes persist across gateway res
       assert.deepEqual(await admin("GET", `logs?before=${history[0].id}&limit=1`), history.slice(1, 2));
       assert.equal((await admin("GET", "logs/summary?kind=model")).total_tokens, 6);
       assert.equal((await admin("GET", "logs/summary?kind=mcp")).total_tokens, null);
+      const gwUsage = await admin("GET", "usage/gateway?window=30d");
+      assert.ok(gwUsage.summary.total_tokens >= 6);
+      assert.ok(gwUsage.summary.requests >= 1);
       const [modelLog] = await admin("GET", "logs?kind=model");
       assert.deepEqual([modelLog.model, modelLog.protocol, modelLog.outcome, modelLog.input_tokens, modelLog.output_tokens],
         [PUBLIC_MODEL, "chat-completions", "complete", 4, 2]);

@@ -220,6 +220,8 @@ pub(crate) fn mount(gateway: Router, console: Arc<Console>) -> Router {
         )
         .route("/logs", get(request_logs))
         .route("/logs/summary", get(log_summary))
+        .route("/usage/agents", get(super::usage::local_agents))
+        .route("/usage/gateway", get(super::usage::gateway))
         .route("/settings", get(settings).put(save_settings))
         .route("/provider-catalog", get(catalog::current))
         .route("/key-secret", post(key_secret))

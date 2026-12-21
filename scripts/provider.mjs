@@ -89,6 +89,38 @@ function moduleNameFor(id) {
   return name;
 }
 
+function formatRustF64(value) {
+  return Number.isInteger(value) ? `${value}.0` : String(value);
+}
+
+function parseModelCost(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const finiteNonNeg = (v) =>
+    typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+
+  if (raw.text && typeof raw.text === "object") {
+    const input = finiteNonNeg(raw.text.input?.price ?? raw.text.input);
+    if (input === null) return null;
+    const output = finiteNonNeg(raw.text.output?.price ?? raw.text.output) ?? 0;
+    const cacheRead = finiteNonNeg(
+      raw.text.input?.cache?.read?.price ?? raw.text.input?.cache?.read,
+    );
+    const cw = raw.text.input?.cache?.write;
+    const cacheWrite = finiteNonNeg(cw?.["5m"] ?? cw?.price ?? cw?.["1h"] ?? cw);
+    return { input, output, cacheRead, cacheWrite };
+  }
+
+  const input = finiteNonNeg(raw.input);
+  const output = finiteNonNeg(raw.output);
+  if (input === null || output === null) return null;
+  return {
+    input,
+    output,
+    cacheRead: finiteNonNeg(raw.cache_read),
+    cacheWrite: finiteNonNeg(raw.cache_write),
+  };
+}
+
 function escapeRustStr(value) {
   return JSON.stringify(value);
 }
@@ -211,6 +243,7 @@ function buildProviderData(data) {
     const tools = Boolean(model.capabilities?.tools?.supported);
     const inputs = Array.isArray(model.modalities?.input) ? model.modalities.input : [];
     const vision = inputs.some((item) => item.startsWith("image/") || item === "application/pdf");
+    const cost = parseModelCost(model.cost);
 
     models.push({
       id: model.id,
@@ -221,6 +254,7 @@ function buildProviderData(data) {
       reasoning,
       tools,
       vision,
+      cost,
     });
   }
 
@@ -298,6 +332,15 @@ function renderProviderRust(p) {
             : "ModelType::Chat";
       const context = m.context === null ? "None" : `Some(${m.context})`;
       const output = m.output === null ? "None" : `Some(${m.output})`;
+      const cost =
+        m.cost === null
+          ? "None"
+          : `Some(ModelCost {\n` +
+            `                input: ${formatRustF64(m.cost.input)},\n` +
+            `                output: ${formatRustF64(m.cost.output)},\n` +
+            `                cache_read: ${m.cost.cacheRead === null ? "None" : `Some(${formatRustF64(m.cost.cacheRead)})`},\n` +
+            `                cache_write: ${m.cost.cacheWrite === null ? "None" : `Some(${formatRustF64(m.cost.cacheWrite)})`},\n` +
+            `            })`;
       return (
         `        ModelInfo {\n` +
         `            id: ${escapeRustStr(m.id)},\n` +
@@ -308,6 +351,7 @@ function renderProviderRust(p) {
         `            reasoning: ${m.reasoning},\n` +
         `            tools: ${m.tools},\n` +
         `            vision: ${m.vision},\n` +
+        `            cost: ${cost},\n` +
         `        },`
       );
     })
@@ -315,10 +359,13 @@ function renderProviderRust(p) {
 
   const docExpr = p.doc ? `Some(${escapeRustStr(p.doc)})` : "None";
   const keyEnvExpr = p.keyEnv ? `Some(${escapeRustStr(p.keyEnv)})` : "None";
+  const imports = p.models.some((m) => m.cost !== null)
+    ? "Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint"
+    : "Api, ModelInfo, ModelType, Provider, ProviderEndpoint";
 
   return (
     `// Generated from models.dev experimental/v2.0/providers/${p.id}.json. Run \`make provider ID=${p.id}\` to refresh.\n` +
-    `use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};\n\n` +
+    `use crate::{${imports}};\n\n` +
     `pub const PROVIDER: Provider = Provider {\n` +
     `    id: ${escapeRustStr(p.id)},\n` +
     `    name: ${escapeRustStr(p.name)},\n` +

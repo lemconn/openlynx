@@ -73,8 +73,9 @@ fn usage(value: &Value) -> Result<Option<Usage>, Failure> {
         .checked_add(read("thoughtsTokenCount", false)?)
         .ok_or_else(Failure::upstream)?;
     let total = read("totalTokenCount", true)?;
+    let cached = read("cachedContentTokenCount", false)?;
     if input.checked_add(output) != Some(total)
-        || read("cachedContentTokenCount", false)? > input
+        || cached > input
         || read("toolUsePromptTokenCount", false)? != 0
     {
         return Err(Failure::upstream());
@@ -84,7 +85,10 @@ fn usage(value: &Value) -> Result<Option<Usage>, Failure> {
         completion_tokens: output,
         total_tokens: total,
         cache_creation: None,
-        prompt_tokens_details: None,
+        prompt_tokens_details: (cached != 0).then(|| openlynx_codec::ir::PromptTokensDetails {
+            cached_tokens: Some(cached),
+            audio_tokens: None,
+        }),
         completion_tokens_details: None,
     }))
 }

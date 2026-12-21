@@ -35,9 +35,28 @@ pub struct LogEntry {
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub total_tokens: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read_tokens: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_write_tokens: Option<i64>,
     pub service: Option<String>,
     pub method: Option<String>,
     pub tool: Option<String>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+pub struct UsageHourlyRow {
+    pub hour_ms: i64,
+    pub kind: LogKind,
+    pub model: String,
+    pub requests: i64,
+    pub succeeded: i64,
+    pub requests_with_usage: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub total_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_write_tokens: i64,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -65,10 +84,26 @@ pub struct Settings {
 impl Store {
     pub async fn append_log(&mut self, entry: &LogEntry) -> Result<(), Error> {
         self.ensure_ready()?;
+        for count in [
+            entry.input_tokens,
+            entry.output_tokens,
+            entry.total_tokens,
+            entry.cache_read_tokens,
+            entry.cache_write_tokens,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if count < 0 {
+                return Err(Error::InvalidResource("token count must be nonnegative"));
+            }
+        }
+        let mut tx = self.db.begin().await.map_err(|_| Error::Storage)?;
         sqlx::query(
             "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, model, protocol,
-                usage_state, input_tokens, output_tokens, total_tokens, service, method, tool)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                usage_state, input_tokens, output_tokens, total_tokens,
+                cache_read_tokens, cache_write_tokens, service, method, tool)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(entry.kind.as_str())
         .bind(entry.timestamp_ms)
@@ -81,13 +116,80 @@ impl Store {
         .bind(entry.input_tokens)
         .bind(entry.output_tokens)
         .bind(entry.total_tokens)
+        .bind(entry.cache_read_tokens)
+        .bind(entry.cache_write_tokens)
         .bind(&entry.service)
         .bind(&entry.method)
         .bind(&entry.tool)
-        .execute(&mut self.db)
+        .execute(&mut *tx)
         .await
         .map_err(|_| Error::Storage)?;
+
+        let hour_ms = entry
+            .timestamp_ms
+            .div_euclid(3_600_000)
+            .saturating_mul(3_600_000);
+        let key_model = match entry.kind {
+            LogKind::Model => entry.model.as_deref(),
+            LogKind::Mcp => entry.service.as_deref(),
+        }
+        .unwrap_or("");
+        let succeeded = i64::from(entry.outcome == "complete");
+        let with_usage = i64::from(entry.total_tokens.is_some());
+        sqlx::query(
+            "INSERT INTO usage_hourly (
+                hour_ms, kind, model, requests, succeeded, requests_with_usage,
+                input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens
+            )
+            VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (hour_ms, kind, model) DO UPDATE SET
+                requests = MIN(9223372036854775807, usage_hourly.requests + excluded.requests),
+                succeeded = MIN(9223372036854775807, usage_hourly.succeeded + excluded.succeeded),
+                requests_with_usage = MIN(9223372036854775807, usage_hourly.requests_with_usage + excluded.requests_with_usage),
+                input_tokens = MIN(9223372036854775807, usage_hourly.input_tokens + excluded.input_tokens),
+                output_tokens = MIN(9223372036854775807, usage_hourly.output_tokens + excluded.output_tokens),
+                total_tokens = MIN(9223372036854775807, usage_hourly.total_tokens + excluded.total_tokens),
+                cache_read_tokens = MIN(9223372036854775807, usage_hourly.cache_read_tokens + excluded.cache_read_tokens),
+                cache_write_tokens = MIN(9223372036854775807, usage_hourly.cache_write_tokens + excluded.cache_write_tokens)",
+        )
+        .bind(hour_ms)
+        .bind(entry.kind.as_str())
+        .bind(key_model)
+        .bind(succeeded)
+        .bind(with_usage)
+        .bind(entry.input_tokens.unwrap_or(0))
+        .bind(entry.output_tokens.unwrap_or(0))
+        .bind(entry.total_tokens.unwrap_or(0))
+        .bind(entry.cache_read_tokens.unwrap_or(0))
+        .bind(entry.cache_write_tokens.unwrap_or(0))
+        .execute(&mut *tx)
+        .await
+        .map_err(|_| Error::Storage)?;
+
+        tx.commit().await.map_err(|_| Error::OutcomeUnknown)?;
         Ok(())
+    }
+
+    pub async fn usage_hourly(
+        &mut self,
+        since_hour_ms: Option<i64>,
+    ) -> Result<Vec<UsageHourlyRow>, Error> {
+        self.ensure_ready()?;
+        let mut query = QueryBuilder::new(
+            "SELECT hour_ms, kind, model, requests, succeeded, requests_with_usage,
+                    input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens
+             FROM usage_hourly",
+        );
+        if let Some(since) = since_hour_ms {
+            query.push(" WHERE hour_ms >= ").push_bind(since);
+        }
+        query.push(" ORDER BY hour_ms ASC, kind ASC, model ASC");
+        query
+            .build()
+            .try_map(decode_usage_hourly)
+            .fetch_all(&mut self.db)
+            .await
+            .map_err(|_| Error::Storage)
     }
 
     pub async fn logs(
@@ -214,10 +316,33 @@ fn decode_log(row: SqliteRow) -> Result<Log, sqlx::Error> {
             input_tokens: row.try_get("input_tokens")?,
             output_tokens: row.try_get("output_tokens")?,
             total_tokens: row.try_get("total_tokens")?,
+            cache_read_tokens: row.try_get("cache_read_tokens")?,
+            cache_write_tokens: row.try_get("cache_write_tokens")?,
             service: row.try_get("service")?,
             method: row.try_get("method")?,
             tool: row.try_get("tool")?,
         },
+    })
+}
+
+fn decode_usage_hourly(row: SqliteRow) -> Result<UsageHourlyRow, sqlx::Error> {
+    let kind = match row.try_get("kind")? {
+        "model" => LogKind::Model,
+        "mcp" => LogKind::Mcp,
+        _ => return Err(sqlx::Error::Decode("invalid log kind".into())),
+    };
+    Ok(UsageHourlyRow {
+        hour_ms: row.try_get("hour_ms")?,
+        kind,
+        model: row.try_get("model")?,
+        requests: row.try_get("requests")?,
+        succeeded: row.try_get("succeeded")?,
+        requests_with_usage: row.try_get("requests_with_usage")?,
+        input_tokens: row.try_get("input_tokens")?,
+        output_tokens: row.try_get("output_tokens")?,
+        total_tokens: row.try_get("total_tokens")?,
+        cache_read_tokens: row.try_get("cache_read_tokens")?,
+        cache_write_tokens: row.try_get("cache_write_tokens")?,
     })
 }
 

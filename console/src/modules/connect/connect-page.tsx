@@ -264,14 +264,13 @@ export function Connect({ c }: { c: Copy }) {
             </h2>
             <small>{c.httpProtocolsHint}</small>
           </div>
-          <div className="proto-cat-tabs" role="tablist" aria-label={c.protocolCategory}>
+          <div className="filters proto-cat-tabs" role="tablist" aria-label={c.protocolCategory}>
             {CATEGORY_ORDER.map(cat => (
               <button
                 key={cat}
                 type="button"
                 role="tab"
                 aria-selected={activeCategory === cat}
-                className={"proto-cat-tab" + (activeCategory === cat ? " active" : "")}
                 onClick={() => {
                   setProtocol(CATEGORY_PROTOCOLS[cat][0]);
                   setTargetOverride("");
