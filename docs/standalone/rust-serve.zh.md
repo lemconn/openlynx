@@ -4,7 +4,7 @@
 
 ## SQLite 网关
 
-运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。运行 `openlynx upgrade`（支持 `--check` 与 `--version X.Y.Z`）可下载、校验 SHA-256 并就地升级二进制，并在后台网关运行时自动重启切换到新版本。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
+运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。运行 `openlynx upgrade`（支持 `--check` 与 `--version X.Y.Z`）可下载、校验 SHA-256 并就地升级二进制，并在后台网关运行时自动重启切换到新版本。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。在交互式终端中，前台启动会输出包含控制台地址、OpenAI 基础地址、数据库路径与生效资源数量的连接摘要，且默认仅在终端输出 `WARN`/`ERROR` 级别系统日志（可通过 `RUST_LOG` 覆盖）；非交互环境继续输出完整 `INFO` 结构化日志。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
 
 在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧状态卡片中显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**展示保留期内的模型用量、快速上手引导与最近模型请求。**接入**支持将模型（含 Claude Code 可选的 Opus/Sonnet/Haiku 分档指定）与 Streamable HTTP MCP 一键无损同步到已安装的 **Claude Code**、**Codex**、**Antigravity** 和 **OpenCode**（未安装的 Agent 将禁用接入；断开时自动还原），并提供按负载分类的交互式 `cURL` 示例与一键在线测试。在**日志**中可加载更早的记录，点击一行可查看请求协议、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
@@ -163,7 +163,7 @@ openlynx --model my-chat --api-base https://llm.example.com/v1/messages
 
 将路径拼接到 `origin` 即可得到完整请求 URL。OpenAI SDK 的基础地址填 `<origin>/v1`。目录按当前配置可路由的用途展示协议。对于 Gemini 聊天，`generate-content.stream` 是独立的流式路径，可以直接请求，也可以附加 `?alt=sse`。YAML 配置了 MCP 服务时，目录会列出 `/mcp/{id}`。调用模型或 MCP API 均需客户端密钥。
 
-交互终端在启动时显示一次完整的本机接入地址，包括实际端口和各 MCP 服务的具体路径。监听通配地址时显示对应 IP 版本的回环地址。通过 HTTPS 反向代理部署时，可为网关进程设置 `OPENLYNX_PUBLIC_ORIGIN=https://gateway.example.com`，供 JSON 目录显示对外地址。该值由协议、主机和可选端口组成。默认使用 HTTP 和本次请求的主机与端口，客户端传入的转发头不参与计算。
+交互终端在启动时会按所选模式输出一次连接摘要（包含模式标识、生效模型与 MCP 数量或模型名、含实际端口的完整本机接入地址，以及客户端鉴权状态或临时密钥），且默认仅在终端输出 `WARN`/`ERROR` 日志（可通过 `RUST_LOG` 覆盖）。监听通配地址时显示对应 IP 版本的回环地址。通过 HTTPS 反向代理部署时，可为网关进程设置 `OPENLYNX_PUBLIC_ORIGIN=https://gateway.example.com`，供 JSON 目录显示对外地址。该值由协议、主机和可选端口组成。默认使用 HTTP 和本次请求的主机与端口，客户端传入的转发头不参与计算。
 
 ## 内置厂商
 

@@ -552,3 +552,178 @@ async fn hidden_password_prompts_set_and_replace_the_offline_console_password() 
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn interactive_and_headless_startup_summaries_match_each_mode() -> Result<()> {
+    let home = tempdir()?;
+    let home = home.path();
+    let http = http_client();
+
+    // 1. Foreground SQLite on a PTY with RUST_LOG unset prints connection summary and suppresses INFO logs.
+    {
+        let mut tty = Terminal::open();
+        let redirected = NamedTempFile::new()?;
+        let mut cmd = sqlite_command(home, None);
+        cmd.env_remove("RUST_LOG")
+            .args(["--listen", "127.0.0.1:0"])
+            .stdout(redirected.as_file().try_clone()?)
+            .stderr(tty.slave.try_clone()?);
+        let mut child = Process::spawn(&mut cmd);
+        let origin = wait_for("SQLite console summary on terminal", || {
+            child.assert_running();
+            tty.output().lines().find_map(|line| {
+                let rest = line.strip_prefix("Console: http://127.0.0.1:")?;
+                let port: u16 = rest.strip_suffix("/console/")?.parse().ok()?;
+                Some(format!("http://127.0.0.1:{port}"))
+            })
+        });
+        wait_for("SQLite hint line", || {
+            child.assert_running();
+            tty.output().contains("openlynx start").then_some(())
+        });
+        let output = tty.output().to_owned();
+        assert!(output.contains("OpenLynx v"));
+        assert!(output.contains("(SQLite mode)"));
+        assert!(output.contains(&format!("OpenAI base URL: {origin}/v1")));
+        assert!(output.contains(
+            "Active: 0 models, 0 MCP servers, 1 client key (open Console to add models)"
+        ));
+        assert!(!output.contains("Personal SQLite gateway initialized"));
+        assert!(!output.contains("Proxy listener started"));
+        assert!(!output.contains("sk-"));
+        assert_eq!(
+            http.get(format!("{origin}/readyz")).send().await?.status(),
+            200
+        );
+        child.stop();
+        assert_eq!(redirected.as_file().metadata()?.len(), 0);
+    }
+
+    // 2. Single-model mode on a PTY with RUST_LOG unset prints mode/model header without INFO logs.
+    {
+        let mut tty = Terminal::open();
+        let redirected = NamedTempFile::new()?;
+        let mut cmd = model(home);
+        cmd.env_remove("RUST_LOG")
+            .args(["--listen", "127.0.0.1:0"])
+            .stdout(redirected.as_file().try_clone()?)
+            .stderr(tty.slave.try_clone()?);
+        let mut child = Process::spawn(&mut cmd);
+        let origin = wait_for("single-model endpoint index on terminal", || {
+            child.assert_running();
+            tty.output().lines().find_map(|line| {
+                let port: u16 = line
+                    .strip_prefix("Endpoint index: http://127.0.0.1:")?
+                    .strip_suffix('/')?
+                    .parse()
+                    .ok()?;
+                Some(format!("http://127.0.0.1:{port}"))
+            })
+        });
+        wait_for("single-model hint line", || {
+            child.assert_running();
+            tty.output()
+                .contains("Hint: Press Ctrl+C to stop.")
+                .then_some(())
+        });
+        let output = tty.output().to_owned();
+        assert!(output.contains("(single-model mode)"));
+        assert!(output.contains("Model: my-model"));
+        assert!(output.contains("Temporary client key: sk-"));
+        assert!(!output.contains("Proxy listener started"));
+        assert!(!output.contains(UPSTREAM_KEY));
+        assert_eq!(
+            http.get(format!("{origin}/readyz")).send().await?.status(),
+            200
+        );
+        child.stop();
+        assert_eq!(redirected.as_file().metadata()?.len(), 0);
+    }
+
+    // 3. YAML mode on a PTY with RUST_LOG unset prints config/active/auth lines without INFO logs.
+    {
+        let configured_yaml = "
+models:
+  - {id: my-model, api_base: http://127.0.0.1:1/v1/chat/completions, api_key: env.OPENLYNX_API_KEY}
+keys: [{id: local, key: env.OPENLYNX_SMOKE_CLIENT_KEY}]
+";
+        let mut tty = Terminal::open();
+        let redirected = NamedTempFile::new()?;
+        let mut cmd = yaml(home, configured_yaml);
+        cmd.env_remove("RUST_LOG")
+            .args(["--listen", "127.0.0.1:0"])
+            .stdout(redirected.as_file().try_clone()?)
+            .stderr(tty.slave.try_clone()?);
+        let mut child = Process::spawn(&mut cmd);
+        let origin = wait_for("YAML endpoint index on terminal", || {
+            child.assert_running();
+            tty.output().lines().find_map(|line| {
+                let port: u16 = line
+                    .strip_prefix("Endpoint index: http://127.0.0.1:")?
+                    .strip_suffix('/')?
+                    .parse()
+                    .ok()?;
+                Some(format!("http://127.0.0.1:{port}"))
+            })
+        });
+        wait_for("YAML hint line", || {
+            child.assert_running();
+            tty.output()
+                .contains("Hint: Press Ctrl+C to stop.")
+                .then_some(())
+        });
+        let output = tty.output().to_owned();
+        assert!(output.contains("(YAML mode)"));
+        assert!(output.contains("Config: "));
+        assert!(output.contains("Active: 1 model, 0 MCP servers"));
+        assert!(output.contains("Client auth: 1 configured client key"));
+        assert!(!output.contains("Proxy listener started"));
+        assert!(!output.contains(YAML_KEY));
+        assert!(!output.contains(UPSTREAM_KEY));
+        assert!(!output.contains("sk-"));
+        assert_eq!(
+            http.get(format!("{origin}/readyz")).send().await?.status(),
+            200
+        );
+        child.stop();
+        assert_eq!(redirected.as_file().metadata()?.len(), 0);
+    }
+
+    // 4. Headless SQLite with RUST_LOG unset emits INFO system logs without ANSI escapes or interactive banner.
+    {
+        let log = NamedTempFile::new()?;
+        let mut cmd = sqlite_command(home, None);
+        cmd.env_remove("RUST_LOG")
+            .args(["--listen", "127.0.0.1:0"])
+            .stdout(log.as_file().try_clone()?)
+            .stderr(log.as_file().try_clone()?);
+        let mut child = Process::spawn(&mut cmd);
+        let origin = wait_for("headless SQLite INFO log", || {
+            child.assert_running();
+            let text = fs::read_to_string(log.path()).unwrap();
+            let line = text
+                .lines()
+                .find(|line| line.contains("Proxy listener started"))?;
+            let (_, tail) = line.split_once("127.0.0.1:")?;
+            let port: u16 = tail
+                .split(|c: char| !c.is_ascii_digit())
+                .next()?
+                .parse()
+                .ok()?;
+            Some(format!("http://127.0.0.1:{port}"))
+        });
+        let text = fs::read_to_string(log.path())?;
+        assert!(text.contains("Personal SQLite gateway initialized"));
+        assert!(text.contains("Proxy listener started"));
+        assert!(!text.contains('\u{1b}'));
+        assert!(!text.contains("(SQLite mode)"));
+        assert!(!text.contains("Console:"));
+        assert_eq!(
+            http.get(format!("{origin}/readyz")).send().await?.status(),
+            200
+        );
+        child.stop();
+    }
+
+    Ok(())
+}

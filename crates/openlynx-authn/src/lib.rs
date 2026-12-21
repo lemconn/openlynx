@@ -126,6 +126,14 @@ impl KeyAuth {
         Ok(Self { identities })
     }
 
+    pub fn len(&self) -> usize {
+        self.identities.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.identities.is_empty()
+    }
+
     /// Check eligibility for a new operation using the system wall clock.
     /// An issued Identity is a snapshot; expiry does not revoke work already admitted.
     pub fn authenticate(&self, secret: &str) -> Result<Identity, AuthenticationError> {

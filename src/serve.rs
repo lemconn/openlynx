@@ -7,6 +7,7 @@ use clap::{ArgGroup, Args};
 use openlynx_config::gateway::{Config, MAX_CONFIG_BYTES};
 use openlynx_kernel::Host;
 use std::{
+    fmt::Write as _,
     io::{self, IsTerminal, Read, Write},
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -25,7 +26,7 @@ pub(crate) struct DaemonHooks<'a> {
 #[derive(Args)]
 #[command(group(ArgGroup::new("source").args(["config", "model", "database"])))]
 #[command(
-    after_help = "With --config or --model, the terminal displays the gateway endpoints. Use YAML keys or set OPENLYNX_CLIENT_KEY for unattended use. Otherwise a terminal displays a temporary client key for this run."
+    after_help = "Interactive terminals display connection details for the selected mode (Console and base URL in SQLite mode; active endpoints in --config and --model modes). Use YAML keys or set OPENLYNX_CLIENT_KEY for unattended --config or --model runs; otherwise a terminal displays a temporary client key for that run."
 )]
 pub(crate) struct Options {
     /// Read a personal gateway YAML file once and serve its models and MCP services.
@@ -74,18 +75,32 @@ pub(crate) async fn run(options: Options) -> anyhow::Result<()> {
     run_with_daemon(options, None).await
 }
 
+enum StartupSource {
+    Sqlite,
+    Yaml(PathBuf),
+    SingleModel,
+}
+
+fn plural(count: usize, singular: &str, plural: &str) -> String {
+    if count == 1 {
+        format!("{count} {singular}")
+    } else {
+        format!("{count} {plural}")
+    }
+}
+
 pub(crate) async fn run_with_daemon(
     options: Options,
     mut daemon: Option<DaemonHooks<'_>>,
 ) -> anyhow::Result<()> {
-    let config = if let Some(path) = options.config {
-        Some(read_config(&path)?)
+    let (source, config) = if let Some(path) = options.config {
+        let cfg = read_config(&path)?;
+        (StartupSource::Yaml(path), Some(cfg))
     } else if let Some(model) = options.model {
-        Some(Config::from_model(model, options.api_base, |name| {
-            std::env::var(name).ok()
-        })?)
+        let cfg = Config::from_model(model, options.api_base, |name| std::env::var(name).ok())?;
+        (StartupSource::SingleModel, Some(cfg))
     } else {
-        None
+        (StartupSource::Sqlite, None)
     };
 
     let foreground_sqlite = daemon.is_none() && config.is_none();
@@ -109,23 +124,70 @@ pub(crate) async fn run_with_daemon(
     };
     let address = tcp.local_addr()?;
     let mut router = http::router(host.clone(), tracker.clone());
-    let (console, sqlite_path) = if let Some(config) = config {
-        let mut terminal = startup_terminal();
+    let mut terminal = daemon.is_none().then(startup_terminal).flatten();
+    let (console, sqlite_path, summary) = if let Some(config) = config {
         let mut temporary_key = None;
-        let compiled =
-            config.compile(|| client_key::default_key(&mut temporary_key, terminal.is_some()))?;
+        let mut used_default_key = false;
+        let compiled = config.compile(|| {
+            used_default_key = true;
+            client_key::default_key(&mut temporary_key, terminal.is_some())
+        })?;
         let directory = endpoints::Directory::new(&compiled, address)?;
-        bootstrap::activate(&host, application.candidate("openlynx-personal", compiled)?).await?;
-        if let Some(out) = terminal.as_mut() {
-            directory.write_terminal(out)?;
-            if let Some(key) = temporary_key {
-                writeln!(out, "Temporary client key: {key}")
-                    .context("Could not display the temporary client key")?;
+        let summary = if terminal.is_some() {
+            let mut buf = String::new();
+            let version = env!("CARGO_PKG_VERSION");
+            match &source {
+                StartupSource::SingleModel => {
+                    writeln!(buf, "OpenLynx v{version} (single-model mode)")?;
+                    writeln!(buf, "Listen: {address}")?;
+                    if let Some(model_id) = compiled.llm.models.keys().next() {
+                        writeln!(buf, "Model: {model_id}")?;
+                    }
+                    directory.write_terminal(&mut buf)?;
+                    if let Some(key) = &temporary_key {
+                        writeln!(buf, "Temporary client key: {key}")?;
+                    } else {
+                        writeln!(buf, "Client auth: OPENLYNX_CLIENT_KEY")?;
+                    }
+                    writeln!(buf, "Hint: Press Ctrl+C to stop.")?;
+                }
+                StartupSource::Yaml(config_path) => {
+                    writeln!(buf, "OpenLynx v{version} (YAML mode)")?;
+                    writeln!(buf, "Listen: {address}")?;
+                    writeln!(buf, "Config: {}", config_path.display())?;
+                    writeln!(
+                        buf,
+                        "Active: {}, {}",
+                        plural(compiled.llm.models.len(), "model", "models"),
+                        plural(compiled.mcp.servers.len(), "MCP server", "MCP servers")
+                    )?;
+                    directory.write_terminal(&mut buf)?;
+                    if let Some(key) = &temporary_key {
+                        writeln!(buf, "Temporary client key: {key}")?;
+                    } else if used_default_key {
+                        writeln!(buf, "Client auth: OPENLYNX_CLIENT_KEY")?;
+                    } else {
+                        writeln!(
+                            buf,
+                            "Client auth: {}",
+                            plural(
+                                compiled.keys.len(),
+                                "configured client key",
+                                "configured client keys"
+                            )
+                        )?;
+                    }
+                    writeln!(buf, "Hint: Press Ctrl+C to stop.")?;
+                }
+                StartupSource::Sqlite => unreachable!(),
             }
-            out.flush()?;
-        }
+            Some(buf)
+        } else {
+            None
+        };
+        bootstrap::activate(&host, application.candidate("openlynx-personal", compiled)?).await?;
         router = directory.mount(router);
-        (None, None)
+        (None, None, summary)
     } else {
         let path = match options.database {
             Some(path) => path,
@@ -148,7 +210,37 @@ pub(crate) async fn run_with_daemon(
         };
         router = personal::mount(router, console.clone());
         tracing::info!(target: "openlynx::serve", database = %path.display(), "Personal SQLite gateway initialized");
-        (Some(console), Some(path))
+        let summary = if terminal.is_some() {
+            let (model_count, mcp_count, key_count) = console.resource_counts().await;
+            let origin = local_origin(address);
+            let version = env!("CARGO_PKG_VERSION");
+            let empty_hint = if model_count == 0 && mcp_count == 0 {
+                " (open Console to add models)"
+            } else {
+                ""
+            };
+            let mut buf = String::new();
+            writeln!(buf, "OpenLynx v{version} (SQLite mode)")?;
+            writeln!(buf, "Listen: {address}")?;
+            writeln!(buf, "Console: {origin}/console/")?;
+            writeln!(buf, "OpenAI base URL: {origin}/v1")?;
+            writeln!(buf, "Database: {}", path.display())?;
+            writeln!(
+                buf,
+                "Active: {}, {}, {}{empty_hint}",
+                plural(model_count, "model", "models"),
+                plural(mcp_count, "MCP server", "MCP servers"),
+                plural(key_count, "client key", "client keys"),
+            )?;
+            writeln!(
+                buf,
+                "Hint: Press Ctrl+C to stop, or run 'openlynx start' to run in background."
+            )?;
+            Some(buf)
+        } else {
+            None
+        };
+        (Some(console), Some(path), summary)
     };
 
     let stop = CancellationToken::new();
@@ -162,6 +254,12 @@ pub(crate) async fn run_with_daemon(
         .await
     });
     tracing::info!(target: "openlynx::serve", listen = %address, "Proxy listener started; /readyz reports active configuration");
+    if let (Some(out), Some(summary)) = (terminal.as_mut(), summary) {
+        out.write_all(summary.as_bytes())
+            .context("Could not display startup connection summary")?;
+        out.flush()
+            .context("Could not display startup connection summary")?;
+    }
     let ready_error =
         if let (Some(hooks), Some(db_path)) = (daemon.as_mut(), sqlite_path.as_deref()) {
             (hooks.on_ready)(address, db_path).err()
