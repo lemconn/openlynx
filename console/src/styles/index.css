@@ -1,0 +1,9 @@
+@import "./tokens.css";
+@import "./shell.css";
+@import "./ui.css";
+@import "./modules/overview.css";
+@import "./modules/models-providers.css";
+@import "./modules/connect.css";
+@import "./modules/logs.css";
+@import "./modules/settings.css";
+@import "./responsive.css";
