@@ -162,11 +162,17 @@ async function configureLlm(page: Page, port: number, upstream: string) {
 
   await nav.getByRole("link", { name: "Models" }).click();
   await page.getByRole("link", { name: "Providers", exact: true }).click();
-  const catalog: { id: string; name: string }[] = await request(port, "GET", "/console/api/v1/provider-catalog");
-  const [primary, secondary] = pickNonGoogleProviders(catalog);
+  const catalog: { id: string; name: string; featured?: boolean }[] = await request(port, "GET", "/console/api/v1/provider-catalog");
+  const featured = catalog.filter(p => p.featured);
+  const [primary, secondary] = pickNonGoogleProviders(featured);
   const cards = page.getByRole("article");
-  await expect(cards.getByRole("heading")).toHaveText(catalog.map(provider => provider.name));
-  await expect(cards.getByText("Not configured", { exact: true })).toHaveCount(catalog.length);
+  await expect(cards.getByRole("heading")).toHaveText(featured.map(provider => provider.name));
+  await expect(cards.getByText("Not configured", { exact: true })).toHaveCount(featured.length);
+  const moreBtn = page.getByRole("button", { name: `More built-in providers (${catalog.length - featured.length})` });
+  await moreBtn.click();
+  await expect(cards.getByRole("heading")).toHaveCount(catalog.length);
+  await page.getByRole("button", { name: "Show fewer providers", exact: true }).click();
+  await expect(cards.getByRole("heading")).toHaveText(featured.map(provider => provider.name));
   const openrouter = page.getByRole("article", { name: primary.name, exact: true });
   await expect(openrouter.getByRole("button", { name: "Connect", exact: true })).toBeVisible();
   await openrouter.getByRole("button", { name: "Connect", exact: true }).click();
@@ -266,11 +272,15 @@ async function verifyCatalogRefresh(page: Page, port: number, origin: string) {
   await expect(card).toContainText("1 model added");
 
   const search = page.getByRole("searchbox", { name: "Search…" });
+  await search.fill("openrouter");
+  await expect(page.getByRole("article", { name: "OpenRouter", exact: true })).toBeVisible();
   await search.fill("unmatched-provider-fixture");
   await expect(page.getByText("None yet", { exact: true })).toHaveCount(0);
   await expect(page.getByText("No matches", { exact: true })).toBeVisible();
+  const expectedMatches = previous.filter(p => p.name.toLowerCase().includes(lastModel.toLowerCase()) || p.id.includes(lastModel.toLowerCase()) || p.models.some(m => m.id.toLowerCase().includes(lastModel.toLowerCase()))).length;
   await search.fill(lastModel);
-  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toHaveCount(expectedMatches);
+  await expect(card).toBeVisible();
   await card.getByRole("button", { name: "Manage" }).click();
   const dialog = page.getByRole("dialog");
   const suggestions = dialog.getByRole("list", { name: "Available models" }).getByRole("listitem");
@@ -598,8 +608,12 @@ test("two models share a custom provider and its rotated key across a restart", 
       const add = page.getByRole("button", { name: "Add provider", exact: true });
       await expect(add).toBeVisible();
       await add.click();
-      await expect(nameField).toBeVisible();
-      await nameField.fill(displayName);
+      await expect(dialog.getByRole("tab", { name: "Built-in" })).toHaveAttribute("aria-selected", "true");
+      await dialog.getByRole("searchbox", { name: "Find a provider…" }).fill(displayName);
+      await dialog.getByRole("button", { name: `Add custom provider “${displayName}”` }).click();
+      await expect(dialog.getByRole("tab", { name: "From a URL" })).toHaveAttribute("aria-selected", "true");
+      await expect(dialog.getByRole("searchbox", { name: "Find a provider…" })).toBeHidden();
+      await expect(nameField).toHaveValue(displayName);
       const endpoint = dialog.getByLabel("Base URL");
       const header = dialog.getByLabel("Authentication header");
       const effective = dialog.getByLabel("Effective endpoint");
@@ -712,6 +726,7 @@ test("the protocol path picker resolves base URLs and preserves query parameters
       await page.setViewportSize({ width: 320, height: 620 });
       await page.goto(origin + "/console/models/providers");
       await page.getByRole("button", { name: "Add provider" }).click();
+      await dialog.getByRole("tab", { name: "From a URL" }).click();
       await expect(dialog.getByRole("button", { name: "Chat Completions", exact: true })).toHaveAttribute("aria-pressed", "true");
       await endpoint.fill(origin + "/gateway/v1/messages?sig=test%2Bvalue");
       await expect(dialog.getByRole("button", { name: "Messages", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -742,6 +757,7 @@ test("endpoint suggestions preserve deployment paths and honor Gemini query rule
       await page.goto(origin + "/console/models/providers");
       await page.getByRole("button", { name: "Add provider" }).click();
       const dialog = page.getByRole("dialog");
+      await dialog.getByRole("tab", { name: "From a URL" }).click();
       const endpoint = dialog.getByLabel("Base URL");
       const effective = dialog.getByLabel("Effective endpoint");
       await expect(endpoint).toBeVisible();
@@ -958,17 +974,36 @@ test("password setup, rotation, revocation and removal synchronize two console t
 test("models list filters by workload, shows capabilities, connects keys inline, and supports row actions", async ({ page }) => {
   await withTempDir("console-models-list", directory =>
     withConsole(directory, "models-list", join(directory, "gateway.db"), async (port, origin) => {
+      // Connect xAI via the Built-in tab of Add provider before checking models list
+      await page.goto(origin + "/console/models/providers");
+      await page.getByRole("button", { name: "Add provider", exact: true }).click();
+      const addDialog = page.getByRole("dialog");
+      await addDialog.getByRole("searchbox", { name: "Find a provider…" }).fill("xai");
+      await addDialog.getByRole("listitem").filter({ hasText: "xAI" }).click();
+      await expect(addDialog).toHaveAccessibleName("Connect xAI");
+      await addDialog.getByLabel("API Key", { exact: true }).fill("fixture-xai-key");
+      await addDialog.getByRole("button", { name: "Save key", exact: true }).click();
+      await addDialog.getByRole("button", { name: "Done", exact: true }).click();
+      await expect(page.getByRole("article", { name: "xAI", exact: true })).toBeVisible();
+
+      // Already-configured built-in providers are excluded from Add provider -> Built-in
+      await page.getByRole("button", { name: "Add provider", exact: true }).click();
+      await expect(addDialog.getByRole("listitem").filter({ hasText: "xAI" })).toHaveCount(0);
+      await addDialog.getByRole("searchbox", { name: "Find a provider…" }).fill("xai");
+      await expect(addDialog).toContainText("xAI is already configured");
+      await addDialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
       await request(port, "POST", "/console/api/v1/providers", {
         id: "openai", api_key: "fixture-openai-key",
       }, { expect: 201 });
       await request(port, "POST", "/console/api/v1/providers", {
-        id: "typesafe", api_key: "fixture-typesafe-key",
+        id: "google", api_key: "fixture-google-key",
       }, { expect: 201 });
       await request(port, "POST", "/console/api/v1/models", {
         id: "openai/gpt-4o-mini",
       }, { expect: 201 });
       await request(port, "POST", "/console/api/v1/models", {
-        id: "typesafe/jev-latest", type: "decision",
+        id: "google/gemini-decision-1", type: "decision",
       }, { expect: 201 });
       await request(port, "POST", "/console/api/v1/models", {
         id: "custom-chat", api_base: "https://lab.example/v1/chat/completions", api_key: "fixture-custom-key",
@@ -981,7 +1016,7 @@ test("models list filters by workload, shows capabilities, connects keys inline,
       await expect(page.getByRole("columnheader", { name: "Type" })).toBeVisible();
       await expect(page.getByRole("columnheader", { name: "Capabilities" })).toBeVisible();
       await expect(page.getByRole("cell", { name: "OpenAI", exact: true })).toBeVisible();
-      await expect(page.getByRole("cell", { name: "TypeSafe", exact: true })).toBeVisible();
+      await expect(page.getByRole("cell", { name: "Google", exact: true })).toBeVisible();
       await expect(page.getByRole("cell", { name: "Custom", exact: true })).toBeVisible();
       const filters = page.getByRole("group", { name: "Type" });
       await expect(filters).toBeVisible();
@@ -991,12 +1026,12 @@ test("models list filters by workload, shows capabilities, connects keys inline,
       await expect(filters.getByRole("button", { name: "Embedding" })).toContainText("0");
       await expect(filters.getByRole("button", { name: "Decision" })).toContainText("1");
 
-      await expect(page.getByRole("cell", { name: "64K" })).toContainText("Vision");
+      await expect(page.getByRole("cell", { name: "262K" })).toContainText("Vision");
       await expect(page.getByText("From provider", { exact: true })).toHaveCount(0);
 
       await filters.getByRole("button", { name: "Decision" }).click();
       await expect(filters.getByRole("button", { name: "Decision" })).toHaveAttribute("aria-pressed", "true");
-      await expect(page.getByRole("button", { name: "jev-latest", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "gemini-decision-1", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "gpt-4o-mini", exact: true })).toHaveCount(0);
 
       await filters.getByRole("button", { name: "Embedding" }).click();
@@ -1006,21 +1041,21 @@ test("models list filters by workload, shows capabilities, connects keys inline,
       await expect(page.getByRole("button", { name: "gpt-4o-mini", exact: true })).toBeVisible();
 
       const dialog = page.getByRole("dialog");
-      await page.getByRole("button", { name: "Edit jev-latest", exact: true }).click();
-      await dialog.getByLabel("Model name", { exact: true }).fill("jev-alias");
+      await page.getByRole("button", { name: "Edit gemini-decision-1", exact: true }).click();
+      await dialog.getByLabel("Model name", { exact: true }).fill("dec-alias");
       await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "jev-alias", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "dec-alias", exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "Delete jev-alias", exact: true }).click();
+      await page.getByRole("button", { name: "Delete dec-alias", exact: true }).click();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "jev-alias", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "dec-alias", exact: true })).toBeVisible();
 
-      await page.getByRole("button", { name: "Delete jev-alias", exact: true }).click();
+      await page.getByRole("button", { name: "Delete dec-alias", exact: true }).click();
       await dialog.getByRole("button", { name: "Delete", exact: true }).click();
       await expect(dialog).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "jev-alias", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "dec-alias", exact: true })).toHaveCount(0);
 
       await page.setViewportSize({ width: 390, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

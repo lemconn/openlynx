@@ -4,6 +4,7 @@ use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 pub const PROVIDER: Provider = Provider {
     id: "google",
     name: "Google",
+    featured: true,
     doc: Some("https://ai.google.dev/gemini-api/docs/models"),
     key_env: Some("GOOGLE_API_KEY"),
     models: &[

@@ -54,6 +54,7 @@ export function AddModels({
   const baseId = useId();
   const [tab, setTab] = useState<"catalog" | "custom">("catalog");
   const [filter, setFilter] = useState("");
+  const [showAllProviders, setShowAllProviders] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [aliases, setAliases] = useState<Record<string, string>>({});
   const [types, setTypes] = useState<Record<string, ModelWorkload>>({});
@@ -65,9 +66,16 @@ export function AddModels({
   const provider = providers.find(p => p.id === selectedProvider) ?? providers[0];
   const term = filter.trim().toLowerCase();
   const visible = providers.filter(p => !term || p.name.toLowerCase().includes(term) || p.id.includes(term));
+  const configuredVisible = visible.filter(p => p.credential);
+  const allUnconfiguredVisible = visible.filter(p => !p.credential);
+  const unconfiguredVisible =
+    term || showAllProviders
+      ? allUnconfiguredVisible
+      : allUnconfiguredVisible.filter(p => Boolean(p.catalog?.featured) || p.id === provider?.id);
+  const hiddenUnconfiguredCount = allUnconfiguredVisible.length - unconfiguredVisible.length;
   const groups = [
-    { label: c.configured, items: visible.filter(p => p.credential) },
-    { label: c.availableProviders, items: visible.filter(p => !p.credential) },
+    { label: c.configured, items: configuredVisible, isUnconfigured: false },
+    { label: c.availableProviders, items: unconfiguredVisible, isUnconfigured: true },
   ];
 
   const publicCounts = new Map<string, number>();
@@ -139,7 +147,7 @@ export function AddModels({
               <input type="search" aria-label={c.filterProviders} placeholder={c.filterProviders} value={filter}
                 onChange={event => setFilter(event.target.value)} />
             </label>
-            {groups.map(({ label, items }) => items.length > 0 && (
+            {groups.map(({ label, items, isUnconfigured }) => items.length > 0 && (
               <div className="provider-options" key={label} role="group" aria-label={label}>
                 <p>{label}</p>
                 {items.map(p => {
@@ -155,6 +163,16 @@ export function AddModels({
                     </button>
                   );
                 })}
+                {isUnconfigured && hiddenUnconfiguredCount > 0 && (
+                  <button
+                    type="button"
+                    className="p-opt more-providers-opt"
+                    disabled={busy}
+                    onClick={() => setShowAllProviders(true)}
+                  >
+                    <span>{c.moreProvidersShort.replace("{n}", String(hiddenUnconfiguredCount))}</span>
+                  </button>
+                )}
               </div>
             ))}
             {!visible.length && <p className="picker-empty">{c.noResults}</p>}

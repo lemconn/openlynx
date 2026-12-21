@@ -147,6 +147,14 @@ const en = {
   copyResponse: "Copy response",
   responseCopied: "Response copied",
   noTargetForTest: "Add a matching model or MCP server first",
+  builtinCatalogTab: "Built-in",
+  moreProviders: "More built-in providers ({n})",
+  fewerProviders: "Show fewer providers",
+  moreProvidersShort: "More providers (+{n})",
+  useCustomProvider: "Add custom provider “{name}”",
+  backToCatalog: "Back",
+  allBuiltinsConfigured: "All built-in providers are configured",
+  providerAlreadyConfigured: "{name} is already configured",
 };
 
 export type Copy = typeof en;
@@ -296,6 +304,14 @@ const zh: Copy = {
   copyResponse: "复制响应",
   responseCopied: "响应已复制",
   noTargetForTest: "请先添加对应类型的模型或 MCP 服务",
+  builtinCatalogTab: "内置厂商",
+  moreProviders: "更多内置厂商（{n}）",
+  fewerProviders: "收起更多厂商",
+  moreProvidersShort: "更多厂商（+{n}）",
+  useCustomProvider: "从地址添加自定义厂商「{name}」",
+  backToCatalog: "返回",
+  allBuiltinsConfigured: "全部内置厂商均已配置",
+  providerAlreadyConfigured: "「{name}」已配置",
 };
 
 export const copy: Record<Locale, Copy> = { "en-US": en, "zh-CN": zh };

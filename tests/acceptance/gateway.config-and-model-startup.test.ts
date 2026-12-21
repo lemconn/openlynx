@@ -124,12 +124,12 @@ test('YAML and one-model startup serve the configured model and isolate headless
       assert.deepEqual(models.data.map((m: {id: string; owned_by: string}) => [m.id, m.owned_by]), [['acme/free', 'OpenLynx']]);
     }, { HOME: home, USERPROFILE: home, OPENLYNX_CLIENT_KEY: envKey, OPENAI_API_KEY: 'catalog-test-key' });
     const decisionPort = await freePort();
-    await withGateway(dir, 'typesafe-decision', ['--model', 'typesafe/jev-latest', '--listen', `127.0.0.1:${decisionPort}`], async () => {
+    await withGateway(dir, 'google-decision', ['--model', 'google/gemini-decision-1', '--listen', `127.0.0.1:${decisionPort}`], async () => {
       await waitReady(decisionPort);
       assert.deepEqual((await request(decisionPort, 'GET', '/')).endpoints, { models: '/v1/models', decision });
       const models = await request(decisionPort, 'GET', '/v1/models', undefined, { key: envKey });
-      assert.deepEqual(models.data.map((m: {id: string; owned_by: string}) => [m.id, m.owned_by]), [['jev-latest', 'OpenLynx']]);
-    }, { HOME: home, USERPROFILE: home, OPENLYNX_CLIENT_KEY: envKey, TYPESAFE_API_KEY: 'catalog-test-key' });
+      assert.deepEqual(models.data.map((m: {id: string; owned_by: string}) => [m.id, m.owned_by]), [['gemini-decision-1', 'OpenLynx']]);
+    }, { HOME: home, USERPROFILE: home, OPENLYNX_CLIENT_KEY: envKey, GOOGLE_API_KEY: 'catalog-test-key' });
     const data = join(home, '.openlynx');
     assert.ok(!existsSync(data));
     await mkdir(data, { mode: 0o700 });

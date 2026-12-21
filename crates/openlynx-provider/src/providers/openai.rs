@@ -4,6 +4,7 @@ use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 pub const PROVIDER: Provider = Provider {
     id: "openai",
     name: "OpenAI",
+    featured: true,
     doc: Some("https://platform.openai.com/docs/models"),
     key_env: Some("OPENAI_API_KEY"),
     models: &[

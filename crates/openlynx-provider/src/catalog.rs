@@ -13,6 +13,8 @@ pub struct Catalog(Vec<Entry>);
 struct Entry {
     id: String,
     name: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    featured: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     doc: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -66,6 +68,7 @@ impl Entry {
         Self {
             id: provider.id.into(),
             name: provider.name.into(),
+            featured: provider.featured,
             doc: provider.doc.map(Into::into),
             key_env: provider.key_env.map(Into::into),
             apis: provider.endpoints.iter().map(|e| e.api).collect(),

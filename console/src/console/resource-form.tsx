@@ -46,6 +46,7 @@ function generateCustomProviderId(existing: ProviderOption[]) {
 export function ResourceForm({
   kind,
   row,
+  initialName,
   providers,
   models = [],
   busy,
@@ -58,6 +59,7 @@ export function ResourceForm({
 }: {
   kind: ResourceKind;
   row?: Resource;
+  initialName?: string;
   providers: ProviderOption[];
   models?: Resource[];
   busy: boolean;
@@ -74,7 +76,7 @@ export function ResourceForm({
 
   const [generatedId] = useState(() => row?.id ?? generateCustomProviderId(providers));
   const [id, setId] = useState(row?.id ?? "");
-  const [name, setName] = useState(row?.name?.trim() ?? "");
+  const [name, setName] = useState(row?.name?.trim() ?? initialName ?? "");
   const [upstreamModel, setUpstreamModel] = useState(() => (row && kind === "models" ? modelName(row.id).name : ""));
   const [alias, setAlias] = useState(() => (
     !row || kind !== "models" ? "" : initialCustomEndpointModel ? (row.alias ?? "") : (row.alias ?? modelName(row.id).name)

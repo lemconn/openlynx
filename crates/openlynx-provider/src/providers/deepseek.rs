@@ -4,6 +4,7 @@ use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 pub const PROVIDER: Provider = Provider {
     id: "deepseek",
     name: "DeepSeek",
+    featured: true,
     doc: Some("https://api-docs.deepseek.com/quick_start/pricing"),
     key_env: Some("DEEPSEEK_API_KEY"),
     models: &[

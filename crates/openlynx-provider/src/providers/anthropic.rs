@@ -4,6 +4,7 @@ use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
 pub const PROVIDER: Provider = Provider {
     id: "anthropic",
     name: "Anthropic",
+    featured: true,
     doc: Some("https://docs.anthropic.com/en/docs/about-claude/models"),
     key_env: Some("ANTHROPIC_API_KEY"),
     models: &[
