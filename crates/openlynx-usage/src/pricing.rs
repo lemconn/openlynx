@@ -117,6 +117,13 @@ fn push_model_variants(out: &mut Vec<String>, raw: &str) {
         out.push(bare.to_string());
     }
 
+    if matches!(
+        bare,
+        "gemini-4-hydrogen-tiered-high" | "gemini-4-hydrogen-tiered-xhigh"
+    ) {
+        out.push("gemini-4-hydrogen".to_string());
+    }
+
     let stripped_effort = strip_effort_suffix(bare);
     if stripped_effort != bare {
         out.push(stripped_effort.to_string());
@@ -207,6 +214,8 @@ mod tests {
         assert!(lookup_rate("gpt-5.4-mini", Some("openai"), None).is_some());
         assert!(lookup_rate("claude-haiku-4.5", None, None).is_some());
         assert!(lookup_rate("deepseek-flash", Some("deepseek"), None).is_some());
+        assert!(lookup_rate("gemini-4-hydrogen-tiered-high", Some("google"), None).is_some());
+        assert!(lookup_rate("claude-opus-5-5-medium", Some("anthropic"), None).is_some());
         let mut aliases = BTreeMap::new();
         aliases.insert("team/chat".to_string(), "openai/gpt-5.4-mini".to_string());
         assert!(lookup_rate("team/chat", None, Some(&aliases)).is_some());
