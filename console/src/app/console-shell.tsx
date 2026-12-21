@@ -113,8 +113,6 @@ function Workspace({
     staleTime: Infinity,
   });
 
-  const origin = import.meta.env.DEV ? import.meta.env.DEV_GATEWAY_ORIGIN : window.location.origin;
-  const hostLabel = origin.replace(/^https?:\/\//, "");
   const titles: Record<string, string> = {
     "/connect": c.connectNav,
     "/models": c.models,
@@ -194,9 +192,12 @@ function Workspace({
   const nav = (
     <>
       <div className="brand-row">
-        <Link className="brand-link" to="/" aria-label="OpenLynx" onClick={() => setMenuOpen(false)}>
-          <OpenLynxWordmark />
-        </Link>
+        <div className="brand-head">
+          <Link className="brand-link" to="/" aria-label="OpenLynx" onClick={() => setMenuOpen(false)}>
+            <OpenLynxWordmark />
+          </Link>
+          {version.data && <span className="brand-badge" title={version.data.version}>v{version.data.version}</span>}
+        </div>
         <button
           type="button"
           className="kbd-pill"
@@ -258,17 +259,6 @@ function Workspace({
       </nav>
 
       <div className="rail-foot">
-        <div className="status-card" title={`${c.gatewayOnline} · ${hostLabel}`}>
-          <div className="status-row">
-            <span className="status-indicator">
-              <span className="pulse" aria-hidden="true" />
-              <span>{c.gatewayOnline}</span>
-            </span>
-            {version.data && <span className="brand-badge" title={version.data.version}>v{version.data.version}</span>}
-          </div>
-          <div className="status-meta">{hostLabel}</div>
-        </div>
-
         <div className="rail-controls">
           {language}
           <div className="rail-actions">
