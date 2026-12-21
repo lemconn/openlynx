@@ -1,55 +1,44 @@
-use super::{collect_files_with_extension, load_cached_sync};
-use crate::cache::{FileFingerprint, RawUsageEvent, UsageCache, UsageEnv, encode_cost_nanos};
+use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv, encode_cost_nanos};
 use openlynx_connect::AgentId;
+use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use serde::Deserialize;
 use sqlx::{Connection, Row, SqliteConnection, sqlite::SqliteConnectOptions};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
-pub(crate) async fn collect(
+pub(crate) async fn plan_sync(
     env: &UsageEnv,
-    cache: &mut UsageCache,
-    tracked_files: &mut Vec<PathBuf>,
-    claude_sessions: &HashSet<String>,
-) -> Vec<RawUsageEvent> {
+    known_map: &HashMap<&str, &AgentUsageSource>,
+    updates: &mut Vec<AgentUsageSourceSync>,
+) {
     let dirs = discover_dirs(env);
-    let mut events = Vec::new();
-    let mut seen_ids = HashSet::new();
-
     for dir in &dirs {
         for db_name in ["opencode.db", "opencode-stable.db"] {
             let db_path = dir.join(db_name);
             if !db_path.is_file() {
                 continue;
             }
-            tracked_files.push(db_path.clone());
             let Some(fp) = FileFingerprint::of(&db_path, true) else {
                 continue;
             };
-            let parsed = if let Some(cached) = cache.get_if_fresh(&db_path, fp) {
-                cached.to_vec()
-            } else {
-                let parsed = parse_sqlite_db(&db_path).await;
-                cache.insert(db_path.clone(), fp, parsed.clone());
-                parsed
-            };
-            for ev in parsed {
-                if ev
-                    .native_claude_session_id
-                    .as_deref()
-                    .is_some_and(|sid| claude_sessions.contains(sid))
-                {
-                    continue;
-                }
+            let key = db_path.to_string_lossy().into_owned();
+            if is_fresh(known_map.get(key.as_str()), fp) {
+                continue;
+            }
+            let mut seen_ids = HashSet::new();
+            let mut deduped = Vec::new();
+            for ev in parse_sqlite_db(&db_path).await {
                 if ev
                     .dedupe_key
                     .as_ref()
                     .is_none_or(|id| seen_ids.insert(id.clone()))
                 {
-                    events.push(ev);
+                    deduped.push(ev);
                 }
             }
+            updates.push(events_to_sync(key, AgentId::OpenCode, fp, deduped, None));
         }
 
         let legacy_dir = dir.join("storage/message");
@@ -57,21 +46,19 @@ pub(crate) async fn collect(
             let mut json_files = Vec::new();
             collect_files_with_extension(&legacy_dir, "json", &mut json_files);
             json_files.sort();
-            tracked_files.extend(json_files.iter().cloned());
-            let legacy_events = load_cached_sync(cache, &json_files, false, parse_legacy_json);
-            for ev in legacy_events {
-                if ev
-                    .dedupe_key
-                    .as_ref()
-                    .is_none_or(|id| seen_ids.insert(id.clone()))
-                {
-                    events.push(ev);
+            for path in json_files {
+                let Some(fp) = FileFingerprint::of(&path, false) else {
+                    continue;
+                };
+                let key = path.to_string_lossy().into_owned();
+                if is_fresh(known_map.get(key.as_str()), fp) {
+                    continue;
                 }
+                let events = parse_legacy_json(&path);
+                updates.push(events_to_sync(key, AgentId::OpenCode, fp, events, None));
             }
         }
     }
-
-    events
 }
 
 fn discover_dirs(env: &UsageEnv) -> Vec<PathBuf> {
@@ -346,14 +333,23 @@ mod tests {
         conn.close().await.unwrap();
 
         let env = UsageEnv::isolated(dir.path().to_path_buf());
-        let mut cache = UsageCache::default();
-        let mut tracked = Vec::new();
-        let claimed = HashSet::from(["claude-s1".to_string()]);
-        let events = collect(&env, &mut cache, &mut tracked, &claimed).await;
-        assert_eq!(events.len(), 1);
-        assert_eq!(events[0].model, "gpt-5.4-mini");
-        assert_eq!(events[0].uncached_input_tokens, 200);
-        assert_eq!(events[0].cache_read_tokens, 50);
-        assert_eq!(events[0].output_tokens, 30);
+        let mut updates = Vec::new();
+        plan_sync(&env, &HashMap::new(), &mut updates).await;
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].buckets.len(), 2);
+        let direct = updates[0]
+            .buckets
+            .iter()
+            .find(|b| b.model == "gpt-5.4-mini")
+            .unwrap();
+        assert_eq!(direct.uncached_input_tokens, 200);
+        assert_eq!(direct.cache_read_tokens, 50);
+        assert_eq!(direct.output_tokens, 30);
+        let claimed = updates[0]
+            .buckets
+            .iter()
+            .find(|b| b.model == "claude-sonnet-4")
+            .unwrap();
+        assert_eq!(claimed.claim_session, "claude-s1");
     }
 }

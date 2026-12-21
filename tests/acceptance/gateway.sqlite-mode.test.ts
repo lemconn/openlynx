@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, statSync } from "node:fs";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
@@ -400,6 +400,26 @@ test("SQLite resources, request logs and live changes persist across gateway res
       assert.ok(gwUsage.summary.total_tokens >= 6);
       assert.ok(gwUsage.summary.requests >= 1);
       assert.equal(gwUsage.by_model.some((entry: { model: string }) => entry.model === "unknown"), false);
+
+      // Local agent session usage archives incrementally and survives source deletion across restarts
+      const claudeDir = join(root, ".claude", "projects", "sqlite-demo");
+      await mkdir(claudeDir, { recursive: true });
+      const claudeSessionFile = join(claudeDir, "s1.jsonl");
+      await writeFile(claudeSessionFile, JSON.stringify({
+        timestamp: new Date().toISOString(),
+        sessionId: "sqlite-s1",
+        requestId: "sqlite-r1",
+        message: {
+          id: "sqlite-m1",
+          model: "claude-haiku-4-5",
+          usage: { input_tokens: 40, cache_creation_input_tokens: 10, cache_read_input_tokens: 20, output_tokens: 15 },
+        },
+      }) + "\n");
+      const firstAgentUsage = await admin("GET", "usage/agents?window=30d");
+      assert.equal(firstAgentUsage.summary.total_tokens, 85);
+      await rm(claudeSessionFile);
+      const afterDeleteUsage = await admin("GET", "usage/agents?window=30d");
+      assert.equal(afterDeleteUsage.summary.total_tokens, 85);
       const [modelLog] = await admin("GET", "logs?kind=model");
       assert.deepEqual([modelLog.model, modelLog.protocol, modelLog.outcome, modelLog.input_tokens, modelLog.output_tokens],
         [PUBLIC_MODEL, "chat-completions", "complete", 4, 2]);

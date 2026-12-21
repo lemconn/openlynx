@@ -99,7 +99,7 @@ const en = {
   allWorkloads: "All",
   resetFilters: "Reset filters",
   modelSpecs: "Capabilities",
-  overviewIntro: "Gateway activity, setup checklist, and recent model requests.",
+  overviewIntro: "Gateway traffic, local agent usage, and recent requests.",
   connectNav: "Connect",
   connectPageTitle: "Connect",
   connectIntro: "Sync OpenLynx models and MCP servers into local coding agents, or call gateway protocols directly.",
@@ -198,6 +198,12 @@ const en = {
   usageStateInvalid: "Invalid",
   usageStateNotAttempted: "Not attempted",
   unresolvedModel: "Unresolved",
+  ovGatewayRequests: "Gateway requests",
+  ovGatewayTokens: "Gateway tokens",
+  ovAgentTokens: "Local agent tokens",
+  ovAgentsSub: "{connected} connected · {detected} installed",
+  stepConnectOrTest: "Connect an agent or test a request",
+  recentGatewayRequests: "Recent gateway requests",
 };
 
 export type Copy = typeof en;
@@ -228,7 +234,7 @@ const zh: Copy = {
   setupProgress: "已完成 {done} / {total}",
   setupComplete: "基础配置已全部就绪。",
   stepProvider: "连接厂商",
-  stepModel: "添加可用模型",
+  stepModel: "添加模型",
   stepKey: "创建客户端密钥",
   stepRequest: "发出第一条请求",
   stepPassword: "设置控制台密码",
@@ -295,7 +301,7 @@ const zh: Copy = {
   allWorkloads: "全部",
   resetFilters: "重置筛选",
   modelSpecs: "能力与协议",
-  overviewIntro: "查看网关运行用量、配置引导与最近请求。",
+  overviewIntro: "网关流量、本地 Agent 用量与最近请求。",
   connectNav: "接入",
   connectPageTitle: "接入",
   connectIntro: "一键将 OpenLynx 模型与 MCP 服务同步到本地编程 Agent，或复制各协议的 cURL 调用示例。",
@@ -394,6 +400,12 @@ const zh: Copy = {
   usageStateInvalid: "无效",
   usageStateNotAttempted: "未调用上游",
   unresolvedModel: "未指定模型",
+  ovGatewayRequests: "网关请求",
+  ovGatewayTokens: "网关 Token",
+  ovAgentTokens: "本地 Agent Token",
+  ovAgentsSub: "已接入 {connected} · 已安装 {detected}",
+  stepConnectOrTest: "接入 Agent 或发送测试请求",
+  recentGatewayRequests: "最近网关请求",
 };
 
 export const copy: Record<Locale, Copy> = { "en-US": en, "zh-CN": zh };

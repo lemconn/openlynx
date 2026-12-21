@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, BarChart3, Coins, Layers, Zap } from "lucide-react";
 import {
@@ -9,7 +10,7 @@ import {
   type UsageWindow,
 } from "@/shared/api";
 import { count, type Copy, type Locale } from "@/shared/i18n";
-import { formatUsd } from "@/shared/format";
+import { formatCompact, formatUsd } from "@/shared/format";
 import { AgentLogo } from "@/modules/connect/agent-dialog";
 import { QueryError } from "@/ui/query-error";
 import { RefreshButton } from "@/ui/refresh-button";
@@ -24,20 +25,19 @@ const AGENT_NAMES: Record<AgentId, string> = {
   opencode: "OpenCode",
 };
 
-function formatCompact(value: number, locale: Locale): string {
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
-  return count(value, locale);
-}
-
 function formatPercent(rate: number): string {
   return `${Math.round(rate * 100)}%`;
 }
 
 export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
-  const [tab, setTab] = useState<UsageTab>("agents");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab: UsageTab = searchParams.get("tab") === "gateway" ? "gateway" : "agents";
   const [window, setWindow] = useState<UsageWindow>("30d");
   const [agentFilter, setAgentFilter] = useState<AgentId | null>(null);
+
+  function selectTab(next: UsageTab) {
+    setSearchParams(next === "gateway" ? { tab: "gateway" } : {}, { replace: true });
+  }
 
   const localQuery = useQuery({
     queryKey: ["console", "usage", "agents", window, agentFilter],
@@ -77,7 +77,7 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
           type="button"
           role="tab"
           aria-selected={tab === "agents"}
-          onClick={() => setTab("agents")}
+          onClick={() => selectTab("agents")}
         >
           <span>{c.usageLocalAgents}</span>
         </button>
@@ -85,7 +85,7 @@ export function UsagePage({ c, locale }: { c: Copy; locale: Locale }) {
           type="button"
           role="tab"
           aria-selected={tab === "gateway"}
-          onClick={() => setTab("gateway")}
+          onClick={() => selectTab("gateway")}
         >
           <span>{c.usageGateway}</span>
         </button>

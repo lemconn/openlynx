@@ -113,7 +113,7 @@ SQLite 在每个 LLM 或 MCP 客户端请求结束时记录一行，涵盖被拒
 |---|---|
 | `GET /console/api/v1/logs` | 按 ID 倒序返回，默认 50 条。用 `kind=model` 或 `kind=mcp` 筛选，`limit` 可取 1 至 200，下一页传 `before=<上一页最后一条的ID>`。 |
 | `GET /console/api/v1/logs/summary` | 返回保留期内的请求数 `requests`、有用量的请求数 `requests_with_usage` 和已知 token 用量之和 `total_tokens`。也支持 `kind` 筛选。 |
-| `GET /console/api/v1/usage/agents` | 只读扫描支持的本地 Agent（`claude-code`、`codex`、`antigravity`、`opencode`）会话并汇总离线用量与估算费用，支持 `window=7d\|30d\|month\|all`、可选 `agent` 及 `utc_offset_minutes`。 |
+| `GET /console/api/v1/usage/agents` | 增量扫描支持的本地 Agent（`claude-code`、`codex`、`antigravity`、`opencode`）会话并持久化归档至 SQLite，返回包含已清理历史在内的离线用量与估算费用，支持 `window=7d\|30d\|month\|all`、可选 `agent` 及 `utc_offset_minutes`。 |
 | `GET /console/api/v1/usage/gateway` | 返回持久化的网关按小时聚合用量与估算费用（不受 `logs` 过期清理影响），支持 `window=7d\|30d\|month\|all` 及 `utc_offset_minutes`。 |
 | `GET /console/api/v1/settings` | 返回 `log_retention_days`，默认 7 天。 |
 | `PUT /console/api/v1/settings` | 接收 `{"log_retention_days":14}`，天数为正整数。缩短保留期会立即清理过期记录。 |

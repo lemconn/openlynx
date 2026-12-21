@@ -60,6 +60,53 @@ pub struct UsageHourlyRow {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+pub struct AgentUsageSource {
+    pub source_key: String,
+    pub agent: String,
+    pub mtime_ns: i64,
+    pub size_bytes: i64,
+    pub wal_mtime_ns: i64,
+    pub wal_size_bytes: i64,
+    pub parser_version: i64,
+    pub sessions: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+pub struct AgentUsageHourlyInput {
+    pub hour_ms: i64,
+    pub model: String,
+    pub provider_hint: String,
+    pub claim_session: String,
+    pub turns: i64,
+    pub uncached_input_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_write_tokens: i64,
+    pub output_tokens: i64,
+    pub stored_cost_nanos: i64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+pub struct AgentUsageSourceSync {
+    pub source: AgentUsageSource,
+    pub buckets: Vec<AgentUsageHourlyInput>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+pub struct AgentUsageHourlyRow {
+    pub hour_ms: i64,
+    pub agent: String,
+    pub model: String,
+    pub provider_hint: String,
+    pub claim_session: String,
+    pub turns: i64,
+    pub uncached_input_tokens: i64,
+    pub cache_read_tokens: i64,
+    pub cache_write_tokens: i64,
+    pub output_tokens: i64,
+    pub stored_cost_nanos: i64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
 pub struct Log {
     pub id: i64,
     #[serde(flatten)]
@@ -192,6 +239,169 @@ impl Store {
         query
             .build()
             .try_map(decode_usage_hourly)
+            .fetch_all(&mut self.db)
+            .await
+            .map_err(|_| Error::Storage)
+    }
+
+    pub async fn agent_usage_sources(&mut self) -> Result<Vec<AgentUsageSource>, Error> {
+        self.ensure_ready()?;
+        sqlx::query(
+            "SELECT source_key, agent, mtime_ns, size_bytes, wal_mtime_ns, wal_size_bytes, parser_version, sessions
+             FROM agent_usage_sources
+             ORDER BY source_key ASC",
+        )
+        .try_map(decode_agent_usage_source)
+        .fetch_all(&mut self.db)
+        .await
+        .map_err(|_| Error::Storage)
+    }
+
+    pub async fn sync_agent_usage(
+        &mut self,
+        updates: &[AgentUsageSourceSync],
+        superseded_keys: &[String],
+    ) -> Result<(), Error> {
+        self.ensure_ready()?;
+        if updates.is_empty() && superseded_keys.is_empty() {
+            return Ok(());
+        }
+        for item in updates {
+            let src = &item.source;
+            if !matches!(
+                src.agent.as_str(),
+                "claude-code" | "codex" | "antigravity" | "opencode"
+            ) || src.parser_version < 1
+                || src.mtime_ns < 0
+                || src.size_bytes < 0
+                || src.wal_mtime_ns < 0
+                || src.wal_size_bytes < 0
+            {
+                return Err(Error::InvalidResource("invalid agent usage source"));
+            }
+            for bucket in &item.buckets {
+                if bucket.turns < 0
+                    || bucket.uncached_input_tokens < 0
+                    || bucket.cache_read_tokens < 0
+                    || bucket.cache_write_tokens < 0
+                    || bucket.output_tokens < 0
+                    || bucket.stored_cost_nanos < 0
+                {
+                    return Err(Error::InvalidResource(
+                        "agent usage token count must be nonnegative",
+                    ));
+                }
+            }
+        }
+
+        let mut tx = self.db.begin().await.map_err(|_| Error::Storage)?;
+        for key in superseded_keys {
+            sqlx::query("DELETE FROM agent_usage_hourly WHERE source_key = ?")
+                .bind(key)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+            sqlx::query("DELETE FROM agent_usage_sources WHERE source_key = ?")
+                .bind(key)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+        }
+        for item in updates {
+            let src = &item.source;
+            sqlx::query(
+                "INSERT INTO agent_usage_sources (
+                    source_key, agent, mtime_ns, size_bytes, wal_mtime_ns, wal_size_bytes, parser_version, sessions
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (source_key) DO UPDATE SET
+                    agent = excluded.agent,
+                    mtime_ns = excluded.mtime_ns,
+                    size_bytes = excluded.size_bytes,
+                    wal_mtime_ns = excluded.wal_mtime_ns,
+                    wal_size_bytes = excluded.wal_size_bytes,
+                    parser_version = excluded.parser_version,
+                    sessions = excluded.sessions",
+            )
+            .bind(&src.source_key)
+            .bind(&src.agent)
+            .bind(src.mtime_ns)
+            .bind(src.size_bytes)
+            .bind(src.wal_mtime_ns)
+            .bind(src.wal_size_bytes)
+            .bind(src.parser_version)
+            .bind(&src.sessions)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+
+            sqlx::query("DELETE FROM agent_usage_hourly WHERE source_key = ?")
+                .bind(&src.source_key)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+
+            for bucket in &item.buckets {
+                sqlx::query(
+                    "INSERT INTO agent_usage_hourly (
+                        source_key, hour_ms, agent, model, provider_hint, claim_session,
+                        turns, uncached_input_tokens, cache_read_tokens, cache_write_tokens, output_tokens, stored_cost_nanos
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (source_key, hour_ms, model, provider_hint, claim_session) DO UPDATE SET
+                        turns = MIN(9223372036854775807, agent_usage_hourly.turns + excluded.turns),
+                        uncached_input_tokens = MIN(9223372036854775807, agent_usage_hourly.uncached_input_tokens + excluded.uncached_input_tokens),
+                        cache_read_tokens = MIN(9223372036854775807, agent_usage_hourly.cache_read_tokens + excluded.cache_read_tokens),
+                        cache_write_tokens = MIN(9223372036854775807, agent_usage_hourly.cache_write_tokens + excluded.cache_write_tokens),
+                        output_tokens = MIN(9223372036854775807, agent_usage_hourly.output_tokens + excluded.output_tokens),
+                        stored_cost_nanos = MIN(9223372036854775807, agent_usage_hourly.stored_cost_nanos + excluded.stored_cost_nanos)",
+                )
+                .bind(&src.source_key)
+                .bind(bucket.hour_ms)
+                .bind(&src.agent)
+                .bind(&bucket.model)
+                .bind(&bucket.provider_hint)
+                .bind(&bucket.claim_session)
+                .bind(bucket.turns)
+                .bind(bucket.uncached_input_tokens)
+                .bind(bucket.cache_read_tokens)
+                .bind(bucket.cache_write_tokens)
+                .bind(bucket.output_tokens)
+                .bind(bucket.stored_cost_nanos)
+                .execute(&mut *tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+            }
+        }
+        tx.commit().await.map_err(|_| Error::Storage)?;
+        Ok(())
+    }
+
+    pub async fn agent_usage_hourly(
+        &mut self,
+        since_hour_ms: Option<i64>,
+    ) -> Result<Vec<AgentUsageHourlyRow>, Error> {
+        self.ensure_ready()?;
+        let mut query = QueryBuilder::new(
+            "SELECT hour_ms, agent, model, provider_hint, claim_session,
+                    CAST(COALESCE(sum(turns), 0) AS INTEGER) AS turns,
+                    CAST(COALESCE(sum(uncached_input_tokens), 0) AS INTEGER) AS uncached_input_tokens,
+                    CAST(COALESCE(sum(cache_read_tokens), 0) AS INTEGER) AS cache_read_tokens,
+                    CAST(COALESCE(sum(cache_write_tokens), 0) AS INTEGER) AS cache_write_tokens,
+                    CAST(COALESCE(sum(output_tokens), 0) AS INTEGER) AS output_tokens,
+                    CAST(COALESCE(sum(stored_cost_nanos), 0) AS INTEGER) AS stored_cost_nanos
+             FROM agent_usage_hourly",
+        );
+        if let Some(since) = since_hour_ms {
+            query.push(" WHERE hour_ms >= ").push_bind(since);
+        }
+        query.push(
+            " GROUP BY hour_ms, agent, model, provider_hint, claim_session
+              ORDER BY hour_ms ASC, agent ASC, model ASC",
+        );
+        query
+            .build()
+            .try_map(decode_agent_usage_hourly)
             .fetch_all(&mut self.db)
             .await
             .map_err(|_| Error::Storage)
@@ -349,6 +559,35 @@ fn decode_usage_hourly(row: SqliteRow) -> Result<UsageHourlyRow, sqlx::Error> {
         total_tokens: row.try_get("total_tokens")?,
         cache_read_tokens: row.try_get("cache_read_tokens")?,
         cache_write_tokens: row.try_get("cache_write_tokens")?,
+    })
+}
+
+fn decode_agent_usage_source(row: SqliteRow) -> Result<AgentUsageSource, sqlx::Error> {
+    Ok(AgentUsageSource {
+        source_key: row.try_get("source_key")?,
+        agent: row.try_get("agent")?,
+        mtime_ns: row.try_get("mtime_ns")?,
+        size_bytes: row.try_get("size_bytes")?,
+        wal_mtime_ns: row.try_get("wal_mtime_ns")?,
+        wal_size_bytes: row.try_get("wal_size_bytes")?,
+        parser_version: row.try_get("parser_version")?,
+        sessions: row.try_get("sessions")?,
+    })
+}
+
+fn decode_agent_usage_hourly(row: SqliteRow) -> Result<AgentUsageHourlyRow, sqlx::Error> {
+    Ok(AgentUsageHourlyRow {
+        hour_ms: row.try_get("hour_ms")?,
+        agent: row.try_get("agent")?,
+        model: row.try_get("model")?,
+        provider_hint: row.try_get("provider_hint")?,
+        claim_session: row.try_get("claim_session")?,
+        turns: row.try_get("turns")?,
+        uncached_input_tokens: row.try_get("uncached_input_tokens")?,
+        cache_read_tokens: row.try_get("cache_read_tokens")?,
+        cache_write_tokens: row.try_get("cache_write_tokens")?,
+        output_tokens: row.try_get("output_tokens")?,
+        stored_cost_nanos: row.try_get("stored_cost_nanos")?,
     })
 }
 

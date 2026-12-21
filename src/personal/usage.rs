@@ -9,7 +9,7 @@ use axum::{
 use openlynx_connect::AgentId;
 use openlynx_control::Error;
 use openlynx_usage::{
-    GatewayUsageQuery, GatewayUsageReport, LocalUsageQuery, LocalUsageReport, UsageEnv,
+    GatewayUsageQuery, GatewayUsageReport, LocalUsageQuery, LocalUsageReport,
     time::{UsageWindow, now_unix_ms},
 };
 use serde::Deserialize;
@@ -67,17 +67,19 @@ pub(super) async fn local_agents(
         ),
     };
     let utc_offset_minutes = parse_offset(params.utc_offset_minutes)?;
-    let env = UsageEnv::from_process().ok_or(Error::Storage)?;
-    let report = openlynx_usage::collect_local_usage(
-        &env,
-        &console.usage_cache,
+    console.sync_agent_usage().await?;
+    let since_hour_ms = window.since_ms_with_margin(now_unix_ms(), utc_offset_minutes);
+    let sources = console.database.agent_usage_sources().await?;
+    let rows = console.database.agent_usage_hourly(since_hour_ms).await?;
+    let report = openlynx_usage::build_local_usage(
+        &rows,
+        &sources,
         &LocalUsageQuery {
             window,
             agent,
             utc_offset_minutes,
         },
-    )
-    .await;
+    );
     Ok(Json(report))
 }
 

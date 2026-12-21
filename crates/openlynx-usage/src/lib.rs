@@ -3,13 +3,16 @@ mod cache;
 mod pricing;
 pub mod time;
 
-pub use cache::{UsageCache, UsageEnv};
+pub use agents::{LocalUsageSyncPlan, PARSER_VERSION, plan_local_usage_sync};
+pub use cache::UsageEnv;
 use openlynx_connect::AgentId;
-use openlynx_control::personal::activity::{LogKind, UsageHourlyRow};
+use openlynx_control::personal::activity::{
+    AgentUsageHourlyRow, AgentUsageSource, LogKind, UsageHourlyRow,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::str::FromStr;
 use time::{UsageWindow, format_day, local_day_index, now_unix_ms};
-use tokio::sync::Mutex;
 
 #[derive(Debug, Clone)]
 pub struct LocalUsageQuery {
@@ -161,24 +164,23 @@ impl BucketTotals {
     }
 }
 
-pub async fn collect_local_usage(
-    env: &UsageEnv,
-    cache: &Mutex<UsageCache>,
+pub fn build_local_usage(
+    rows: &[AgentUsageHourlyRow],
+    sources: &[AgentUsageSource],
     query: &LocalUsageQuery,
 ) -> LocalUsageReport {
-    let events = {
-        let mut guard = cache.lock().await;
-        agents::collect_all_agents(env, &mut guard).await
-    };
-
+    let mut claude_sessions = HashSet::new();
     let mut detected_set = HashSet::new();
-    for ev in &events {
-        detected_set.insert(ev.agent);
+    for src in sources {
+        if let Ok(agent) = AgentId::from_str(&src.agent) {
+            detected_set.insert(agent);
+            if agent == AgentId::ClaudeCode
+                && let Ok(sessions) = serde_json::from_str::<Vec<String>>(&src.sessions)
+            {
+                claude_sessions.extend(sessions);
+            }
+        }
     }
-    let detected_agents: Vec<AgentId> = AgentId::ALL
-        .into_iter()
-        .filter(|id| detected_set.contains(id))
-        .collect();
 
     let now_ms = now_unix_ms();
     let (start_day, end_day) = query.window.day_bounds(now_ms, query.utc_offset_minutes);
@@ -190,77 +192,106 @@ pub async fn collect_local_usage(
     let mut unpriced_set = BTreeSet::new();
     let mut active_days_set = BTreeSet::new();
 
-    for ev in &events {
-        if query.agent.is_some_and(|filter| ev.agent != filter) {
+    for row in rows {
+        let Ok(agent) = AgentId::from_str(&row.agent) else {
+            continue;
+        };
+        if agent == AgentId::OpenCode
+            && !row.claim_session.is_empty()
+            && claude_sessions.contains(&row.claim_session)
+        {
             continue;
         }
-        let day = local_day_index(ev.timestamp_ms, query.utc_offset_minutes);
+        detected_set.insert(agent);
+        if query.agent.is_some_and(|filter| agent != filter) {
+            continue;
+        }
+        let day = local_day_index(row.hour_ms, query.utc_offset_minutes);
         if start_day.is_some_and(|start| day < start) || day > end_day {
             continue;
         }
 
+        let turns = u64::try_from(row.turns).unwrap_or(0);
+        let uncached_input = u64::try_from(row.uncached_input_tokens).unwrap_or(0);
+        let cache_read = u64::try_from(row.cache_read_tokens).unwrap_or(0);
+        let cache_write = u64::try_from(row.cache_write_tokens).unwrap_or(0);
+        let output = u64::try_from(row.output_tokens).unwrap_or(0);
+        let total = uncached_input
+            .saturating_add(cache_read)
+            .saturating_add(cache_write)
+            .saturating_add(output);
+        let provider_hint =
+            (!row.provider_hint.trim().is_empty()).then_some(row.provider_hint.as_str());
+        let stored_cost =
+            (row.stored_cost_nanos > 0).then_some(row.stored_cost_nanos as f64 / 1_000_000_000.0);
+
         let (cost, priced) = pricing::price_tokens(
-            &ev.model,
-            ev.provider_hint.as_deref(),
+            &row.model,
+            provider_hint,
             None,
-            ev.uncached_input_tokens,
-            ev.cache_read_tokens,
-            ev.cache_write_tokens,
-            ev.output_tokens,
-            ev.stored_cost_usd(),
+            uncached_input,
+            cache_read,
+            cache_write,
+            output,
+            stored_cost,
         );
-        let total = ev.total_tokens();
         if !priced && total > 0 {
-            unpriced_set.insert(ev.model.clone());
+            unpriced_set.insert(row.model.clone());
         }
-        active_days_set.insert(day);
+        if turns > 0 {
+            active_days_set.insert(day);
+        }
 
         summary_totals.add(
-            1,
-            ev.uncached_input_tokens,
-            ev.cache_read_tokens,
-            ev.cache_write_tokens,
-            ev.output_tokens,
+            turns,
+            uncached_input,
+            cache_read,
+            cache_write,
+            output,
             total,
             cost,
             priced,
         );
         daily_map.entry(day).or_default().add(
-            1,
-            ev.uncached_input_tokens,
-            ev.cache_read_tokens,
-            ev.cache_write_tokens,
-            ev.output_tokens,
+            turns,
+            uncached_input,
+            cache_read,
+            cache_write,
+            output,
             total,
             cost,
             priced,
         );
         agent_map
-            .entry(ev.agent.as_str())
-            .or_insert_with(|| (ev.agent, BucketTotals::default()))
+            .entry(agent.as_str())
+            .or_insert_with(|| (agent, BucketTotals::default()))
             .1
             .add(
-                1,
-                ev.uncached_input_tokens,
-                ev.cache_read_tokens,
-                ev.cache_write_tokens,
-                ev.output_tokens,
+                turns,
+                uncached_input,
+                cache_read,
+                cache_write,
+                output,
                 total,
                 cost,
                 priced,
             );
-        model_map.entry(ev.model.clone()).or_default().add(
-            1,
-            ev.uncached_input_tokens,
-            ev.cache_read_tokens,
-            ev.cache_write_tokens,
-            ev.output_tokens,
+        model_map.entry(row.model.clone()).or_default().add(
+            turns,
+            uncached_input,
+            cache_read,
+            cache_write,
+            output,
             total,
             cost,
             priced,
         );
     }
 
+    let detected_agents: Vec<AgentId> = AgentId::ALL
+        .into_iter()
+        .filter(|id| detected_set.contains(id))
+        .collect();
     let daily = build_daily_series(start_day, end_day, &daily_map);
 
     let mut by_agent: Vec<AgentBreakdown> = agent_map
@@ -590,5 +621,63 @@ mod tests {
         assert_eq!(report.by_model.len(), 1);
         assert_eq!(report.by_model[0].model, "gpt-5.4-mini");
         assert!(report.unpriced_models.is_empty());
+    }
+
+    #[test]
+    fn local_usage_deduplicates_claimed_opencode_and_retains_deleted_sources() {
+        let now = now_unix_ms();
+        let hour_ms = now.div_euclid(3_600_000) * 3_600_000;
+        let sources = vec![AgentUsageSource {
+            source_key: "/tmp/claude-s1.jsonl".into(),
+            agent: "claude-code".into(),
+            mtime_ns: 1,
+            size_bytes: 100,
+            wal_mtime_ns: 0,
+            wal_size_bytes: 0,
+            parser_version: 1,
+            sessions: r#"["s1"]"#.into(),
+        }];
+        let rows = vec![
+            AgentUsageHourlyRow {
+                hour_ms,
+                agent: "claude-code".into(),
+                model: "claude-haiku-4-5".into(),
+                provider_hint: "anthropic".into(),
+                claim_session: String::new(),
+                turns: 1,
+                uncached_input_tokens: 100,
+                cache_read_tokens: 20,
+                cache_write_tokens: 0,
+                output_tokens: 25,
+                stored_cost_nanos: 0,
+            },
+            AgentUsageHourlyRow {
+                hour_ms,
+                agent: "opencode".into(),
+                model: "claude-haiku-4-5".into(),
+                provider_hint: "claude-agent".into(),
+                claim_session: "s1".into(),
+                turns: 1,
+                uncached_input_tokens: 100,
+                cache_read_tokens: 20,
+                cache_write_tokens: 0,
+                output_tokens: 25,
+                stored_cost_nanos: 0,
+            },
+        ];
+
+        let report = build_local_usage(
+            &rows,
+            &sources,
+            &LocalUsageQuery {
+                window: UsageWindow::SevenDays,
+                agent: None,
+                utc_offset_minutes: 0,
+            },
+        );
+        assert_eq!(report.summary.turns, 1);
+        assert_eq!(report.summary.total_tokens, 145);
+        assert_eq!(report.by_agent.len(), 1);
+        assert_eq!(report.by_agent[0].id, AgentId::ClaudeCode);
     }
 }

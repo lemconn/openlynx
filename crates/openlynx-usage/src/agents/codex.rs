@@ -1,22 +1,72 @@
-use super::{collect_files_with_extension, load_cached_sync};
-use crate::cache::{RawUsageEvent, UsageCache, UsageEnv};
+use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv};
 use crate::time::parse_rfc3339_ms;
 use openlynx_connect::AgentId;
+use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use serde::Deserialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-pub(crate) fn collect(
+pub(crate) fn plan_sync(
     env: &UsageEnv,
-    cache: &mut UsageCache,
-    tracked_files: &mut Vec<PathBuf>,
-) -> Vec<RawUsageEvent> {
+    known_map: &HashMap<&str, &AgentUsageSource>,
+    updates: &mut Vec<AgentUsageSourceSync>,
+) {
     let files = discover_files(env);
-    tracked_files.extend(files.iter().cloned());
-    let raw = load_cached_sync(cache, &files, false, parse_file);
-    dedupe_forks(raw)
+    let mut dirty: Vec<(PathBuf, String, FileFingerprint, Vec<RawUsageEvent>)> = Vec::new();
+    let mut has_fork_events = false;
+
+    for path in &files {
+        let Some(fp) = FileFingerprint::of(path, false) else {
+            continue;
+        };
+        let key = path.to_string_lossy().into_owned();
+        if is_fresh(known_map.get(key.as_str()), fp) {
+            continue;
+        }
+        let events = dedupe_forks(parse_file(path), None);
+        if events.iter().any(|ev| {
+            ev.dedupe_key
+                .as_deref()
+                .is_some_and(|k| k.starts_with("codex:fork:"))
+        }) {
+            has_fork_events = true;
+        }
+        dirty.push((path.clone(), key, fp, events));
+    }
+
+    if dirty.is_empty() {
+        return;
+    }
+
+    let parent_keys: Option<HashSet<String>> = if has_fork_events {
+        let mut keys = HashSet::new();
+        for path in &files {
+            for ev in parse_file(path) {
+                if let Some(norm) = ev
+                    .dedupe_key
+                    .as_deref()
+                    .and_then(|k| k.strip_prefix("codex:tot:"))
+                {
+                    keys.insert(norm.to_string());
+                }
+            }
+        }
+        Some(keys)
+    } else {
+        None
+    };
+
+    for (_, key, fp, events) in dirty {
+        let filtered = if let Some(ref pkeys) = parent_keys {
+            dedupe_forks(events, Some(pkeys))
+        } else {
+            events
+        };
+        updates.push(events_to_sync(key, AgentId::Codex, fp, filtered, None));
+    }
 }
 
 fn discover_files(env: &UsageEnv) -> Vec<PathBuf> {
@@ -227,11 +277,19 @@ fn parse_file(path: &Path) -> Vec<RawUsageEvent> {
     events
 }
 
-fn dedupe_forks(events: Vec<RawUsageEvent>) -> Vec<RawUsageEvent> {
+fn dedupe_forks(
+    events: Vec<RawUsageEvent>,
+    external_parent_keys: Option<&HashSet<String>>,
+) -> Vec<RawUsageEvent> {
     let mut seen_events = HashSet::new();
     let mut out = Vec::with_capacity(events.len());
     for event in events {
         if let Some(ref key) = event.dedupe_key {
+            if let Some(fork_norm) = key.strip_prefix("codex:fork:")
+                && external_parent_keys.is_some_and(|parents| parents.contains(fork_norm))
+            {
+                continue;
+            }
             // Normalize prefix so parent and forked child sharing identical cumulative snapshots collapse.
             let norm = key
                 .strip_prefix("codex:fork:")
@@ -266,15 +324,13 @@ mod tests {
         std::fs::write(&file, lines.join("\n") + "\n").unwrap();
 
         let env = UsageEnv::isolated(dir.path().to_path_buf());
-        let mut cache = UsageCache::default();
-        let mut tracked = Vec::new();
-        let events = collect(&env, &mut cache, &mut tracked);
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[0].uncached_input_tokens, 200);
-        assert_eq!(events[0].cache_read_tokens, 800);
-        assert_eq!(events[0].output_tokens, 100);
-        assert_eq!(events[1].uncached_input_tokens, 200);
-        assert_eq!(events[1].cache_read_tokens, 300);
-        assert_eq!(events[1].output_tokens, 50);
+        let mut updates = Vec::new();
+        plan_sync(&env, &HashMap::new(), &mut updates);
+        assert_eq!(updates.len(), 1);
+        assert_eq!(updates[0].buckets.len(), 1);
+        assert_eq!(updates[0].buckets[0].turns, 2);
+        assert_eq!(updates[0].buckets[0].uncached_input_tokens, 400);
+        assert_eq!(updates[0].buckets[0].cache_read_tokens, 1100);
+        assert_eq!(updates[0].buckets[0].output_tokens, 150);
     }
 }

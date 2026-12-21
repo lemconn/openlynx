@@ -113,7 +113,7 @@ SQLite records one row when an LLM or MCP client request finishes, including rej
 |---|---|
 | `GET /console/api/v1/logs` | Newest IDs first, 50 rows by default. Use `kind=model` or `kind=mcp`, `limit=1` to `200`, and `before=<last-id>` for the next page. |
 | `GET /console/api/v1/logs/summary` | `requests`, `requests_with_usage`, and the sum of known `total_tokens` in the retention window. Accepts the same `kind` filter. |
-| `GET /console/api/v1/usage/agents` | Read-only offline usage and cost report across supported local agents (`claude-code`, `codex`, `antigravity`, `opencode`), accepting `window=7d\|30d\|month\|all`, optional `agent`, and `utc_offset_minutes`. |
+| `GET /console/api/v1/usage/agents` | Incrementally archives local agent sessions (`claude-code`, `codex`, `antigravity`, `opencode`) into SQLite and returns usage and cost across retained history, accepting `window=7d\|30d\|month\|all`, optional `agent`, and `utc_offset_minutes`. |
 | `GET /console/api/v1/usage/gateway` | Durable hourly gateway API usage and cost report (persists across `logs` retention pruning), accepting `window=7d\|30d\|month\|all` and `utc_offset_minutes`. |
 | `GET /console/api/v1/settings` | Current `log_retention_days`, 7 by default. |
 | `PUT /console/api/v1/settings` | Accepts `{"log_retention_days":14}`. Choose a positive whole number of days. Shortening retention deletes expired rows immediately. |

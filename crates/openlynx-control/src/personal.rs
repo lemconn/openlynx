@@ -15,7 +15,7 @@ use sqlx::{
 use std::{collections::BTreeMap, fs, io, path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x4f4c5958; // OLYX
-const VERSION: i64 = 4;
+const VERSION: i64 = 5;
 const SCHEMA_V1: [&str; 8] = [
     "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
     "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
@@ -77,7 +77,7 @@ const SCHEMA_V3: [&str; 8] = [
     SCHEMA_V2[6],
     SCHEMA_V2[7],
 ];
-const SCHEMA: [&str; 9] = [
+const SCHEMA_V4: [&str; 9] = [
     SCHEMA_V3[0],
     SCHEMA_V3[1],
     SCHEMA_V3[2],
@@ -111,6 +111,43 @@ const SCHEMA: [&str; 9] = [
 ) STRICT",
     SCHEMA_V3[6],
     SCHEMA_V3[7],
+];
+const SCHEMA: [&str; 12] = [
+    SCHEMA_V4[0],
+    SCHEMA_V4[1],
+    SCHEMA_V4[2],
+    SCHEMA_V4[3],
+    SCHEMA_V4[4],
+    SCHEMA_V4[5],
+    SCHEMA_V4[6],
+    "CREATE TABLE agent_usage_sources (
+    source_key TEXT PRIMARY KEY,
+    agent TEXT NOT NULL CHECK (agent IN ('claude-code', 'codex', 'antigravity', 'opencode')),
+    mtime_ns INTEGER NOT NULL CHECK (mtime_ns >= 0),
+    size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0),
+    wal_mtime_ns INTEGER NOT NULL CHECK (wal_mtime_ns >= 0),
+    wal_size_bytes INTEGER NOT NULL CHECK (wal_size_bytes >= 0),
+    parser_version INTEGER NOT NULL CHECK (parser_version >= 1),
+    sessions TEXT NOT NULL
+) STRICT",
+    "CREATE TABLE agent_usage_hourly (
+    source_key TEXT NOT NULL,
+    hour_ms INTEGER NOT NULL,
+    agent TEXT NOT NULL CHECK (agent IN ('claude-code', 'codex', 'antigravity', 'opencode')),
+    model TEXT NOT NULL,
+    provider_hint TEXT NOT NULL,
+    claim_session TEXT NOT NULL,
+    turns INTEGER NOT NULL CHECK (turns >= 0),
+    uncached_input_tokens INTEGER NOT NULL CHECK (uncached_input_tokens >= 0),
+    cache_read_tokens INTEGER NOT NULL CHECK (cache_read_tokens >= 0),
+    cache_write_tokens INTEGER NOT NULL CHECK (cache_write_tokens >= 0),
+    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+    stored_cost_nanos INTEGER NOT NULL CHECK (stored_cost_nanos >= 0),
+    PRIMARY KEY (source_key, hour_ms, model, provider_hint, claim_session)
+) STRICT",
+    SCHEMA_V4[7],
+    SCHEMA_V4[8],
+    "CREATE INDEX agent_usage_hourly_hour ON agent_usage_hourly(hour_ms)",
 ];
 
 pub struct Store {
@@ -332,7 +369,7 @@ fn private_metadata(path: &Path) -> io::Result<fs::Metadata> {
 async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error> {
     // Full replacement must never discard an unknown column or rely on a missing constraint.
     let query = sqlx::query_as(
-        "SELECT application_id, user_version, objects, matched_v1, matched_v2, matched_v3, matched_v4
+        "SELECT application_id, user_version, objects, matched_v1, matched_v2, matched_v3, matched_v4, matched_v5
          FROM pragma_application_id(), pragma_user_version(), (
             SELECT count(*) AS objects,
                 count(*) FILTER (
@@ -350,38 +387,48 @@ async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error>
                 count(*) FILTER (
                     WHERE (type = 'table' AND sql IN (?25, ?26, ?27, ?28, ?29, ?30, ?31))
                        OR (type = 'index' AND sql IN (?32, ?33))
-                ) AS matched_v4
+                ) AS matched_v4,
+                count(*) FILTER (
+                    WHERE (type = 'table' AND sql IN (?34, ?35, ?36, ?37, ?38, ?39, ?40, ?41, ?42))
+                       OR (type = 'index' AND sql IN (?43, ?44, ?45))
+                ) AS matched_v5
             FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
          )",
     );
-    let identity: (i64, i64, i64, i64, i64, i64, i64) = SCHEMA_V1
+    let identity: (i64, i64, i64, i64, i64, i64, i64, i64) = SCHEMA_V1
         .iter()
         .chain(SCHEMA_V2.iter())
         .chain(SCHEMA_V3.iter())
+        .chain(SCHEMA_V4.iter())
         .chain(SCHEMA.iter())
         .fold(query, |query, ddl| query.bind(*ddl))
         .fetch_one(db)
         .await
         .map_err(|_| Error::Schema)?;
     match identity {
-        (0, 0, 0, 0, 0, 0, 0) => Ok(None),
-        (APPLICATION_ID, 1, objects, matched_v1, _, _, _)
+        (0, 0, 0, 0, 0, 0, 0, 0) => Ok(None),
+        (APPLICATION_ID, 1, objects, matched_v1, _, _, _, _)
             if objects == SCHEMA_V1.len() as i64 && matched_v1 == objects =>
         {
             Ok(Some(1))
         }
-        (APPLICATION_ID, 2, objects, _, matched_v2, _, _)
+        (APPLICATION_ID, 2, objects, _, matched_v2, _, _, _)
             if objects == SCHEMA_V2.len() as i64 && matched_v2 == objects =>
         {
             Ok(Some(2))
         }
-        (APPLICATION_ID, 3, objects, _, _, matched_v3, _)
+        (APPLICATION_ID, 3, objects, _, _, matched_v3, _, _)
             if objects == SCHEMA_V3.len() as i64 && matched_v3 == objects =>
         {
             Ok(Some(3))
         }
-        (APPLICATION_ID, VERSION, objects, _, _, _, matched_v4)
-            if objects == SCHEMA.len() as i64 && matched_v4 == objects =>
+        (APPLICATION_ID, 4, objects, _, _, _, matched_v4, _)
+            if objects == SCHEMA_V4.len() as i64 && matched_v4 == objects =>
+        {
+            Ok(Some(4))
+        }
+        (APPLICATION_ID, VERSION, objects, _, _, _, _, matched_v5)
+            if objects == SCHEMA.len() as i64 && matched_v5 == objects =>
         {
             Ok(Some(VERSION))
         }
@@ -507,7 +554,7 @@ async fn upgrade_to_v4(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
         "DROP INDEX logs_timestamp",
         "DROP INDEX logs_kind_id",
         "ALTER TABLE logs RENAME TO logs_old",
-        SCHEMA[4],
+        SCHEMA_V4[4],
         "INSERT INTO logs (
             id, kind, timestamp_ms, duration_ms, status, outcome,
             model, protocol, usage_state,
@@ -548,7 +595,7 @@ async fn upgrade_to_v4(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
     }
 
     for sql in [
-        SCHEMA[6],
+        SCHEMA_V4[6],
         "INSERT INTO usage_hourly (
             hour_ms, kind, model, requests, succeeded, requests_with_usage,
             input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens
@@ -568,9 +615,19 @@ async fn upgrade_to_v4(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
         FROM logs
         WHERE kind != 'model' OR (model IS NOT NULL AND trim(model) != '')
         GROUP BY 1, 2, 3",
-        SCHEMA[7],
-        SCHEMA[8],
+        SCHEMA_V4[7],
+        SCHEMA_V4[8],
     ] {
+        sqlx::query(sql)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+    }
+    Ok(())
+}
+
+async fn upgrade_to_v5(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
+    for sql in [SCHEMA[7], SCHEMA[8], SCHEMA[11]] {
         sqlx::query(sql)
             .execute(&mut **tx)
             .await
@@ -627,6 +684,7 @@ async fn initialize(
             upgrade_mcps_v1_to_v2(&mut tx).await?;
             upgrade_logs_to_v3(&mut tx).await?;
             upgrade_to_v4(&mut tx).await?;
+            upgrade_to_v5(&mut tx).await?;
             finalize_upgrade(&mut tx).await?;
         }
         Some(2) => {
@@ -634,12 +692,20 @@ async fn initialize(
             check_size_budget(&mut tx, true).await?;
             upgrade_logs_to_v3(&mut tx).await?;
             upgrade_to_v4(&mut tx).await?;
+            upgrade_to_v5(&mut tx).await?;
             finalize_upgrade(&mut tx).await?;
         }
         Some(3) => {
             password::read(&mut tx).await?;
             check_size_budget(&mut tx, true).await?;
             upgrade_to_v4(&mut tx).await?;
+            upgrade_to_v5(&mut tx).await?;
+            finalize_upgrade(&mut tx).await?;
+        }
+        Some(4) => {
+            password::read(&mut tx).await?;
+            check_size_budget(&mut tx, true).await?;
+            upgrade_to_v5(&mut tx).await?;
             finalize_upgrade(&mut tx).await?;
         }
         Some(VERSION) => {

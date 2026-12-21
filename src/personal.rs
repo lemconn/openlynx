@@ -24,8 +24,9 @@ use openlynx_control::{
 };
 use openlynx_kernel::{Candidate, Host};
 use serde_json::Value;
-use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+use std::{net::SocketAddr, path::PathBuf, sync::Arc, time::Duration};
 use tokio::sync::Mutex;
+use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 pub(crate) fn openlynx_home() -> anyhow::Result<PathBuf> {
     Ok(std::env::home_dir()
@@ -81,7 +82,9 @@ pub(crate) struct Console {
     origin: String,
     connect_dir: PathBuf,
     connect_lock: Mutex<()>,
-    usage_cache: Mutex<openlynx_usage::UsageCache>,
+    usage_sync_lock: Mutex<()>,
+    shutdown: CancellationToken,
+    tasks: TaskTracker,
 }
 
 fn resolve_connect_dir(db_path: &std::path::Path) -> anyhow::Result<PathBuf> {
@@ -119,7 +122,7 @@ impl Console {
             database.close().await?;
             return Err(error);
         }
-        Ok(Arc::new(Self {
+        let console = Arc::new(Self {
             sessions: Mutex::new(sessions),
             state: Mutex::new(Managed {
                 writable: true,
@@ -131,12 +134,56 @@ impl Console {
             origin,
             connect_dir,
             connect_lock: Mutex::new(()),
-            usage_cache: Mutex::new(openlynx_usage::UsageCache::default()),
-        }))
+            usage_sync_lock: Mutex::new(()),
+            shutdown: CancellationToken::new(),
+            tasks: TaskTracker::new(),
+        });
+        let worker = console.clone();
+        let cancel = console.shutdown.clone();
+        console.tasks.spawn(async move {
+            if let Err(error) = worker.sync_agent_usage().await {
+                tracing::warn!(%error, "Could not sync local agent usage on startup");
+            }
+            let hour = Duration::from_secs(3600);
+            let mut interval = tokio::time::interval_at(tokio::time::Instant::now() + hour, hour);
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    _ = cancel.cancelled() => break,
+                    _ = interval.tick() => {
+                        if let Err(error) = worker.sync_agent_usage().await {
+                            tracing::warn!(%error, "Could not sync local agent usage");
+                        }
+                    }
+                }
+            }
+        });
+        Ok(console)
+    }
+
+    pub(super) async fn sync_agent_usage(&self) -> Result<(), Error> {
+        let _guard = self.usage_sync_lock.lock().await;
+        if self.shutdown.is_cancelled() {
+            return Ok(());
+        }
+        let known = self.database.agent_usage_sources().await?;
+        let Some(env) = openlynx_usage::UsageEnv::from_process() else {
+            return Ok(());
+        };
+        let plan = openlynx_usage::plan_local_usage_sync(&env, &known).await;
+        if !plan.updates.is_empty() || !plan.superseded_keys.is_empty() {
+            self.database
+                .sync_agent_usage(plan.updates, plan.superseded_keys)
+                .await?;
+        }
+        Ok(())
     }
 
     pub(crate) async fn close(&self) -> anyhow::Result<()> {
         self.state.lock().await.writable = false;
+        self.shutdown.cancel();
+        self.tasks.close();
+        self.tasks.wait().await;
         self.database.close().await?;
         Ok(())
     }

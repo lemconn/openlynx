@@ -326,7 +326,7 @@ function Workspace({
         </div>
         <main key={location.pathname}>
           <Routes>
-            <Route index element={<Overview c={c} locale={locale} passwordSet={session.password_set} />} />
+            <Route index element={<Overview c={c} locale={locale} />} />
             <Route path="connect" element={<Connect c={c} />} />
             <Route path="models" element={<ModelsPage c={c} />} />
             <Route path="models/providers" element={<ProvidersPage c={c} />} />

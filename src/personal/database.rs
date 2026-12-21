@@ -5,7 +5,10 @@ use openlynx_control::{
     Error,
     personal::{
         Store,
-        activity::{Log, LogEntry, LogKind, LogSummary, Settings, UsageHourlyRow},
+        activity::{
+            AgentUsageHourlyRow, AgentUsageSource, AgentUsageSourceSync, Log, LogEntry, LogKind,
+            LogSummary, Settings, UsageHourlyRow,
+        },
         password::ConsolePassword,
     },
 };
@@ -30,6 +33,9 @@ enum Command {
     Logs(Option<LogKind>, Option<i64>, u32, Reply<Vec<Log>>),
     Summary(Option<LogKind>, Reply<LogSummary>),
     UsageHourly(Option<i64>, Reply<Vec<UsageHourlyRow>>),
+    AgentUsageSources(Reply<Vec<AgentUsageSource>>),
+    SyncAgentUsage(Vec<AgentUsageSourceSync>, Vec<String>, Reply<()>),
+    AgentUsageHourly(Option<i64>, Reply<Vec<AgentUsageHourlyRow>>),
     Settings(Reply<Settings>),
     SetSettings(Settings, Reply<Settings>),
     SetPassword(Option<ConsolePassword>, Reply<()>),
@@ -145,6 +151,27 @@ impl Database {
             .await
     }
 
+    pub(crate) async fn agent_usage_sources(&self) -> Result<Vec<AgentUsageSource>, Error> {
+        self.request(Command::AgentUsageSources).await
+    }
+
+    pub(crate) async fn sync_agent_usage(
+        &self,
+        updates: Vec<AgentUsageSourceSync>,
+        superseded_keys: Vec<String>,
+    ) -> Result<(), Error> {
+        self.request(|reply| Command::SyncAgentUsage(updates, superseded_keys, reply))
+            .await
+    }
+
+    pub(crate) async fn agent_usage_hourly(
+        &self,
+        since_hour_ms: Option<i64>,
+    ) -> Result<Vec<AgentUsageHourlyRow>, Error> {
+        self.request(|reply| Command::AgentUsageHourly(since_hour_ms, reply))
+            .await
+    }
+
     pub(crate) async fn settings(&self) -> Result<Settings, Error> {
         self.request(Command::Settings).await
     }
@@ -223,6 +250,15 @@ async fn run(
                     store.usage_hourly(since_hour_ms).await
                 };
                 let _ = reply.send(result);
+            }
+            Some(Command::AgentUsageSources(reply)) => {
+                let _ = reply.send(store.agent_usage_sources().await);
+            }
+            Some(Command::SyncAgentUsage(updates, superseded_keys, reply)) => {
+                let _ = reply.send(store.sync_agent_usage(&updates, &superseded_keys).await);
+            }
+            Some(Command::AgentUsageHourly(since_hour_ms, reply)) => {
+                let _ = reply.send(store.agent_usage_hourly(since_hour_ms).await);
             }
             Some(Command::Settings(reply)) => {
                 let _ = reply.send(store.settings().await);
