@@ -585,9 +585,9 @@ async fn interactive_and_headless_startup_summaries_match_each_mode() -> Result<
         assert!(output.contains("OpenLynx v"));
         assert!(output.contains("(SQLite mode)"));
         assert!(output.contains(&format!("OpenAI base URL: {origin}/v1")));
-        assert!(
-            output.contains("Active: 0 models, 0 MCP servers, 1 client key (open Console to add models)")
-        );
+        assert!(output.contains(
+            "Active: 0 models, 0 MCP servers, 1 client key (open Console to add models)"
+        ));
         assert!(!output.contains("Personal SQLite gateway initialized"));
         assert!(!output.contains("Proxy listener started"));
         assert!(!output.contains("sk-"));
@@ -622,7 +622,9 @@ async fn interactive_and_headless_startup_summaries_match_each_mode() -> Result<
         });
         wait_for("single-model hint line", || {
             child.assert_running();
-            tty.output().contains("Hint: Press Ctrl+C to stop.").then_some(())
+            tty.output()
+                .contains("Hint: Press Ctrl+C to stop.")
+                .then_some(())
         });
         let output = tty.output().to_owned();
         assert!(output.contains("(single-model mode)"));
@@ -666,7 +668,9 @@ keys: [{id: local, key: env.OPENLYNX_SMOKE_CLIENT_KEY}]
         });
         wait_for("YAML hint line", || {
             child.assert_running();
-            tty.output().contains("Hint: Press Ctrl+C to stop.").then_some(())
+            tty.output()
+                .contains("Hint: Press Ctrl+C to stop.")
+                .then_some(())
         });
         let output = tty.output().to_owned();
         assert!(output.contains("(YAML mode)"));
