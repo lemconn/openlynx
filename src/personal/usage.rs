@@ -6,10 +6,9 @@ use axum::{
     Json,
     extract::{Query, State, rejection::QueryRejection},
 };
-use openlynx_connect::AgentId;
 use openlynx_control::Error;
 use openlynx_usage::{
-    GatewayUsageQuery, GatewayUsageReport, LocalUsageQuery, LocalUsageReport,
+    GatewayUsageQuery, GatewayUsageReport, LocalUsageQuery, LocalUsageReport, UsageAgentId,
     time::{UsageWindow, now_unix_ms},
 };
 use serde::Deserialize;
@@ -62,7 +61,7 @@ pub(super) async fn local_agents(
     let agent = match params.agent.as_deref().filter(|s| !s.trim().is_empty()) {
         None => None,
         Some(raw) => Some(
-            AgentId::from_str(raw)
+            UsageAgentId::from_str(raw)
                 .map_err(|_| Error::InvalidResource("Unknown local agent identifier."))?,
         ),
     };
@@ -71,9 +70,11 @@ pub(super) async fn local_agents(
     let since_hour_ms = window.since_ms_with_margin(now_unix_ms(), utc_offset_minutes);
     let sources = console.database.agent_usage_sources().await?;
     let rows = console.database.agent_usage_hourly(since_hour_ms).await?;
+    let active_claims = console.database.active_agent_usage_claims().await?;
     let report = openlynx_usage::build_local_usage(
         &rows,
         &sources,
+        &active_claims,
         &LocalUsageQuery {
             window,
             agent,

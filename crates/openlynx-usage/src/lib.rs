@@ -5,19 +5,96 @@ pub mod time;
 
 pub use agents::{LocalUsageSyncPlan, PARSER_VERSION, plan_local_usage_sync};
 pub use cache::UsageEnv;
-use openlynx_connect::AgentId;
 use openlynx_control::personal::activity::{
     AgentUsageHourlyRow, AgentUsageSource, LogKind, UsageHourlyRow,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::fmt;
 use std::str::FromStr;
 use time::{UsageWindow, format_day, local_day_index, now_unix_ms};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum UsageAgentId {
+    #[serde(rename = "claude-code")]
+    ClaudeCode,
+    #[serde(rename = "codex")]
+    Codex,
+    #[serde(rename = "antigravity")]
+    Antigravity,
+    #[serde(rename = "opencode")]
+    OpenCode,
+    #[serde(rename = "cline")]
+    Cline,
+    #[serde(rename = "openclaw")]
+    OpenClaw,
+    #[serde(rename = "deepseek-harness")]
+    DeepSeekHarness,
+}
+
+impl UsageAgentId {
+    pub const ALL: [Self; 7] = [
+        Self::ClaudeCode,
+        Self::Codex,
+        Self::Antigravity,
+        Self::OpenCode,
+        Self::Cline,
+        Self::OpenClaw,
+        Self::DeepSeekHarness,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude-code",
+            Self::Codex => "codex",
+            Self::Antigravity => "antigravity",
+            Self::OpenCode => "opencode",
+            Self::Cline => "cline",
+            Self::OpenClaw => "openclaw",
+            Self::DeepSeekHarness => "deepseek-harness",
+        }
+    }
+
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "Claude Code",
+            Self::Codex => "Codex",
+            Self::Antigravity => "Antigravity",
+            Self::OpenCode => "OpenCode",
+            Self::Cline => "Cline",
+            Self::OpenClaw => "OpenClaw",
+            Self::DeepSeekHarness => "DeepSeek Harness",
+        }
+    }
+}
+
+impl fmt::Display for UsageAgentId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+impl FromStr for UsageAgentId {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "claude-code" => Ok(Self::ClaudeCode),
+            "codex" => Ok(Self::Codex),
+            "antigravity" => Ok(Self::Antigravity),
+            "opencode" => Ok(Self::OpenCode),
+            "cline" => Ok(Self::Cline),
+            "openclaw" => Ok(Self::OpenClaw),
+            "deepseek-harness" => Ok(Self::DeepSeekHarness),
+            _ => Err(()),
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct LocalUsageQuery {
     pub window: UsageWindow,
-    pub agent: Option<AgentId>,
+    pub agent: Option<UsageAgentId>,
     pub utc_offset_minutes: i32,
 }
 
@@ -54,7 +131,7 @@ pub struct DailyPoint {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentBreakdown {
-    pub id: AgentId,
+    pub id: UsageAgentId,
     pub name: String,
     pub turns: u64,
     pub uncached_input_tokens: u64,
@@ -83,8 +160,8 @@ pub struct ModelBreakdown {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LocalUsageReport {
     pub window: UsageWindow,
-    pub agent: Option<AgentId>,
-    pub detected_agents: Vec<AgentId>,
+    pub agent: Option<UsageAgentId>,
+    pub detected_agents: Vec<UsageAgentId>,
     pub summary: UsageSummary,
     pub daily: Vec<DailyPoint>,
     pub by_agent: Vec<AgentBreakdown>,
@@ -167,19 +244,31 @@ impl BucketTotals {
 pub fn build_local_usage(
     rows: &[AgentUsageHourlyRow],
     sources: &[AgentUsageSource],
+    active_claims: &[(String, String)],
     query: &LocalUsageQuery,
 ) -> LocalUsageReport {
     let mut claude_sessions = HashSet::new();
-    let mut detected_set = HashSet::new();
     for src in sources {
-        if let Ok(agent) = AgentId::from_str(&src.agent) {
-            detected_set.insert(agent);
-            if agent == AgentId::ClaudeCode
-                && let Ok(sessions) = serde_json::from_str::<Vec<String>>(&src.sessions)
-            {
-                claude_sessions.extend(sessions);
-            }
+        if let Ok(agent) = UsageAgentId::from_str(&src.agent)
+            && agent == UsageAgentId::ClaudeCode
+            && let Ok(sessions) = serde_json::from_str::<Vec<String>>(&src.sessions)
+        {
+            claude_sessions.extend(sessions);
         }
+    }
+
+    let mut detected_set = HashSet::new();
+    for (agent_str, claim_session) in active_claims {
+        let Ok(agent) = UsageAgentId::from_str(agent_str) else {
+            continue;
+        };
+        if agent == UsageAgentId::OpenCode
+            && !claim_session.is_empty()
+            && claude_sessions.contains(claim_session)
+        {
+            continue;
+        }
+        detected_set.insert(agent);
     }
 
     let now_ms = now_unix_ms();
@@ -187,30 +276,21 @@ pub fn build_local_usage(
 
     let mut summary_totals = BucketTotals::default();
     let mut daily_map: BTreeMap<i64, BucketTotals> = BTreeMap::new();
-    let mut agent_map: BTreeMap<&'static str, (AgentId, BucketTotals)> = BTreeMap::new();
+    let mut agent_map: BTreeMap<&'static str, (UsageAgentId, BucketTotals)> = BTreeMap::new();
     let mut model_map: BTreeMap<String, BucketTotals> = BTreeMap::new();
     let mut unpriced_set = BTreeSet::new();
     let mut active_days_set = BTreeSet::new();
 
     for row in rows {
-        let Ok(agent) = AgentId::from_str(&row.agent) else {
+        let Ok(agent) = UsageAgentId::from_str(&row.agent) else {
             continue;
         };
-        if agent == AgentId::OpenCode
+        if agent == UsageAgentId::OpenCode
             && !row.claim_session.is_empty()
             && claude_sessions.contains(&row.claim_session)
         {
             continue;
         }
-        detected_set.insert(agent);
-        if query.agent.is_some_and(|filter| agent != filter) {
-            continue;
-        }
-        let day = local_day_index(row.hour_ms, query.utc_offset_minutes);
-        if start_day.is_some_and(|start| day < start) || day > end_day {
-            continue;
-        }
-
         let turns = u64::try_from(row.turns).unwrap_or(0);
         let uncached_input = u64::try_from(row.uncached_input_tokens).unwrap_or(0);
         let cache_read = u64::try_from(row.cache_read_tokens).unwrap_or(0);
@@ -220,6 +300,16 @@ pub fn build_local_usage(
             .saturating_add(cache_read)
             .saturating_add(cache_write)
             .saturating_add(output);
+        if turns > 0 || total > 0 {
+            detected_set.insert(agent);
+        }
+        if query.agent.is_some_and(|filter| agent != filter) {
+            continue;
+        }
+        let day = local_day_index(row.hour_ms, query.utc_offset_minutes);
+        if start_day.is_some_and(|start| day < start) || day > end_day {
+            continue;
+        }
         let provider_hint =
             (!row.provider_hint.trim().is_empty()).then_some(row.provider_hint.as_str());
         let stored_cost =
@@ -288,7 +378,7 @@ pub fn build_local_usage(
         );
     }
 
-    let detected_agents: Vec<AgentId> = AgentId::ALL
+    let detected_agents: Vec<UsageAgentId> = UsageAgentId::ALL
         .into_iter()
         .filter(|id| detected_set.contains(id))
         .collect();
@@ -627,16 +717,28 @@ mod tests {
     fn local_usage_deduplicates_claimed_opencode_and_retains_deleted_sources() {
         let now = now_unix_ms();
         let hour_ms = now.div_euclid(3_600_000) * 3_600_000;
-        let sources = vec![AgentUsageSource {
-            source_key: "/tmp/claude-s1.jsonl".into(),
-            agent: "claude-code".into(),
-            mtime_ns: 1,
-            size_bytes: 100,
-            wal_mtime_ns: 0,
-            wal_size_bytes: 0,
-            parser_version: 1,
-            sessions: r#"["s1"]"#.into(),
-        }];
+        let sources = vec![
+            AgentUsageSource {
+                source_key: "/tmp/claude-s1.jsonl".into(),
+                agent: "claude-code".into(),
+                mtime_ns: 1,
+                size_bytes: 100,
+                wal_mtime_ns: 0,
+                wal_size_bytes: 0,
+                parser_version: 1,
+                sessions: r#"["s1"]"#.into(),
+            },
+            AgentUsageSource {
+                source_key: "/tmp/empty-cline.json".into(),
+                agent: "cline".into(),
+                mtime_ns: 1,
+                size_bytes: 2,
+                wal_mtime_ns: 0,
+                wal_size_bytes: 0,
+                parser_version: PARSER_VERSION,
+                sessions: "[]".into(),
+            },
+        ];
         let rows = vec![
             AgentUsageHourlyRow {
                 hour_ms,
@@ -665,10 +767,16 @@ mod tests {
                 stored_cost_nanos: 0,
             },
         ];
+        let active_claims = vec![
+            ("claude-code".into(), String::new()),
+            ("codex".into(), String::new()),
+            ("opencode".into(), "s1".into()),
+        ];
 
         let report = build_local_usage(
             &rows,
             &sources,
+            &active_claims,
             &LocalUsageQuery {
                 window: UsageWindow::SevenDays,
                 agent: None,
@@ -678,6 +786,24 @@ mod tests {
         assert_eq!(report.summary.turns, 1);
         assert_eq!(report.summary.total_tokens, 145);
         assert_eq!(report.by_agent.len(), 1);
-        assert_eq!(report.by_agent[0].id, AgentId::ClaudeCode);
+        assert_eq!(report.by_agent[0].id, UsageAgentId::ClaudeCode);
+        assert_eq!(
+            report.detected_agents,
+            vec![UsageAgentId::ClaudeCode, UsageAgentId::Codex]
+        );
+    }
+
+    #[test]
+    fn usage_agent_id_serde_matches_as_str_and_from_str() {
+        for id in UsageAgentId::ALL {
+            assert_eq!(
+                serde_json::to_value(id).unwrap(),
+                serde_json::Value::String(id.as_str().to_string())
+            );
+            let parsed: UsageAgentId =
+                serde_json::from_str(&format!("\"{}\"", id.as_str())).unwrap();
+            assert_eq!(parsed, id);
+            assert_eq!(UsageAgentId::from_str(id.as_str()), Ok(id));
+        }
     }
 }

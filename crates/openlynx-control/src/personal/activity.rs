@@ -268,10 +268,8 @@ impl Store {
         }
         for item in updates {
             let src = &item.source;
-            if !matches!(
-                src.agent.as_str(),
-                "claude-code" | "codex" | "antigravity" | "opencode"
-            ) || src.parser_version < 1
+            if src.agent.trim().is_empty()
+                || src.parser_version < 1
                 || src.mtime_ns < 0
                 || src.size_bytes < 0
                 || src.wal_mtime_ns < 0
@@ -405,6 +403,23 @@ impl Store {
             .fetch_all(&mut self.db)
             .await
             .map_err(|_| Error::Storage)
+    }
+
+    pub async fn active_agent_usage_claims(&mut self) -> Result<Vec<(String, String)>, Error> {
+        self.ensure_ready()?;
+        sqlx::query_as(
+            "SELECT DISTINCT agent, claim_session
+             FROM agent_usage_hourly
+             WHERE turns > 0
+                OR uncached_input_tokens > 0
+                OR cache_read_tokens > 0
+                OR cache_write_tokens > 0
+                OR output_tokens > 0
+             ORDER BY agent ASC, claim_session ASC",
+        )
+        .fetch_all(&mut self.db)
+        .await
+        .map_err(|_| Error::Storage)
     }
 
     pub async fn logs(

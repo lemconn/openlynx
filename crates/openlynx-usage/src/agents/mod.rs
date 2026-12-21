@@ -1,10 +1,13 @@
 pub mod antigravity;
 pub mod claude_code;
+pub mod cline;
 pub mod codex;
+pub mod deepseek_harness;
+pub mod openclaw;
 pub mod opencode;
 
+use crate::UsageAgentId;
 use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv};
-use openlynx_connect::AgentId;
 use openlynx_control::personal::activity::{
     AgentUsageHourlyInput, AgentUsageSource, AgentUsageSourceSync,
 };
@@ -77,7 +80,7 @@ pub(crate) fn is_fresh(known: Option<&&AgentUsageSource>, fp: FileFingerprint) -
 
 pub(crate) fn events_to_sync(
     source_key: String,
-    agent: AgentId,
+    agent: UsageAgentId,
     fp: FileFingerprint,
     events: Vec<RawUsageEvent>,
     explicit_sessions: Option<Vec<String>>,
@@ -175,5 +178,19 @@ pub async fn plan_local_usage_sync(
     )
     .await;
     opencode::plan_sync(env, &known_map, &mut plan.updates).await;
+    cline::plan_sync(env, &known_map, &mut plan.updates);
+    openclaw::plan_sync(
+        env,
+        &known_map,
+        &mut plan.updates,
+        &mut plan.superseded_keys,
+    )
+    .await;
+    deepseek_harness::plan_sync(
+        env,
+        &known_map,
+        &mut plan.updates,
+        &mut plan.superseded_keys,
+    );
     plan
 }

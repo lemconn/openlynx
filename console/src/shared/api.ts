@@ -86,6 +86,7 @@ interface Settings { log_retention_days: number }
 export interface Session { password_set: boolean; authenticated: boolean }
 
 export type AgentId = "claude-code" | "codex" | "antigravity" | "opencode";
+export type UsageAgentId = AgentId | "cline" | "openclaw" | "deepseek-harness";
 
 export interface AgentModelTiers {
   opus?: string | null;
@@ -318,7 +319,7 @@ export interface DailyUsagePoint {
 }
 
 export interface AgentUsageBreakdown {
-  id: AgentId;
+  id: UsageAgentId;
   name: string;
   turns: number;
   uncached_input_tokens: number;
@@ -345,8 +346,8 @@ export interface ModelUsageBreakdown {
 
 export interface LocalUsageReport {
   window: UsageWindow;
-  agent: AgentId | null;
-  detected_agents: AgentId[];
+  agent: UsageAgentId | null;
+  detected_agents: UsageAgentId[];
   summary: UsageSummary;
   daily: DailyUsagePoint[];
   by_agent: AgentUsageBreakdown[];
@@ -381,7 +382,7 @@ function localUtcOffsetMinutes() {
   return -new Date().getTimezoneOffset();
 }
 
-export function getLocalUsage(window: UsageWindow, agent: AgentId | null, signal: AbortSignal) {
+export function getLocalUsage(window: UsageWindow, agent: UsageAgentId | null, signal: AbortSignal) {
   const params = new URLSearchParams({
     window,
     utc_offset_minutes: String(localUtcOffsetMinutes()),

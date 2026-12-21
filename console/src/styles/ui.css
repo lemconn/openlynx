@@ -36,7 +36,15 @@
   height: 28px;
   border-radius: var(--r-sm);
   color: var(--text-2);
+  text-decoration: none;
   transition: background-color 120ms ease, color 120ms ease;
+}
+.setting-link {
+  color: var(--text);
+  text-decoration: none;
+}
+.setting-link:hover {
+  text-decoration: underline;
 }
 .icon-button:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .icon-button.sm { width: 24px; height: 24px; }

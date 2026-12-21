@@ -25,8 +25,11 @@ pub(super) fn routes() -> Router {
         .route("/assets/*name", get(asset))
 }
 
-async fn index() -> Html<&'static str> {
-    Html(include_str!("../../console/dist/index.html"))
+async fn index() -> impl IntoResponse {
+    (
+        [(header::CACHE_CONTROL, "no-cache")],
+        Html(include_str!("../../console/dist/index.html")),
+    )
 }
 
 async fn asset(Path(name): Path<String>) -> Response {

@@ -1,9 +1,9 @@
 mod proto;
 
 use super::{collect_files_with_extension, events_to_sync, is_fresh};
+use crate::UsageAgentId;
 use crate::cache::{FileFingerprint, RawUsageEvent, UsageEnv};
 use crate::time::parse_rfc3339_ms;
-use openlynx_connect::AgentId;
 use openlynx_control::personal::activity::{AgentUsageSource, AgentUsageSourceSync};
 use proto::{
     ModelUsage, parse_generator_metadata, parse_step_metadata, parse_trajectory_timestamp,
@@ -92,7 +92,7 @@ pub(crate) async fn plan_sync(
         }
         updates.push(events_to_sync(
             key,
-            AgentId::Antigravity,
+            UsageAgentId::Antigravity,
             fp,
             parsed,
             explicit,
@@ -100,7 +100,7 @@ pub(crate) async fn plan_sync(
     }
 
     for src in known_map.values() {
-        if src.agent == AgentId::Antigravity.as_str()
+        if src.agent == UsageAgentId::Antigravity.as_str()
             && src.source_key.ends_with(".db")
             && src.parser_version == crate::agents::PARSER_VERSION
             && !on_disk_db_keys.contains(src.source_key.as_str())
@@ -136,7 +136,7 @@ pub(crate) async fn plan_sync(
         let parsed = dedupe_events(parse_transcript_file(&path));
         updates.push(events_to_sync(
             key,
-            AgentId::Antigravity,
+            UsageAgentId::Antigravity,
             fp,
             parsed,
             Some(vec![session_id.to_string()]),
@@ -482,7 +482,7 @@ fn push_usage(
 
     out.push(AntigravityEvent {
         event: RawUsageEvent {
-            agent: AgentId::Antigravity,
+            agent: UsageAgentId::Antigravity,
             timestamp_ms,
             model,
             provider_hint: Some(provider_hint),
@@ -667,7 +667,7 @@ fn parse_transcript_file(path: &Path) -> Vec<AntigravityEvent> {
             .unwrap_or_else(|| DEFAULT_MODEL.to_string());
         events.push(AntigravityEvent {
             event: RawUsageEvent {
-                agent: AgentId::Antigravity,
+                agent: UsageAgentId::Antigravity,
                 timestamp_ms,
                 provider_hint: Some(provider_hint_for_model(&model)),
                 model,
