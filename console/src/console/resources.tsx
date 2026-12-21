@@ -10,6 +10,7 @@ import {
 } from "./api";
 import type { Copy } from "./copy";
 import { AddModels, type SelectedModelItem } from "./add-models";
+import { AddProvider } from "./add-provider";
 import { Dialog, type DialogLayout } from "./dialog";
 import { LlmSnippetBox } from "./llm-snippet";
 import { ProviderCards } from "./provider-cards";
@@ -26,7 +27,7 @@ type Selection =
   | { mode: "create" }
   | { mode: "createProvider" }
   | { mode: "addModels"; providerId?: string }
-  | { mode: "connect"; provider: ProviderOption; fromModels?: boolean }
+  | { mode: "connect"; provider: ProviderOption; fromModels?: boolean; fromCatalog?: boolean }
   | { mode: "detail" | "edit" | "rotate"; row: Resource }
   | { mode: "delete"; row: Resource; fromDetail?: boolean }
   | { mode: "copy"; row: Resource; secret: string };
@@ -128,7 +129,8 @@ export function Resources({ kind, c }: {
   const row = selection && "row" in selection ? selection.row : undefined;
   const detail = row && viewResource(kind, row, providers, c);
   const customProviderForm = selection?.mode === "createProvider"
-    || (kind === "providers" && (selection?.mode === "create" || (selection?.mode === "edit" && Boolean(row?.api_base))));
+    || (kind === "providers" && selection?.mode === "edit" && Boolean(row?.api_base));
+  const addProviderDialog = kind === "providers" && (selection?.mode === "create" || selection?.mode === "createProvider");
   const queries = modelSection ? [list, related] : [list];
   const ready = queries.every(query => query.data !== undefined);
   const failed = queries.find(query => query.isError);
@@ -231,7 +233,7 @@ export function Resources({ kind, c }: {
       : "default";
 
   const formHandlesError = Boolean(
-    selection && (selection.mode === "addModels" || selection.mode === "create" || selection.mode === "edit"),
+    selection && (selection.mode === "addModels" || selection.mode === "create" || selection.mode === "createProvider" || selection.mode === "edit"),
   );
 
   const selectedProviderCatalog = kind === "providers" && row
@@ -540,7 +542,7 @@ export function Resources({ kind, c }: {
           icon={
             selection.mode === "connect"
               ? <ProviderTile provider={selection.provider.id} />
-              : customProviderForm
+              : customProviderForm || (addProviderDialog && Boolean(namePreview))
                 ? <ProviderTile provider={namePreview || row?.name || row?.id} kind="custom" />
                 : undefined
           }
@@ -582,8 +584,9 @@ export function Resources({ kind, c }: {
                 <ProviderKeyForm
                   c={c}
                   busy={busy}
+                  cancelLabel={selection.fromCatalog ? c.backToCatalog : undefined}
                   onSave={key => void connectProvider(selection.provider.id, key, Boolean(selection.fromModels))}
-                  onCancel={() => open(null)}
+                  onCancel={() => open(selection.fromCatalog ? { mode: "create" } : null)}
                 />
               </>
             )
@@ -604,17 +607,19 @@ export function Resources({ kind, c }: {
               onCustom={body => void write(() => createResource("models", body), c.saved)}
             />
           )}
-          {selection.mode === "createProvider" && (
-            <ResourceForm
-              kind="providers"
+          {addProviderDialog && (
+            <AddProvider
               providers={providers}
               models={models}
+              initialTab={selection.mode === "createProvider" ? "custom" : "catalog"}
               busy={busy}
               error={error}
               c={c}
-              cancel={() => open(null)}
+              onSelectBuiltin={provider => open({ mode: "connect", provider, fromCatalog: true })}
+              onSaveCustom={addProvider}
               onNamePreview={setNamePreview}
-              onSave={addProvider}
+              onCancel={() => open(null)}
+              onClearError={() => setError("")}
             />
           )}
           {selection.mode === "copy" && (
@@ -628,7 +633,7 @@ export function Resources({ kind, c }: {
             </>
           )}
 
-          {(selection.mode === "create" || selection.mode === "edit") && (
+          {((selection.mode === "create" && !addProviderDialog) || selection.mode === "edit") && (
             <ResourceForm
               kind={kind}
               row={row}
@@ -639,7 +644,7 @@ export function Resources({ kind, c }: {
               c={c}
               cancel={() => open(null)}
               onNamePreview={customProviderForm ? setNamePreview : undefined}
-              onSave={kind === "providers" && selection.mode === "create" ? addProvider : body => void write(() => saveResource(kind, row?.id, body), c.saved)}
+              onSave={body => void write(() => saveResource(kind, row?.id, body), c.saved)}
             />
           )}
 

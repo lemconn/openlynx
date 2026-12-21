@@ -519,12 +519,12 @@ async fn yaml_decision_models_route_to_native_apis_and_isolate_credentials() {
     });
     let yaml = format!(
         "providers:
-  - {{id: typesafe, api_key: typesafe-key}}
+  - {{id: sys-vendor, api_base: {origin}/v1/systemone, api_key: typesafe-key}}
   - {{id: google, api_key: google-key}}
   - {{id: openai, api_key: openai-key}}
   - {{id: custom-sys, api_base: {origin}/custom-sys/v1/decisions, apis: [systemone], api_key: custom-sys-key}}
 models:
-  - {{id: typesafe/jev-latest}}
+  - {{id: sys-vendor/jev-latest}}
   - {{id: google/gemini-decision-1}}
   - {{id: openai/gpt-6-luna, alias: luna-dec, type: decision}}
   - {{id: custom-sys/jev-custom, type: decision}}
@@ -536,7 +536,6 @@ keys:
         .compile(|| panic!("explicit keys must not access the default file"))
         .unwrap();
     for (id, expected) in [
-        ("typesafe", "https://api.typesafe.ai"),
         ("google", "https://generativelanguage.googleapis.com"),
         ("openai", "https://api.openai.com"),
     ] {

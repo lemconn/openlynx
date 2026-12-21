@@ -66,6 +66,7 @@ export interface CatalogModel {
 export interface CatalogProvider {
   id: string;
   name: string;
+  featured?: boolean;
   doc?: string;
   key_env?: string;
   apis?: ApiId[];

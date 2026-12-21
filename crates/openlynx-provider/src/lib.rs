@@ -115,6 +115,7 @@ pub struct ModelInfo {
 pub struct Provider {
     pub id: &'static str,
     pub name: &'static str,
+    pub featured: bool,
     pub doc: Option<&'static str>,
     pub key_env: Option<&'static str>,
     pub models: &'static [ModelInfo],

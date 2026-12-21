@@ -10,10 +10,17 @@ fn bundled_catalog_matches_built_in_providers_and_serializes_cleanly() {
     assert_eq!(entries.len(), PROVIDERS.len());
 
     let mut seen_ids = BTreeSet::new();
+    let mut featured_ids = Vec::new();
     for (entry, provider) in entries.iter().zip(PROVIDERS.iter()) {
         assert!(seen_ids.insert(provider.id));
         assert_eq!(entry["id"].as_str(), Some(provider.id));
         assert_eq!(entry["name"].as_str(), Some(provider.name));
+        if provider.featured {
+            assert_eq!(entry["featured"].as_bool(), Some(true));
+            featured_ids.push(provider.id);
+        } else {
+            assert!(entry.get("featured").is_none());
+        }
         let apis = entry["apis"].as_array().unwrap();
         assert_eq!(apis.len(), provider.endpoints.len());
         for (api_val, endpoint) in apis.iter().zip(provider.endpoints.iter()) {
@@ -23,10 +30,24 @@ fn bundled_catalog_matches_built_in_providers_and_serializes_cleanly() {
         assert_eq!(models.len(), provider.models.len());
         for (model_val, model_info) in models.iter().zip(provider.models.iter()) {
             assert_eq!(model_val["id"].as_str(), Some(model_info.id));
+            assert!(!model_info.apis.is_empty());
+            assert!(
+                model_info
+                    .apis
+                    .iter()
+                    .all(|api| provider.endpoints.iter().any(|e| e.api == *api)),
+                "model {}/{} has API outside provider endpoints",
+                provider.id,
+                model_info.id
+            );
             assert!(matches!(
                 model_val["type"],
                 Value::String(ref kind) if kind == "chat" || kind == "embedding" || kind == "decision"
             ));
         }
     }
+    assert_eq!(
+        featured_ids,
+        vec!["anthropic", "deepseek", "google", "openai"]
+    );
 }

@@ -34,6 +34,7 @@ export function formatContextLimit(tokens?: number): string | null {
 export interface NormalizedCatalogProvider {
   id: string;
   name: string;
+  featured: boolean;
   doc?: string;
   key_env?: string;
   apis: ApiId[];
@@ -63,6 +64,7 @@ export function providerOptions(catalog: CatalogProvider[], credentials: Resourc
       catalog: {
         id: item.id,
         name: item.name,
+        featured: Boolean(item.featured),
         doc: item.doc,
         key_env: item.key_env,
         apis: item.apis ?? [],
