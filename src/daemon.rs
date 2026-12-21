@@ -243,7 +243,7 @@ pub(crate) async fn run_worker(options: WorkerOptions) -> anyhow::Result<()> {
 
     let log_file = logs_dir.join(LOG_FILE_NAME);
     let writer = RollingLogWriter::new(log_file.clone(), MAX_LOG_BYTES, MAX_LOG_ARCHIVES)?;
-    crate::init_tracing(writer, false);
+    crate::init_tracing(writer, false, DEFAULT_LOG_FILTER);
 
     let log_filter = current_log_filter();
     let runtime_path = run_dir.join(RUNTIME_FILE_NAME);

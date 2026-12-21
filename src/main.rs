@@ -9,7 +9,7 @@ mod serve;
 mod upgrade;
 
 use clap::{CommandFactory, Parser, Subcommand};
-use std::{ffi::OsString, sync::OnceLock};
+use std::{ffi::OsString, io::IsTerminal, sync::OnceLock};
 
 pub(crate) fn cli_version() -> &'static str {
     static VERSION: OnceLock<String> = OnceLock::new();
@@ -102,21 +102,23 @@ enum Command {
     DaemonWorker(daemon::WorkerOptions),
 }
 
-pub(crate) fn init_tracing<W>(writer: W, ansi: bool)
+pub(crate) fn init_tracing<W>(writer: W, ansi: bool, default_filter: &str)
 where
     W: for<'a> tracing_subscriber::fmt::MakeWriter<'a> + Send + Sync + 'static,
 {
     use tracing_subscriber::prelude::*;
+    let filter = std::env::var("RUST_LOG")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(tracing_subscriber::EnvFilter::new)
+        .unwrap_or_else(|| tracing_subscriber::EnvFilter::new(default_filter));
     tracing_subscriber::registry()
         // The SDK emits wire payloads. An independent target filter cannot be
         // overridden by more specific RUST_LOG directives (e.g. rmcp::service).
         .with(tracing_subscriber::filter::filter_fn(|metadata| {
             metadata.target() != "rmcp" && !metadata.target().starts_with("rmcp::")
         }))
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| "openlynx=info".into()),
-        )
+        .with(filter)
         .with(
             tracing_subscriber::fmt::layer()
                 .with_ansi(ansi)
@@ -130,7 +132,14 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::from_args(std::env::args_os()).unwrap_or_else(|error| error.exit());
     match cli.command {
         Command::Serve(options) => {
-            init_tracing(std::io::stdout, true);
+            let stdout_tty = std::io::stdout().is_terminal();
+            let interactive = stdout_tty || std::io::stderr().is_terminal();
+            let default_filter = if interactive {
+                "openlynx=warn"
+            } else {
+                "openlynx=info"
+            };
+            init_tracing(std::io::stdout, stdout_tty, default_filter);
             serve::run(options).await
         }
         Command::Start(options) => daemon::start(options).await,

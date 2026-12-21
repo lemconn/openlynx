@@ -179,6 +179,15 @@ impl Console {
         Ok(())
     }
 
+    pub(crate) async fn resource_counts(&self) -> (usize, usize, usize) {
+        let state = self.state.lock().await;
+        (
+            state.config.models.len(),
+            state.config.mcps.len(),
+            state.config.keys.len(),
+        )
+    }
+
     pub(crate) async fn close(&self) -> anyhow::Result<()> {
         self.state.lock().await.writable = false;
         self.shutdown.cancel();

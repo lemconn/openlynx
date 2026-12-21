@@ -11,7 +11,7 @@ use openlynx_model::{Workload, runtime::paths};
 use serde::Serialize;
 use std::{
     collections::BTreeMap,
-    io::{self, Write},
+    fmt::{self, Write as _},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::Arc,
 };
@@ -144,7 +144,7 @@ impl Directory {
         Ok(([(header::CACHE_CONTROL, "no-store")], Json(index)).into_response())
     }
 
-    pub(super) fn write_terminal(&self, out: &mut dyn Write) -> io::Result<()> {
+    pub(super) fn write_terminal(&self, out: &mut String) -> fmt::Result {
         let origin = &self.local_origin;
         writeln!(out, "Endpoint index: {origin}/")?;
         if let Some(models) = self.endpoints.models {
