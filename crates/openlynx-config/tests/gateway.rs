@@ -452,7 +452,16 @@ fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
         .unwrap();
         let (_, public) = id.split_once('/').unwrap();
         let model = &config.llm.models[public];
-        assert_eq!(model.workload, Chat, "provider {}", provider.id);
+        let expected_workload = if provider.id == "typesafe" {
+            Decision
+        } else {
+            Chat
+        };
+        assert_eq!(
+            model.workload, expected_workload,
+            "provider {}",
+            provider.id
+        );
         assert_eq!(model.backends[0].upstream_model, public);
         assert!(model.backends[0].apis.is_empty());
     }
@@ -462,6 +471,7 @@ fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
   - {id: openai, api_key: openai-key}
   - {id: anthropic, api_key: anthropic-key}
   - {id: google, api_key: google-key}
+  - {id: typesafe, api_key: typesafe-key}
   - {id: vendor, api_base: https://api.vendor.test/v1/decisions, apis: [systemone, chat-completions], api_key: vendor-key}
 models:
   - {id: openai/text-embedding-3-small}
@@ -472,6 +482,7 @@ models:
   - {id: openai/custom-embed, type: embedding}
   - {id: anthropic/claude-sonnet-4-6}
   - {id: google/gemini-decision-1}
+  - {id: typesafe/jev-latest}
   - {id: vendor/jev-custom, type: decision}";
     let compiled = load(yaml).unwrap();
     assert_eq!(
@@ -501,6 +512,7 @@ models:
             .apis
             .is_empty()
     );
+    assert_eq!(compiled.llm.models["jev-latest"].workload, Decision);
     assert_eq!(compiled.llm.models["jev-custom"].workload, Decision);
     assert!(
         compiled.llm.models["jev-custom"].backends[0]
