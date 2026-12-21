@@ -927,6 +927,17 @@ async fn retention_controls_reads_and_physically_prunes_on_update_maintenance_an
             .await
             .unwrap();
     }
+    store
+        .append_log(&LogEntry {
+            model: None,
+            protocol: Some("unknown".into()),
+            status: 404,
+            outcome: "error".into(),
+            usage_state: Some("not_attempted".into()),
+            ..model_log(now)
+        })
+        .await
+        .unwrap();
     assert_eq!(store.logs(None, None, 20).await.unwrap().len(), 2);
     assert_eq!(store.log_summary(None).await.unwrap().requests, 2);
     assert!(
@@ -1424,10 +1435,26 @@ async fn v3_database_upgrades_in_place_to_v4_backfilling_usage_hourly_and_surviv
         })
         .await
         .unwrap();
+    store
+        .append_log(&LogEntry {
+            model: None,
+            protocol: Some("messages".into()),
+            status: 401,
+            outcome: "error".into(),
+            usage_state: Some("not_attempted".into()),
+            ..model_log(now)
+        })
+        .await
+        .unwrap();
     store.prune_logs().await.unwrap();
 
     let hourly = store.usage_hourly(None).await.unwrap();
     assert_eq!(hourly.len(), 3);
+    assert!(
+        hourly
+            .iter()
+            .all(|row| row.kind != LogKind::Model || !row.model.is_empty())
+    );
     let old_model = hourly
         .iter()
         .find(|row| row.model == "gpt-4.1-mini")

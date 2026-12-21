@@ -125,46 +125,51 @@ impl Store {
         .await
         .map_err(|_| Error::Storage)?;
 
-        let hour_ms = entry
-            .timestamp_ms
-            .div_euclid(3_600_000)
-            .saturating_mul(3_600_000);
         let key_model = match entry.kind {
-            LogKind::Model => entry.model.as_deref(),
-            LogKind::Mcp => entry.service.as_deref(),
-        }
-        .unwrap_or("");
-        let succeeded = i64::from(entry.outcome == "complete");
-        let with_usage = i64::from(entry.total_tokens.is_some());
-        sqlx::query(
-            "INSERT INTO usage_hourly (
-                hour_ms, kind, model, requests, succeeded, requests_with_usage,
-                input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens
+            LogKind::Model => entry
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|model| !model.is_empty()),
+            LogKind::Mcp => Some(entry.service.as_deref().unwrap_or("")),
+        };
+        if let Some(key_model) = key_model {
+            let hour_ms = entry
+                .timestamp_ms
+                .div_euclid(3_600_000)
+                .saturating_mul(3_600_000);
+            let succeeded = i64::from(entry.outcome == "complete");
+            let with_usage = i64::from(entry.total_tokens.is_some());
+            sqlx::query(
+                "INSERT INTO usage_hourly (
+                    hour_ms, kind, model, requests, succeeded, requests_with_usage,
+                    input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens
+                )
+                VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (hour_ms, kind, model) DO UPDATE SET
+                    requests = MIN(9223372036854775807, usage_hourly.requests + excluded.requests),
+                    succeeded = MIN(9223372036854775807, usage_hourly.succeeded + excluded.succeeded),
+                    requests_with_usage = MIN(9223372036854775807, usage_hourly.requests_with_usage + excluded.requests_with_usage),
+                    input_tokens = MIN(9223372036854775807, usage_hourly.input_tokens + excluded.input_tokens),
+                    output_tokens = MIN(9223372036854775807, usage_hourly.output_tokens + excluded.output_tokens),
+                    total_tokens = MIN(9223372036854775807, usage_hourly.total_tokens + excluded.total_tokens),
+                    cache_read_tokens = MIN(9223372036854775807, usage_hourly.cache_read_tokens + excluded.cache_read_tokens),
+                    cache_write_tokens = MIN(9223372036854775807, usage_hourly.cache_write_tokens + excluded.cache_write_tokens)",
             )
-            VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (hour_ms, kind, model) DO UPDATE SET
-                requests = MIN(9223372036854775807, usage_hourly.requests + excluded.requests),
-                succeeded = MIN(9223372036854775807, usage_hourly.succeeded + excluded.succeeded),
-                requests_with_usage = MIN(9223372036854775807, usage_hourly.requests_with_usage + excluded.requests_with_usage),
-                input_tokens = MIN(9223372036854775807, usage_hourly.input_tokens + excluded.input_tokens),
-                output_tokens = MIN(9223372036854775807, usage_hourly.output_tokens + excluded.output_tokens),
-                total_tokens = MIN(9223372036854775807, usage_hourly.total_tokens + excluded.total_tokens),
-                cache_read_tokens = MIN(9223372036854775807, usage_hourly.cache_read_tokens + excluded.cache_read_tokens),
-                cache_write_tokens = MIN(9223372036854775807, usage_hourly.cache_write_tokens + excluded.cache_write_tokens)",
-        )
-        .bind(hour_ms)
-        .bind(entry.kind.as_str())
-        .bind(key_model)
-        .bind(succeeded)
-        .bind(with_usage)
-        .bind(entry.input_tokens.unwrap_or(0))
-        .bind(entry.output_tokens.unwrap_or(0))
-        .bind(entry.total_tokens.unwrap_or(0))
-        .bind(entry.cache_read_tokens.unwrap_or(0))
-        .bind(entry.cache_write_tokens.unwrap_or(0))
-        .execute(&mut *tx)
-        .await
-        .map_err(|_| Error::Storage)?;
+            .bind(hour_ms)
+            .bind(entry.kind.as_str())
+            .bind(key_model)
+            .bind(succeeded)
+            .bind(with_usage)
+            .bind(entry.input_tokens.unwrap_or(0))
+            .bind(entry.output_tokens.unwrap_or(0))
+            .bind(entry.total_tokens.unwrap_or(0))
+            .bind(entry.cache_read_tokens.unwrap_or(0))
+            .bind(entry.cache_write_tokens.unwrap_or(0))
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+        }
 
         tx.commit().await.map_err(|_| Error::OutcomeUnknown)?;
         Ok(())
@@ -289,7 +294,8 @@ fn retained(
     let mut query = QueryBuilder::new(select);
     query
         .push(" FROM logs WHERE timestamp_ms >= ")
-        .push_bind(cutoff);
+        .push_bind(cutoff)
+        .push(" AND COALESCE(protocol, '') != 'unknown'");
     if let Some(kind) = kind {
         query.push(" AND kind = ").push_bind(kind.as_str());
     }
@@ -372,7 +378,7 @@ pub(super) async fn prune(db: &mut SqliteConnection) -> Result<(), Error> {
 }
 
 async fn delete_before(db: &mut SqliteConnection, cutoff: i64) -> Result<(), Error> {
-    sqlx::query("DELETE FROM logs WHERE timestamp_ms < ?")
+    sqlx::query("DELETE FROM logs WHERE timestamp_ms < ? OR protocol = 'unknown'")
         .bind(cutoff)
         .execute(db)
         .await

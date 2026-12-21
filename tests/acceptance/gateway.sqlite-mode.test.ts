@@ -384,6 +384,9 @@ test("SQLite resources, request logs and live changes persist across gateway res
       assert.equal(await chat(client), newTarget);
 
       const baseline = (await admin("GET", "logs/summary")).requests;
+      assert.equal((await raw(port, "GET", "/favicon.ico")).status, 204);
+      assert.equal((await raw(port, "GET", "/nonexistent-probe")).status, 404);
+      assert.equal((await admin("GET", "logs/summary")).requests, baseline);
       await chat(client, "private-usage-fixture");
       assert.equal((await mcp(port, client, "tools/call", "broken")).result.isError, true);
       await mcp(port, client, "tools/call", "read");
@@ -396,6 +399,7 @@ test("SQLite resources, request logs and live changes persist across gateway res
       const gwUsage = await admin("GET", "usage/gateway?window=30d");
       assert.ok(gwUsage.summary.total_tokens >= 6);
       assert.ok(gwUsage.summary.requests >= 1);
+      assert.equal(gwUsage.by_model.some((entry: { model: string }) => entry.model === "unknown"), false);
       const [modelLog] = await admin("GET", "logs?kind=model");
       assert.deepEqual([modelLog.model, modelLog.protocol, modelLog.outcome, modelLog.input_tokens, modelLog.output_tokens],
         [PUBLIC_MODEL, "chat-completions", "complete", 4, 2]);

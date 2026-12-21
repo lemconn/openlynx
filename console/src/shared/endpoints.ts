@@ -48,7 +48,7 @@ export function protocolById(id: ApiId): ProtocolDef {
 }
 
 export function protocolDisplayName(id: string | null | undefined): string {
-  if (!id) return "—";
+  if (!id || id === "unknown") return "—";
   if (id === "models") return "Models";
   return protocols.find(p => p.id === id)?.name ?? id;
 }

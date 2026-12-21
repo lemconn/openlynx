@@ -376,12 +376,18 @@ async function verifyRequestHistory(page: Page, port: number, origin: string, up
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   const rows = page.locator("tbody tr");
   const tokens = detail.locator("dl div").filter({ hasText: "Total tokens" }).locator("dd");
+  const usageStateField = detail.locator("dl div").filter({ hasText: "Token usage" }).locator("dd");
   await expect(rows).toHaveCount(50);
   await rows.first().getByRole("button").click();
   await expect(tokens).toHaveText("0");
+  await expect(usageStateField).toHaveText("Complete");
+  expect(
+    await page.locator(".logs-table-pane .table-scroll").evaluate(el => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
   await page.keyboard.press("Escape");
   await rows.nth(1).getByRole("button").click();
   await expect(tokens).toHaveText("—");
+  await expect(usageStateField).toHaveText("Not reported");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Load older requests" }).click();
   await expect(rows).toHaveCount(52);
@@ -1316,6 +1322,9 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
           model: PUBLIC_MODEL,
           messages: [{ role: "user", content: "private-usage-fixture" }],
         }, { key });
+        await fetch(origin + "/favicon.ico");
+        await fetch(origin + "/unknown-probe");
+        await fetch(origin + "/v1/chat/completions", { method: "HEAD" });
 
         const page = await consolePage(context);
         await page.goto(origin + "/console/usage");
@@ -1350,6 +1359,22 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
         await gatewayTab.click();
         await expect(gatewayTab).toHaveAttribute("aria-selected", "true");
         await expect(page.getByRole("cell", { name: PUBLIC_MODEL, exact: true })).toBeVisible();
+        await expect(page.locator(".usage-table")).not.toContainText("unknown");
+        await expect(page.locator(".usage-stats")).toContainText("100% succeeded");
+
+        // Verify Logs keeps recognized 405 errors with localized usage state and no horizontal overflow
+        await page.goto(origin + "/console/logs");
+        const errorRow = page.locator("tbody tr").filter({ hasText: "405" });
+        await expect(errorRow).toHaveCount(1);
+        await expect(errorRow).toContainText("Unresolved");
+        await expect(page.locator("tbody tr")).toHaveCount(2);
+        await errorRow.click();
+        const detail = page.getByRole("dialog", { name: "Request details" });
+        await expect(detail.locator("dl div").filter({ hasText: "Token usage" }).locator("dd")).toHaveText("Not attempted");
+        expect(
+          await page.locator(".logs-table-pane .table-scroll").evaluate(el => el.scrollWidth <= el.clientWidth),
+        ).toBe(true);
+        await page.goto(origin + "/console/usage");
 
         await page.setViewportSize({ width: 390, height: 844 });
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

@@ -9,6 +9,7 @@ import {
   type UsageWindow,
 } from "@/shared/api";
 import { count, type Copy, type Locale } from "@/shared/i18n";
+import { formatUsd } from "@/shared/format";
 import { AgentLogo } from "@/modules/connect/agent-dialog";
 import { QueryError } from "@/ui/query-error";
 import { RefreshButton } from "@/ui/refresh-button";
@@ -27,12 +28,6 @@ function formatCompact(value: number, locale: Locale): string {
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`;
   return count(value, locale);
-}
-
-function formatUsd(value: number): string {
-  if (value === 0) return "$0.00";
-  if (value < 0.01) return "$" + value.toFixed(4);
-  return "$" + value.toFixed(2);
 }
 
 function formatPercent(rate: number): string {

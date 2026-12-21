@@ -37,6 +37,17 @@ function target(log: RequestLog) {
   return log.model ?? ("#" + log.id);
 }
 
+function usageState(state: string | null, c: Copy) {
+  switch (state) {
+    case "complete": return c.usageStateComplete;
+    case "partial": return c.usageStatePartial;
+    case "missing": return c.usageStateMissing;
+    case "invalid": return c.usageStateInvalid;
+    case "not_attempted": return c.usageStateNotAttempted;
+    default: return state ?? "—";
+  }
+}
+
 function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
   const fields: [string, string | number | null][] = [
     ["ID", "#" + log.id],
@@ -47,7 +58,7 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
     [c.duration, formatDuration(log.duration_ms)],
     [c.model, log.model],
     [c.protocol, protocol(log)],
-    [c.usage, log.usage_state],
+    [c.usage, usageState(log.usage_state, c)],
     [c.input, count(log.input_tokens, locale)],
     ...(log.cache_read_tokens ? [[c.cacheRead, count(log.cache_read_tokens, locale)] as [string, string]] : []),
     ...(log.cache_write_tokens ? [[c.cacheWrite, count(log.cache_write_tokens, locale)] as [string, string]] : []),
@@ -58,7 +69,7 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
   return (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-        <ProviderTile provider={target(log)} kind="model" />
+        <ProviderTile provider={log.model} kind="model" />
         <strong className="mono" style={{ fontSize: "14px", overflowWrap: "anywhere" }}>{target(log)}</strong>
         <span className={"chip " + outcomeTone(log.outcome)} style={{ marginLeft: "auto" }}>
           <i />{result(log, c)}
@@ -131,12 +142,16 @@ export function LogTable({ rows, c, locale, searched = false, embedded = false }
                   <button
                     type="button"
                     className="target"
-                    aria-label={target(log)}
+                    aria-label={log.model ?? `${c.unresolvedModel} #${log.id}`}
                     onClick={event => { event.stopPropagation(); select(log); }}
                   >
-                    <ProviderTile provider={target(log)} kind="model" size="sm" />
+                    <ProviderTile provider={log.model} kind="model" size="sm" />
                     <span>
-                      <strong className="mono">{target(log)}</strong>
+                      {log.model ? (
+                        <strong className="mono">{log.model}</strong>
+                      ) : (
+                        <strong style={{ color: "var(--text-2)" }}>{c.unresolvedModel}</strong>
+                      )}
                       <small>{time.toLocaleString(locale, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })}</small>
                     </span>
                   </button>
@@ -187,7 +202,7 @@ export function LogTable({ rows, c, locale, searched = false, embedded = false }
   }
 
   return (
-    <div className="logs-layout">
+    <div className={"logs-layout" + (selected ? " has-inspector" : "")}>
       <div className="panel logs-table-pane">{content}</div>
       {selected && (
         <aside className="inspector-pane" role="dialog" aria-label={c.details}>
@@ -227,7 +242,7 @@ export function Logs({ c, locale }: Language) {
   });
 
   return (
-    <section className="page-wrap page-full">
+    <section className="page-wrap">
       <header className="page-heading">
         <div>
           <h1>{c.requestsTitle}</h1>
