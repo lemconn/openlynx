@@ -23,6 +23,8 @@ pub struct RequestLog {
     pub input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
     pub total_tokens: Option<u64>,
+    pub cache_read_tokens: Option<u64>,
+    pub cache_write_tokens: Option<u64>,
 }
 
 fn outcome_name(outcome: Outcome) -> &'static str {
@@ -49,6 +51,8 @@ struct Totals {
     input: u128,
     output: u128,
     total: u128,
+    cache_read: u128,
+    cache_write: u128,
     token_window: u128,
     known: u32,
     complete: u32,
@@ -66,10 +70,12 @@ impl Totals {
         if self.known == 0 {
             return ("missing", None);
         }
-        let (Ok(input), Ok(output), Ok(total)) = (
+        let (Ok(input), Ok(output), Ok(total), Ok(cache_read), Ok(cache_write)) = (
             self.input.try_into(),
             self.output.try_into(),
             self.total.try_into(),
+            self.cache_read.try_into(),
+            self.cache_write.try_into(),
         ) else {
             return ("invalid", None);
         };
@@ -84,6 +90,8 @@ impl Totals {
                 input,
                 output,
                 total,
+                cache_read,
+                cache_write,
             }),
         )
     }
@@ -202,6 +210,8 @@ impl Drop for RequestObservation {
                 input_tokens: tokens.map(|tokens| tokens.input),
                 output_tokens: tokens.map(|tokens| tokens.output),
                 total_tokens: tokens.map(|tokens| tokens.total),
+                cache_read_tokens: tokens.map(|tokens| tokens.cache_read),
+                cache_write_tokens: tokens.map(|tokens| tokens.cache_write),
             });
         }
     }
@@ -212,6 +222,8 @@ struct Tokens {
     input: u64,
     output: u64,
     total: u64,
+    cache_read: u64,
+    cache_write: u64,
 }
 
 pub(crate) struct AttemptObservation {
@@ -234,13 +246,27 @@ pub(crate) struct AttemptObservation {
 
 impl AttemptObservation {
     pub fn observe(&mut self, usage: &Usage) -> Result<(), CodecError> {
-        let valid =
-            usage.prompt_tokens.checked_add(usage.completion_tokens) == Some(usage.total_tokens);
+        let cache_read = usage
+            .prompt_tokens_details
+            .as_ref()
+            .and_then(|details| details.cached_tokens)
+            .unwrap_or(0);
+        let cache_write = usage
+            .cache_creation
+            .as_ref()
+            .map_or(0, |creation| creation.input_tokens);
+        let valid = usage.prompt_tokens.checked_add(usage.completion_tokens)
+            == Some(usage.total_tokens)
+            && cache_read
+                .checked_add(cache_write)
+                .is_some_and(|cached| cached <= usage.prompt_tokens);
         self.observe_tokens(
             Tokens {
                 input: usage.prompt_tokens,
                 output: usage.completion_tokens,
                 total: usage.total_tokens,
+                cache_read,
+                cache_write,
             },
             valid,
         );
@@ -256,6 +282,8 @@ impl AttemptObservation {
                 input: usage.prompt_tokens,
                 output: 0,
                 total: usage.total_tokens,
+                cache_read: 0,
+                cache_write: 0,
             },
             usage.prompt_tokens == usage.total_tokens,
         );
@@ -318,6 +346,8 @@ impl AttemptObservation {
                 totals.input += u128::from(usage.input);
                 totals.output += u128::from(usage.output);
                 totals.total += u128::from(usage.total);
+                totals.cache_read += u128::from(usage.cache_read);
+                totals.cache_write += u128::from(usage.cache_write);
                 totals.known += 1;
             }
             totals.complete += u32::from(usage_state == "complete");
@@ -338,5 +368,59 @@ impl AttemptObservation {
 impl Drop for AttemptObservation {
     fn drop(&mut self) {
         self.finish(interrupted(&self.cancellation, self.deadline));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use openlynx_codec::ir::{CacheCreationUsage, PromptTokensDetails};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn observation_records_cache_read_and_write_tokens() {
+        let (tx, rx) = mpsc::channel();
+        let observer: RequestObserver = Arc::new(move |log| {
+            let _ = tx.send(log);
+        });
+        let now = Instant::now();
+        let mut request = RequestObservation::new(
+            now,
+            now + Duration::from_secs(10),
+            CancellationToken::new(),
+            "messages",
+            Some(observer),
+        );
+        request.model = "claude-sonnet".to_owned();
+        let mut attempt = request.attempt("b0", "anthropic", "messages");
+        attempt
+            .observe(&Usage {
+                prompt_tokens: 100,
+                completion_tokens: 20,
+                total_tokens: 120,
+                cache_creation: Some(Box::new(CacheCreationUsage {
+                    input_tokens: 30,
+                    ephemeral_5m_input_tokens: Some(30),
+                    ephemeral_1h_input_tokens: Some(0),
+                })),
+                prompt_tokens_details: Some(PromptTokensDetails {
+                    cached_tokens: Some(50),
+                    audio_tokens: None,
+                }),
+                completion_tokens_details: None,
+            })
+            .unwrap();
+        attempt.complete();
+        drop(attempt);
+        request.delivery = Some(Outcome::Complete);
+        drop(request);
+
+        let log = rx.recv().unwrap();
+        assert_eq!(log.input_tokens, Some(100));
+        assert_eq!(log.output_tokens, Some(20));
+        assert_eq!(log.total_tokens, Some(120));
+        assert_eq!(log.cache_read_tokens, Some(50));
+        assert_eq!(log.cache_write_tokens, Some(30));
     }
 }

@@ -117,12 +117,31 @@ fn usage(value: &Value) -> Result<Option<Usage>, Failure> {
             return Err(Failure::upstream());
         }
     }
+    let cached_tokens = value
+        .get("input_tokens_details")
+        .and_then(|d| d.get("cached_tokens"))
+        .and_then(Value::as_u64)
+        .filter(|&n| n != 0);
+    let cache_write = value
+        .get("input_tokens_details")
+        .and_then(|d| d.get("cache_write_tokens"))
+        .and_then(Value::as_u64)
+        .filter(|&n| n != 0);
     Ok(Some(Usage {
         prompt_tokens: input,
         completion_tokens: output,
         total_tokens: total,
-        cache_creation: None,
-        prompt_tokens_details: None,
+        cache_creation: cache_write.map(|input_tokens| {
+            Box::new(openlynx_codec::ir::CacheCreationUsage {
+                input_tokens,
+                ephemeral_5m_input_tokens: None,
+                ephemeral_1h_input_tokens: None,
+            })
+        }),
+        prompt_tokens_details: cached_tokens.map(|n| openlynx_codec::ir::PromptTokensDetails {
+            cached_tokens: Some(n),
+            audio_tokens: None,
+        }),
         completion_tokens_details: None,
     }))
 }

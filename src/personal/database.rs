@@ -5,7 +5,7 @@ use openlynx_control::{
     Error,
     personal::{
         Store,
-        activity::{Log, LogEntry, LogKind, LogSummary, Settings},
+        activity::{Log, LogEntry, LogKind, LogSummary, Settings, UsageHourlyRow},
         password::ConsolePassword,
     },
 };
@@ -29,6 +29,7 @@ enum Command {
     Save(StoredConfig, Reply<()>),
     Logs(Option<LogKind>, Option<i64>, u32, Reply<Vec<Log>>),
     Summary(Option<LogKind>, Reply<LogSummary>),
+    UsageHourly(Option<i64>, Reply<Vec<UsageHourlyRow>>),
     Settings(Reply<Settings>),
     SetSettings(Settings, Reply<Settings>),
     SetPassword(Option<ConsolePassword>, Reply<()>),
@@ -136,6 +137,14 @@ impl Database {
         self.request(|reply| Command::Summary(kind, reply)).await
     }
 
+    pub(crate) async fn usage_hourly(
+        &self,
+        since_hour_ms: Option<i64>,
+    ) -> Result<Vec<UsageHourlyRow>, Error> {
+        self.request(|reply| Command::UsageHourly(since_hour_ms, reply))
+            .await
+    }
+
     pub(crate) async fn settings(&self) -> Result<Settings, Error> {
         self.request(Command::Settings).await
     }
@@ -207,6 +216,14 @@ async fn run(
                 };
                 let _ = reply.send(result);
             }
+            Some(Command::UsageHourly(since_hour_ms, reply)) => {
+                let result = if incomplete.load(Ordering::Acquire) {
+                    Err(Error::Storage)
+                } else {
+                    store.usage_hourly(since_hour_ms).await
+                };
+                let _ = reply.send(result);
+            }
             Some(Command::Settings(reply)) => {
                 let _ = reply.send(store.settings().await);
             }
@@ -243,6 +260,8 @@ mod tests {
             input_tokens: None,
             output_tokens: None,
             total_tokens: None,
+            cache_read_tokens: None,
+            cache_write_tokens: None,
             service: None,
             method: None,
             tool: None,

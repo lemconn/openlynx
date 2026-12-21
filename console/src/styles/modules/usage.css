@@ -1,0 +1,142 @@
+.usage-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.usage-stats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.usage-chart-card {
+  padding: 16px 18px;
+}
+
+.usage-day-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  margin: 10px 0 12px;
+  border-radius: var(--r-sm);
+  background: var(--subtle);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.usage-readout-date {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.usage-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 152px;
+  padding-top: 8px;
+}
+
+.usage-bar-col {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.usage-bar-track {
+  flex: 1 1 auto;
+  width: 100%;
+  max-width: 28px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-radius: 4px 4px 2px 2px;
+}
+
+.usage-bar-fill {
+  width: 100%;
+  border-radius: 4px 4px 2px 2px;
+  background: var(--line-strong);
+  transition: background .14s ease, height .18s ease;
+}
+
+.usage-bar-col:hover .usage-bar-fill,
+.usage-bar-col:focus-visible .usage-bar-fill,
+.usage-bar-col.active .usage-bar-fill {
+  background: var(--primary);
+}
+
+.usage-bar-label {
+  height: 14px;
+  font-size: 10.5px;
+  line-height: 14px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.usage-table-card {
+  overflow: hidden;
+}
+
+.usage-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.usage-table th,
+.usage-table td {
+  padding: 10px 14px;
+  text-align: left;
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+.usage-table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-2);
+  border-top: 0;
+}
+
+.usage-table th.num,
+.usage-table td.num {
+  text-align: right;
+}
+
+.usage-agent-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.usage-agent-cell svg,
+.usage-agent-cell img {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.usage-model-cell {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.usage-unpriced-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}

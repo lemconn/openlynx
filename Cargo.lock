@@ -1318,6 +1318,7 @@ dependencies = [
  "openlynx-mcp",
  "openlynx-model",
  "openlynx-provider",
+ "openlynx-usage",
  "rand 0.8.6",
  "reqwest 0.12.28",
  "rpassword",
@@ -1501,6 +1502,21 @@ version = "2.2.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "openlynx-usage"
+version = "2.2.0"
+dependencies = [
+ "openlynx-connect",
+ "openlynx-control",
+ "openlynx-provider",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tempfile",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

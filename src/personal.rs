@@ -5,6 +5,7 @@ mod database;
 mod http;
 mod logs;
 mod session;
+mod usage;
 mod web;
 
 use database::Database;
@@ -80,6 +81,7 @@ pub(crate) struct Console {
     origin: String,
     connect_dir: PathBuf,
     connect_lock: Mutex<()>,
+    usage_cache: Mutex<openlynx_usage::UsageCache>,
 }
 
 fn resolve_connect_dir(db_path: &std::path::Path) -> anyhow::Result<PathBuf> {
@@ -129,6 +131,7 @@ impl Console {
             origin,
             connect_dir,
             connect_lock: Mutex::new(()),
+            usage_cache: Mutex::new(openlynx_usage::UsageCache::default()),
         }))
     }
 

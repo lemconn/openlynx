@@ -239,7 +239,7 @@ async function verifyLaunchNavigation(page: Page, origin: string) {
   const version = execFileSync(binary, ["--version"], { encoding: "utf8", timeout: 15_000 }).trim().split(/\s+/)[1];
   await expect(page.locator(".brand-badge")).toHaveText("v" + version);
   await expect(page.getByRole("navigation", { name: "Navigation" }).getByRole("link")).toHaveText([
-    "Overview", "Connect", "Models", "MCP", "Keys", "Logs", "Settings",
+    "Overview", "Connect", "Models", "MCP", "Keys", "Usage", "Logs", "Settings",
   ]);
   await expect(page.getByRole("main")).not.toContainText("MCP");
   await page.getByRole("button", { name: "Command palette" }).click();
@@ -405,7 +405,7 @@ async function verifyMobileNavigation(page: Page, key: string) {
   const menu = page.getByRole("button", { name: "导航" });
   await menu.click();
   await expect(page.getByRole("navigation", { name: "导航" }).getByRole("link")).toHaveText([
-    "概览", "接入", "模型", "MCP", "密钥", "日志", "设置",
+    "概览", "接入", "模型", "MCP", "密钥", "用量", "日志", "设置",
   ]);
   await expect(page.getByRole("link", { name: "日志", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -1245,5 +1245,115 @@ test("connect local agents and inspect protocol cURL snippets", async ({ context
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
         await page.close();
       }, { PATH: `${binDir}:/usr/bin:/bin` }));
+  });
+});
+
+test("inspect local agent and gateway usage on Usage page", async ({ context }) => {
+  await withTempDir("console-usage", async directory => {
+    const database = join(directory, "console.db");
+    const nowIso = new Date().toISOString();
+
+    // Seed Claude Code session with duplicate message.id + requestId across two content lines
+    const claudeProj = join(directory, ".claude", "projects", "demo");
+    await mkdir(claudeProj, { recursive: true });
+    await writeFile(
+      join(claudeProj, "s1.jsonl"),
+      [
+        JSON.stringify({
+          timestamp: nowIso,
+          sessionId: "s1",
+          requestId: "r1",
+          message: {
+            id: "m1",
+            model: "claude-haiku-4-5",
+            usage: { input_tokens: 100, cache_creation_input_tokens: 20, cache_read_input_tokens: 80, output_tokens: 10 },
+          },
+        }),
+        JSON.stringify({
+          timestamp: nowIso,
+          sessionId: "s1",
+          requestId: "r1",
+          message: {
+            id: "m1",
+            model: "claude-haiku-4-5",
+            usage: { input_tokens: 100, cache_creation_input_tokens: 20, cache_read_input_tokens: 80, output_tokens: 25 },
+          },
+        }),
+      ].join("\n") + "\n",
+    );
+
+    // Seed Codex session with cumulative + last_token_usage
+    const codexDir = join(directory, ".codex", "sessions", "2026", "12", "21");
+    await mkdir(codexDir, { recursive: true });
+    await writeFile(
+      join(codexDir, "rollout-1.jsonl"),
+      [
+        JSON.stringify({ timestamp: nowIso, type: "session_meta", payload: { id: "codex-1" } }),
+        JSON.stringify({ timestamp: nowIso, type: "turn_context", payload: { model: "gpt-5.4-mini" } }),
+        JSON.stringify({
+          timestamp: nowIso,
+          type: "event_msg",
+          payload: {
+            type: "token_count",
+            info: {
+              total_token_usage: { input_tokens: 300, cached_input_tokens: 150, output_tokens: 50 },
+              last_token_usage: { input_tokens: 300, cached_input_tokens: 150, output_tokens: 50 },
+            },
+          },
+        }),
+      ].join("\n") + "\n",
+    );
+
+    await withFixtureUpstream(upstream =>
+      withConsole(directory, "usage", database, async (port, origin) => {
+        await request(port, "POST", "/console/api/v1/models", {
+          id: MODEL,
+          api_base: upstream.url + "/v1/chat/completions",
+          api_key: VENDOR_KEY,
+        }, { expect: 201 });
+        const { key } = await request(port, "POST", "/console/api/v1/key-secret", { id: "default" });
+        await request(port, "POST", "/v1/chat/completions", {
+          model: PUBLIC_MODEL,
+          messages: [{ role: "user", content: "private-usage-fixture" }],
+        }, { key });
+
+        const page = await consolePage(context);
+        await page.goto(origin + "/console/usage");
+        await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
+
+        // Local Agents view: 100+20+80+25 (225) + 300+50 (350) = 575 tokens
+        await expect(page.locator(".usage-table").getByText("Claude Code")).toBeVisible();
+        await expect(page.locator(".usage-table").getByText("Codex")).toBeVisible();
+        await expect(page.getByText("claude-haiku-4-5")).toBeVisible();
+        await expect(page.getByText("gpt-5.4-mini")).toBeVisible();
+        await expect(page.locator(".usage-stats")).toContainText("575");
+
+        // Verify Local Agents | Gateway API segmented switcher matches shared .resource-tabs styling
+        const agentsTab = page.getByRole("tab", { name: "Local Agents", exact: true });
+        const gatewayTab = page.getByRole("tab", { name: "Gateway API", exact: true });
+        await expect(agentsTab).toBeVisible();
+        await expect(gatewayTab).toBeVisible();
+        await expect(agentsTab).toHaveAttribute("aria-selected", "true");
+        await expect(gatewayTab).toHaveAttribute("aria-selected", "false");
+        const agentsBox = await agentsTab.boundingBox();
+        const gatewayBox = await gatewayTab.boundingBox();
+        expect(agentsBox?.width ?? 0).toBeGreaterThanOrEqual(80);
+        expect(agentsBox?.height ?? 0).toBeGreaterThanOrEqual(26);
+        expect(gatewayBox?.width ?? 0).toBeGreaterThanOrEqual(80);
+        expect(gatewayBox?.height ?? 0).toBeGreaterThanOrEqual(26);
+        expect(await agentsTab.evaluate(el => getComputedStyle(el).paddingLeft)).toBe("12px");
+        expect(await agentsTab.evaluate(el => getComputedStyle(el).backgroundColor)).not.toBe(
+          await gatewayTab.evaluate(el => getComputedStyle(el).backgroundColor),
+        );
+
+        // Switch to Gateway API tab
+        await gatewayTab.click();
+        await expect(gatewayTab).toHaveAttribute("aria-selected", "true");
+        await expect(page.getByRole("cell", { name: PUBLIC_MODEL, exact: true })).toBeVisible();
+
+        await page.setViewportSize({ width: 390, height: 844 });
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        await page.close();
+      }));
   });
 });

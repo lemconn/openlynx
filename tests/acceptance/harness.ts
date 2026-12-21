@@ -22,8 +22,11 @@ export const VENDOR_KEY = 'env.OPENLYNX_SQLITE_FIXTURE';
 const isolatedExcludedEnv = new Set([
   'RUST_LOG',
   'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
   'CLAUDE_CONFIG_DIR',
   'CODEX_HOME',
+  'ANTIGRAVITY_DATA_DIR',
+  'OPENCODE_DATA_DIR',
   'PNPM_HOME',
   'VOLTA_HOME',
 ]);

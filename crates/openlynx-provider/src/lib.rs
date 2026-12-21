@@ -100,7 +100,17 @@ pub struct ProviderEndpoint {
     pub url: &'static str,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
+pub struct ModelCost {
+    pub input: f64,
+    pub output: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_read: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_write: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ModelInfo {
     pub id: &'static str,
     pub r#type: ModelType,
@@ -110,6 +120,7 @@ pub struct ModelInfo {
     pub reasoning: bool,
     pub tools: bool,
     pub vision: bool,
+    pub cost: Option<ModelCost>,
 }
 
 pub struct Provider {

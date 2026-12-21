@@ -1,14 +1,14 @@
 //! The bundled model suggestions exposed by the local console.
 
-use crate::{Api, ModelInfo, ModelType, PROVIDERS, Provider};
+use crate::{Api, ModelCost, ModelInfo, ModelType, PROVIDERS, Provider};
 use serde::{Deserialize, Serialize};
 
 /// A complete set of suggestions for the built-in providers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(transparent)]
 pub struct Catalog(Vec<Entry>);
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Entry {
     id: String,
@@ -24,7 +24,7 @@ struct Entry {
     models: Vec<CatalogModel>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogModel {
     pub id: String,
@@ -42,6 +42,8 @@ pub struct CatalogModel {
     pub tools: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub vision: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<ModelCost>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -59,6 +61,7 @@ impl From<&ModelInfo> for CatalogModel {
             reasoning: info.reasoning,
             tools: info.tools,
             vision: info.vision,
+            cost: info.cost,
         }
     }
 }

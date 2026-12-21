@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/anthropic.json. Run `make provider ID=anthropic` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "anthropic",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 10.0,
+                output: 50.0,
+                cache_read: Some(1.0),
+                cache_write: Some(12.5),
+            }),
         },
         ModelInfo {
             id: "claude-fable-5-1",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 10.0,
+                output: 50.0,
+                cache_read: Some(0.25),
+                cache_write: Some(12.5),
+            }),
         },
         ModelInfo {
             id: "claude-fable-5-2",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 8.0,
+                output: 40.0,
+                cache_read: Some(0.2),
+                cache_write: Some(10.0),
+            }),
         },
         ModelInfo {
             id: "claude-haiku-4-5",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 5.0,
+                cache_read: Some(0.1),
+                cache_write: Some(1.25),
+            }),
         },
         ModelInfo {
             id: "claude-haiku-4-5-20251001",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 5.0,
+                cache_read: Some(0.1),
+                cache_write: Some(1.25),
+            }),
         },
         ModelInfo {
             id: "claude-haiku-5-5",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.1,
+                output: 0.5,
+                cache_read: Some(0.01),
+                cache_write: Some(0.125),
+            }),
         },
         ModelInfo {
             id: "claude-opus-4-6",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 25.0,
+                cache_read: Some(0.5),
+                cache_write: Some(6.25),
+            }),
         },
         ModelInfo {
             id: "claude-opus-4-7",
@@ -87,6 +129,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 25.0,
+                cache_read: Some(0.5),
+                cache_write: Some(6.25),
+            }),
         },
         ModelInfo {
             id: "claude-opus-4-8",
@@ -97,6 +145,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 25.0,
+                cache_read: Some(0.5),
+                cache_write: Some(6.25),
+            }),
         },
         ModelInfo {
             id: "claude-opus-5",
@@ -107,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 5.0,
+                output: 25.0,
+                cache_read: Some(0.5),
+                cache_write: Some(6.25),
+            }),
         },
         ModelInfo {
             id: "claude-opus-5-5",
@@ -117,6 +177,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 4.0,
+                output: 20.0,
+                cache_read: Some(0.2),
+                cache_write: Some(5.0),
+            }),
         },
         ModelInfo {
             id: "claude-sonnet-4-6",
@@ -127,6 +193,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 3.0,
+                output: 15.0,
+                cache_read: Some(0.3),
+                cache_write: Some(3.75),
+            }),
         },
         ModelInfo {
             id: "claude-sonnet-5",
@@ -137,6 +209,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.2),
+                cache_write: Some(2.5),
+            }),
         },
         ModelInfo {
             id: "claude-sonnet-5-5",
@@ -147,6 +225,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.1),
+                cache_write: Some(2.5),
+            }),
         },
     ],
     endpoints: &[

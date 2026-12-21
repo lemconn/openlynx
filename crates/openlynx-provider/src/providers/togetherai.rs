@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/togetherai.json. Run `make provider ID=togetherai` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "togetherai",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 1.2,
+                cache_read: Some(0.006),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-ai/DeepSeek-V4.1-Flash-1017",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 1.2,
+                cache_read: Some(0.006),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 2.4,
+                cache_read: Some(0.012),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-ai/DeepSeek-V4.1-Flash-1017-spot",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 0.8,
+                cache_read: Some(0.004),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-ai/DeepSeek-V4.1-Flash-1214",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.24,
+                output: 0.96,
+                cache_read: Some(0.0048),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-ai/DeepSeek-V4.1-Flash-1214-fast",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.48,
+                output: 1.92,
+                cache_read: Some(0.0096),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "deepseek-ai/DeepSeek-V4.1-Flash-1214-spot",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.06,
+                output: 0.24,
+                cache_read: Some(0.0012),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "elorian-labs/glimpse-1.0",
@@ -87,6 +129,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.6,
+                output: 3.0,
+                cache_read: Some(0.06),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "meta-models/Muse-Glimmer-30B",
@@ -97,6 +145,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.35,
+                output: 1.5,
+                cache_read: Some(0.04),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "meta-models/Muse-Spark-Open-816B-A42B",
@@ -107,6 +161,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.25,
+                output: 4.25,
+                cache_read: Some(0.15),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "MiniMaxAI/MiniMax-M3.1-Flash",
@@ -117,6 +177,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.6,
+                cache_read: Some(0.015),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "moonshotai/Kimi-K3",
@@ -127,6 +193,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 3.0,
+                output: 15.0,
+                cache_read: Some(0.3),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "moonshotai/Kimi-K3.1-Pro",
@@ -137,6 +209,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.0,
+                output: 10.0,
+                cache_read: Some(0.2),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "nvidia/NVIDIA-Nemotron-3.5-Super-VL",
@@ -147,6 +225,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.5,
+                cache_read: Some(0.02),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "Qwen/Qwen3.5-9B",
@@ -157,6 +241,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.17,
+                output: 0.25,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "ricursive-ai/Ripple-65B-Preview",
@@ -167,6 +257,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.2,
+                output: 0.6,
+                cache_read: Some(0.02),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "stepfun-ai/Step-5",
@@ -177,6 +273,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 1.0,
+                output: 2.7,
+                cache_read: Some(0.1),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "tencent/Hy4",
@@ -187,6 +289,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.834,
+                output: 2.501,
+                cache_read: Some(0.042),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "thinkingmachines/Inkling-2-Small",
@@ -197,6 +305,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.3,
+                output: 1.0,
+                cache_read: Some(0.03),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "zai-org/GLM-5.2",
@@ -207,6 +321,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.4,
+                output: 4.4,
+                cache_read: Some(0.26),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "zai-org/GLM-5.3",
@@ -217,6 +337,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 1.26,
+                output: 3.96,
+                cache_read: Some(0.234),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "zai-org/GLM-5.3-Flash",
@@ -227,6 +353,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.5,
+                cache_read: Some(0.03),
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[

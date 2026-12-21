@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  Cable, FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Plug, Settings2, Sun,
+  BarChart3, Cable, FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Plug, Settings2, Sun,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "@/shared/i18n";
@@ -18,6 +18,7 @@ import { ProvidersPage } from "@/modules/providers/providers-page";
 import { Logs } from "@/modules/logs/logs-page";
 import { SessionGate } from "./session-gate";
 import { Settings } from "@/modules/settings/settings-page";
+import { UsagePage } from "@/modules/usage/usage-page";
 import { useTheme, type ThemeMode } from "@/shared/theme";
 import { ToastProvider } from "@/ui/toast";
 import "@/styles/index.css";
@@ -120,6 +121,7 @@ function Workspace({
     "/models/providers": c.providers,
     "/mcps": "MCP",
     "/keys": c.keys,
+    "/usage": c.usageNav,
     "/logs": c.logs,
     "/settings": c.settings,
   };
@@ -168,7 +170,7 @@ function Workspace({
       const key = event.key.toLowerCase();
       if (gPending.current) {
         gPending.current = false;
-        const map: Record<string, string> = { o: "/", c: "/connect", m: "/models", p: "/mcps", k: "/keys", l: "/logs", s: "/settings" };
+        const map: Record<string, string> = { o: "/", c: "/connect", m: "/models", p: "/mcps", k: "/keys", u: "/usage", l: "/logs", s: "/settings" };
         if (map[key]) navigate(map[key]);
       } else if (key === "g") {
         gPending.current = true;
@@ -241,6 +243,9 @@ function Workspace({
         </div>
 
         <div className="nav-label">{c.activityGroup}</div>
+        <NavLink to="/usage" onClick={() => setMenuOpen(false)} title={`${c.usageNav} (G U)`}>
+          <BarChart3 /><span className="nav-text">{c.usageNav}</span>
+        </NavLink>
         <NavLink to="/logs" onClick={() => setMenuOpen(false)} title={`${c.logs} (G L)`}>
           <FileText /><span className="nav-text">{c.logs}</span>
         </NavLink>
@@ -327,6 +332,7 @@ function Workspace({
             <Route path="models/providers" element={<ProvidersPage c={c} />} />
             <Route path="mcps" element={<McpsPage c={c} />} />
             <Route path="keys" element={<KeysPage c={c} />} />
+            <Route path="usage" element={<UsagePage c={c} locale={locale} />} />
             <Route path="logs" element={<Logs c={c} locale={locale} />} />
             <Route
               path="settings"

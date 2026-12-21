@@ -15,7 +15,7 @@ use sqlx::{
 use std::{collections::BTreeMap, fs, io, path::Path, time::Duration};
 
 const APPLICATION_ID: i64 = 0x4f4c5958; // OLYX
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 const SCHEMA_V1: [&str; 8] = [
     "CREATE TABLE providers (id TEXT PRIMARY KEY, api_key TEXT NOT NULL, api_base TEXT, name TEXT, apis TEXT) STRICT",
     "CREATE TABLE models (id TEXT PRIMARY KEY, api_base TEXT, api_key TEXT, alias TEXT, type TEXT) STRICT",
@@ -59,7 +59,7 @@ const SCHEMA_V2: [&str; 8] = [
     SCHEMA_V1[6],
     SCHEMA_V1[7],
 ];
-const SCHEMA: [&str; 8] = [
+const SCHEMA_V3: [&str; 8] = [
     SCHEMA_V2[0],
     SCHEMA_V2[1],
     SCHEMA_V2[2],
@@ -76,6 +76,41 @@ const SCHEMA: [&str; 8] = [
     SCHEMA_V2[5],
     SCHEMA_V2[6],
     SCHEMA_V2[7],
+];
+const SCHEMA: [&str; 9] = [
+    SCHEMA_V3[0],
+    SCHEMA_V3[1],
+    SCHEMA_V3[2],
+    SCHEMA_V3[3],
+    "CREATE TABLE logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('model', 'mcp')),
+    timestamp_ms INTEGER NOT NULL, duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
+    status INTEGER NOT NULL CHECK (status BETWEEN 0 AND 65535), outcome TEXT NOT NULL,
+    model TEXT, protocol TEXT, usage_state TEXT,
+    input_tokens INTEGER CHECK (input_tokens >= 0), output_tokens INTEGER CHECK (output_tokens >= 0),
+    total_tokens INTEGER CHECK (total_tokens >= 0),
+    cache_read_tokens INTEGER CHECK (cache_read_tokens >= 0),
+    cache_write_tokens INTEGER CHECK (cache_write_tokens >= 0),
+    service TEXT, method TEXT, tool TEXT
+) STRICT",
+    SCHEMA_V3[5],
+    "CREATE TABLE usage_hourly (
+    hour_ms INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('model', 'mcp')),
+    model TEXT NOT NULL,
+    requests INTEGER NOT NULL CHECK (requests >= 0),
+    succeeded INTEGER NOT NULL CHECK (succeeded >= 0),
+    requests_with_usage INTEGER NOT NULL CHECK (requests_with_usage >= 0),
+    input_tokens INTEGER NOT NULL CHECK (input_tokens >= 0),
+    output_tokens INTEGER NOT NULL CHECK (output_tokens >= 0),
+    total_tokens INTEGER NOT NULL CHECK (total_tokens >= 0),
+    cache_read_tokens INTEGER NOT NULL CHECK (cache_read_tokens >= 0),
+    cache_write_tokens INTEGER NOT NULL CHECK (cache_write_tokens >= 0),
+    PRIMARY KEY (hour_ms, kind, model)
+) STRICT",
+    SCHEMA_V3[6],
+    SCHEMA_V3[7],
 ];
 
 pub struct Store {
@@ -297,7 +332,7 @@ fn private_metadata(path: &Path) -> io::Result<fs::Metadata> {
 async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error> {
     // Full replacement must never discard an unknown column or rely on a missing constraint.
     let query = sqlx::query_as(
-        "SELECT application_id, user_version, objects, matched_v1, matched_v2, matched_v3
+        "SELECT application_id, user_version, objects, matched_v1, matched_v2, matched_v3, matched_v4
          FROM pragma_application_id(), pragma_user_version(), (
             SELECT count(*) AS objects,
                 count(*) FILTER (
@@ -311,32 +346,42 @@ async fn inspect_schema(db: &mut SqliteConnection) -> Result<Option<i64>, Error>
                 count(*) FILTER (
                     WHERE (type = 'table' AND sql IN (?17, ?18, ?19, ?20, ?21, ?22))
                        OR (type = 'index' AND sql IN (?23, ?24))
-                ) AS matched_v3
+                ) AS matched_v3,
+                count(*) FILTER (
+                    WHERE (type = 'table' AND sql IN (?25, ?26, ?27, ?28, ?29, ?30, ?31))
+                       OR (type = 'index' AND sql IN (?32, ?33))
+                ) AS matched_v4
             FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'
          )",
     );
-    let identity: (i64, i64, i64, i64, i64, i64) = SCHEMA_V1
+    let identity: (i64, i64, i64, i64, i64, i64, i64) = SCHEMA_V1
         .iter()
         .chain(SCHEMA_V2.iter())
+        .chain(SCHEMA_V3.iter())
         .chain(SCHEMA.iter())
         .fold(query, |query, ddl| query.bind(*ddl))
         .fetch_one(db)
         .await
         .map_err(|_| Error::Schema)?;
     match identity {
-        (0, 0, 0, 0, 0, 0) => Ok(None),
-        (APPLICATION_ID, 1, objects, matched_v1, _, _)
+        (0, 0, 0, 0, 0, 0, 0) => Ok(None),
+        (APPLICATION_ID, 1, objects, matched_v1, _, _, _)
             if objects == SCHEMA_V1.len() as i64 && matched_v1 == objects =>
         {
             Ok(Some(1))
         }
-        (APPLICATION_ID, 2, objects, _, matched_v2, _)
+        (APPLICATION_ID, 2, objects, _, matched_v2, _, _)
             if objects == SCHEMA_V2.len() as i64 && matched_v2 == objects =>
         {
             Ok(Some(2))
         }
-        (APPLICATION_ID, VERSION, objects, _, _, matched_v3)
-            if objects == SCHEMA.len() as i64 && matched_v3 == objects =>
+        (APPLICATION_ID, 3, objects, _, _, matched_v3, _)
+            if objects == SCHEMA_V3.len() as i64 && matched_v3 == objects =>
+        {
+            Ok(Some(3))
+        }
+        (APPLICATION_ID, VERSION, objects, _, _, _, matched_v4)
+            if objects == SCHEMA.len() as i64 && matched_v4 == objects =>
         {
             Ok(Some(VERSION))
         }
@@ -395,7 +440,7 @@ async fn upgrade_logs_to_v3(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Erro
         "DROP INDEX logs_timestamp",
         "DROP INDEX logs_kind_id",
         "ALTER TABLE logs RENAME TO logs_old",
-        SCHEMA[4],
+        SCHEMA_V3[4],
         "INSERT INTO logs (
             id, kind, timestamp_ms, duration_ms, status, outcome,
             model, protocol, usage_state, input_tokens, output_tokens, total_tokens,
@@ -433,7 +478,98 @@ async fn upgrade_logs_to_v3(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Erro
         }
     }
 
-    for sql in [SCHEMA[6], SCHEMA[7]] {
+    for sql in [SCHEMA_V3[6], SCHEMA_V3[7]] {
+        sqlx::query(sql)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+    }
+    Ok(())
+}
+
+async fn upgrade_to_v4(tx: &mut Transaction<'_, Sqlite>) -> Result<(), Error> {
+    let has_sequence: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'sqlite_sequence'",
+    )
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(|_| Error::Schema)?;
+    let old_seq: Option<i64> = if has_sequence > 0 {
+        sqlx::query_scalar("SELECT seq FROM sqlite_sequence WHERE name = 'logs'")
+            .fetch_optional(&mut **tx)
+            .await
+            .map_err(|_| Error::Schema)?
+    } else {
+        None
+    };
+
+    for sql in [
+        "DROP INDEX logs_timestamp",
+        "DROP INDEX logs_kind_id",
+        "ALTER TABLE logs RENAME TO logs_old",
+        SCHEMA[4],
+        "INSERT INTO logs (
+            id, kind, timestamp_ms, duration_ms, status, outcome,
+            model, protocol, usage_state,
+            input_tokens, output_tokens, total_tokens,
+            cache_read_tokens, cache_write_tokens,
+            service, method, tool
+        )
+        SELECT
+            id, kind, timestamp_ms, duration_ms, status, outcome,
+            model, protocol, usage_state,
+            input_tokens, output_tokens, total_tokens,
+            NULL, NULL,
+            service, method, tool
+        FROM logs_old
+        ORDER BY id",
+        "DROP TABLE logs_old",
+    ] {
+        sqlx::query(sql)
+            .execute(&mut **tx)
+            .await
+            .map_err(|_| Error::Storage)?;
+    }
+
+    if let Some(seq) = old_seq {
+        let updated =
+            sqlx::query("UPDATE sqlite_sequence SET seq = MAX(seq, ?) WHERE name = 'logs'")
+                .bind(seq)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+        if updated.rows_affected() == 0 {
+            sqlx::query("INSERT INTO sqlite_sequence (name, seq) VALUES ('logs', ?)")
+                .bind(seq)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| Error::Storage)?;
+        }
+    }
+
+    for sql in [
+        SCHEMA[6],
+        "INSERT INTO usage_hourly (
+            hour_ms, kind, model, requests, succeeded, requests_with_usage,
+            input_tokens, output_tokens, total_tokens, cache_read_tokens, cache_write_tokens
+        )
+        SELECT
+            (timestamp_ms - ((timestamp_ms % 3600000 + 3600000) % 3600000)) AS hour_ms,
+            kind,
+            COALESCE(CASE kind WHEN 'model' THEN model ELSE service END, ''),
+            count(*),
+            count(*) FILTER (WHERE outcome = 'complete'),
+            count(total_tokens),
+            COALESCE(sum(input_tokens), 0),
+            COALESCE(sum(output_tokens), 0),
+            COALESCE(sum(total_tokens), 0),
+            COALESCE(sum(cache_read_tokens), 0),
+            COALESCE(sum(cache_write_tokens), 0)
+        FROM logs
+        GROUP BY 1, 2, 3",
+        SCHEMA[7],
+        SCHEMA[8],
+    ] {
         sqlx::query(sql)
             .execute(&mut **tx)
             .await
@@ -489,12 +625,20 @@ async fn initialize(
             check_size_budget(&mut tx, false).await?;
             upgrade_mcps_v1_to_v2(&mut tx).await?;
             upgrade_logs_to_v3(&mut tx).await?;
+            upgrade_to_v4(&mut tx).await?;
             finalize_upgrade(&mut tx).await?;
         }
         Some(2) => {
             password::read(&mut tx).await?;
             check_size_budget(&mut tx, true).await?;
             upgrade_logs_to_v3(&mut tx).await?;
+            upgrade_to_v4(&mut tx).await?;
+            finalize_upgrade(&mut tx).await?;
+        }
+        Some(3) => {
+            password::read(&mut tx).await?;
+            check_size_budget(&mut tx, true).await?;
+            upgrade_to_v4(&mut tx).await?;
             finalize_upgrade(&mut tx).await?;
         }
         Some(VERSION) => {

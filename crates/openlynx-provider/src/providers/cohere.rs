@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/cohere.json. Run `make provider ID=cohere` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "cohere",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.5,
+                output: 1.5,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "c4ai-aya-vision-32b",
@@ -27,6 +33,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: None,
         },
         ModelInfo {
             id: "command-a-03-2025",
@@ -37,6 +44,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 10.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-a-plus-05-2026",
@@ -47,6 +60,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-a-reasoning-08-2025",
@@ -57,6 +76,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 10.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-a-translate-08-2025",
@@ -67,6 +92,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 10.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-a-vision-07-2025",
@@ -77,6 +108,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 10.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-r-08-2024",
@@ -87,6 +124,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.15,
+                output: 0.6,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-r-plus-08-2024",
@@ -97,6 +140,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 2.5,
+                output: 10.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-r7b-12-2024",
@@ -107,6 +156,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0375,
+                output: 0.15,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "command-r7b-arabic-02-2025",
@@ -117,6 +172,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0375,
+                output: 0.15,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "embed-english-light-v3.0",
@@ -127,6 +188,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: None,
         },
         ModelInfo {
             id: "embed-english-v3.0",
@@ -137,6 +199,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: None,
         },
         ModelInfo {
             id: "embed-multilingual-light-v3.0",
@@ -147,6 +210,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: None,
         },
         ModelInfo {
             id: "embed-multilingual-v3.0",
@@ -157,6 +221,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: None,
         },
         ModelInfo {
             id: "embed-v4.0",
@@ -167,6 +232,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: None,
         },
         ModelInfo {
             id: "embed-v5.0-fast",
@@ -177,6 +243,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.08,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "embed-v5.0-pro",
@@ -187,6 +259,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.12,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "north-mini-code-1-0",
@@ -197,6 +275,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "north-mini-code-1.0",
@@ -207,6 +291,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "north-small-translate-09-2026",
@@ -217,6 +307,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "north-small-translate-1.0",
@@ -227,6 +323,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "tiny-aya-earth",
@@ -237,6 +339,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: None,
         },
         ModelInfo {
             id: "tiny-aya-fire",
@@ -247,6 +350,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: None,
         },
         ModelInfo {
             id: "tiny-aya-global",
@@ -257,6 +361,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: None,
         },
         ModelInfo {
             id: "tiny-aya-water",
@@ -267,6 +372,7 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: true,
             vision: false,
+            cost: None,
         },
     ],
     endpoints: &[

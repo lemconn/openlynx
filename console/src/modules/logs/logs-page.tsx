@@ -49,6 +49,8 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
     [c.protocol, protocol(log)],
     [c.usage, log.usage_state],
     [c.input, count(log.input_tokens, locale)],
+    ...(log.cache_read_tokens ? [[c.cacheRead, count(log.cache_read_tokens, locale)] as [string, string]] : []),
+    ...(log.cache_write_tokens ? [[c.cacheWrite, count(log.cache_write_tokens, locale)] as [string, string]] : []),
     [c.output, count(log.output_tokens, locale)],
     [c.total, count(log.total_tokens, locale)],
   ];

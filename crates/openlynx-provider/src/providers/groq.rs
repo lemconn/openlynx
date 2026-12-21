@@ -1,5 +1,5 @@
 // Generated from models.dev experimental/v2.0/providers/groq.json. Run `make provider ID=groq` to refresh.
-use crate::{Api, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "groq",
@@ -17,6 +17,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.0,
+                output: 0.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "meta-llama/llama-prompt-guard-2-22m",
@@ -27,6 +33,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.03,
+                output: 0.03,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "meta-llama/llama-prompt-guard-2-86m",
@@ -37,6 +49,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: false,
             tools: false,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.04,
+                output: 0.04,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "openai/gpt-oss-120b",
@@ -47,6 +65,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.33,
+                output: 0.71,
+                cache_read: Some(0.17),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "openai/gpt-oss-20b",
@@ -57,6 +81,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.17,
+                output: 0.36,
+                cache_read: Some(0.09),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "openai/gpt-oss-safeguard-20b",
@@ -67,6 +97,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: false,
+            cost: Some(ModelCost {
+                input: 0.17,
+                output: 0.36,
+                cache_read: Some(0.09),
+                cache_write: None,
+            }),
         },
         ModelInfo {
             id: "qwen/qwen3.8-27b",
@@ -77,6 +113,12 @@ pub const PROVIDER: Provider = Provider {
             reasoning: true,
             tools: true,
             vision: true,
+            cost: Some(ModelCost {
+                input: 0.8,
+                output: 4.0,
+                cache_read: None,
+                cache_write: None,
+            }),
         },
     ],
     endpoints: &[
