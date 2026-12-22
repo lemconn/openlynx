@@ -11,7 +11,7 @@ function readInitialTheme(): ThemeMode {
   } catch {
     /* Private windows can disable storage. */
   }
-  return "system";
+  return "dark";
 }
 
 function readSystemTheme(): "dark" | "light" {
