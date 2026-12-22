@@ -238,6 +238,8 @@ async function configureLlm(page: Page, port: number, upstream: string) {
 async function verifyLaunchNavigation(page: Page, origin: string) {
   const version = execFileSync(binary, ["--version"], { encoding: "utf8", timeout: 15_000 }).trim().split(/\s+/)[1];
   await expect(page.locator(".brand-badge")).toHaveText("v" + version);
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
   await expect(page.getByRole("navigation", { name: "Navigation" }).getByRole("link")).toHaveText([
     "Overview", "Connect", "Models", "MCP", "Keys", "Usage", "Logs", "Settings",
   ]);
