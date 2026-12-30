@@ -41,13 +41,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-gnu, asset: openlynx-linux-x86_64 }
-          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl, asset: openlynx-linux-x86_64-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, asset: openlynx-linux-aarch64 }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: openlynx-linux-aarch64-musl }
-          - { os: macos-15-intel, target: x86_64-apple-darwin, asset: openlynx-macos-x86_64 }
-          - { os: macos-latest, target: aarch64-apple-darwin, asset: openlynx-macos-aarch64 }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: openlynx-windows-x86_64.exe }
+          - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl, asset: openlynx-linux-amd64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: openlynx-linux-arm64 }
+          - { os: macos-15, target: x86_64-apple-darwin, asset: openlynx-macos-amd64 }
+          - { os: macos-15, target: aarch64-apple-darwin, asset: openlynx-macos-arm64 }
+          - { os: windows-2025, target: x86_64-pc-windows-msvc, asset: openlynx-windows-amd64.exe }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc, asset: openlynx-windows-arm64.exe }
     env:
       RUST_TARGET: ${{ matrix.target }}
@@ -57,6 +55,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
       - uses: actions/download-artifact@v4
         with:
           name: console-dist
@@ -86,10 +87,16 @@ jobs:
             program_headers=$(readelf --program-headers "dist/$ASSET")
             [[ "$program_headers" != *INTERP* ]]
           fi
-          version=$("dist/$ASSET" --version)
-          echo "$version"
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$version" == "openlynx ${GITHUB_REF_NAME#v} ("*")" ]]
+          if [[ "$RUST_TARGET" == x86_64-apple-darwin && "$(uname -m)" != x86_64 ]]; then
+            archs=$(lipo -archs "dist/$ASSET")
+            echo "Cross-compiled Mach-O archs: $archs"
+            [[ "$archs" == "x86_64" ]]
+          else
+            version=$("dist/$ASSET" --version)
+            echo "$version"
+            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+              [[ "$version" == "openlynx ${GITHUB_REF_NAME#v} ("*")" ]]
+            fi
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -97,14 +104,14 @@ jobs:
           path: dist/${{ matrix.asset }}
           if-no-files-found: error
       - name: Build the Unix acceptance test driver
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: matrix.target == 'x86_64-unknown-linux-musl'
         run: |
           cargo test --locked --release --target "$RUST_TARGET" -p openlynx --test cli_unix \
             --no-run --message-format=json-render-diagnostics > "$RUNNER_TEMP/test-build.jsonl"
           driver=$(jq -ser 'map(select(.target.name == "cli_unix" and .executable)) | last.executable' "$RUNNER_TEMP/test-build.jsonl")
           cp "$driver" "$RUNNER_TEMP/cli_unix"
       - uses: actions/upload-artifact@v4
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        if: matrix.target == 'x86_64-unknown-linux-musl'
         with:
           name: unix-acceptance-driver
           path: ${{ runner.temp }}/cli_unix
@@ -130,15 +137,12 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 11
-      - name: Exercise the packaged GNU and musl Linux binaries and embedded console
+      - name: Exercise the packaged Linux binary and embedded console
         run: |
           make acceptance-deps
           pnpm -C tests/acceptance exec playwright install --with-deps --only-shell chromium
-          chmod +x "$RUNNER_TEMP/acceptance/cli_unix"
-          for binary in dist/openlynx-linux-x86_64 dist/openlynx-linux-x86_64-musl; do
-            chmod +x "$binary"
-            make smoke OPENLYNX_BINARY="$PWD/$binary" UNIX_CLI_TEST="$RUNNER_TEMP/acceptance/cli_unix"
-          done
+          chmod +x "$RUNNER_TEMP/acceptance/cli_unix" dist/openlynx-linux-amd64
+          make smoke OPENLYNX_BINARY="$PWD/dist/openlynx-linux-amd64" UNIX_CLI_TEST="$RUNNER_TEMP/acceptance/cli_unix"
       - name: Hash every release binary
         working-directory: dist
         run: sha256sum openlynx-* > SHA256SUMS.txt

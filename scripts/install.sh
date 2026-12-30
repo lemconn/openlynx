@@ -19,13 +19,13 @@ case "${1:-}" in
 esac
 
 case "$(uname -m)" in
-    x86_64|amd64) arch=x86_64 ;;
-    aarch64|arm64) arch=aarch64 ;;
+    x86_64|amd64) arch=amd64 ;;
+    aarch64|arm64) arch=arm64 ;;
     *) fail "Unsupported architecture: $(uname -m)" ;;
 esac
 case "$(uname -s)" in
-    # The static Linux build also runs on distributions older than the build host.
-    Linux) asset="openlynx-linux-$arch-musl" ;;
+    # Linux release binaries are statically linked with musl.
+    Linux) asset="openlynx-linux-$arch" ;;
     Darwin) asset="openlynx-macos-$arch" ;;
     *) fail "Use install.sh on Linux or macOS, or install.ps1 on Windows." ;;
 esac
