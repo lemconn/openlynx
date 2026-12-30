@@ -13,6 +13,10 @@ export interface RequestLog {
   total_tokens: number | null;
   cache_read_tokens?: number | null;
   cache_write_tokens?: number | null;
+  upstream_protocol?: string | null;
+  upstream_status?: number | null;
+  error_code?: string | null;
+  error_detail?: string | null;
 }
 
 interface Summary {

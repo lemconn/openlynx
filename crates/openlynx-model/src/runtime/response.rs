@@ -49,7 +49,10 @@ impl Runtime {
                         .is_some_and(|v| v.trim().eq_ignore_ascii_case("text/event-stream"))
                 });
             if !is_sse {
-                return Err(Failure::upstream());
+                return Err(Failure::upstream().with_detail(format!(
+                    "Upstream streaming response is not text/event-stream ({})",
+                    provider.api.as_str()
+                )));
             }
             let mut state = StreamState::new(
                 response,
@@ -70,7 +73,9 @@ impl Runtime {
                 )?);
             }
             // Validate one complete frame before handing the response to HTTP. This is not a flush acknowledgement.
-            let first = state.next_frame().await?.ok_or_else(Failure::upstream)?;
+            let first = state.next_frame().await?.ok_or_else(|| {
+                Failure::upstream().with_detail("Upstream stream ended before emitting any frame")
+            })?;
             let health = health.take();
             let output = futures::stream::once(async { Ok::<_, Failure>(first) }).chain(
                 futures::stream::try_unfold((state, health), |(mut state, health)| async move {
@@ -119,7 +124,10 @@ impl Runtime {
                 error = %err,
                 "Failed to parse upstream JSON response"
             );
-            Failure::upstream()
+            Failure::upstream().with_detail(format!(
+                "Upstream JSON parse failed ({}): {err}",
+                provider.api.as_str()
+            ))
         })?;
         if native {
             if endpoint.api == crate::config::Api::EmbedContent {
@@ -167,12 +175,17 @@ impl Runtime {
                                 error = %err,
                                 "Failed to decode upstream chat response"
                             );
-                            Failure::upstream()
+                            Failure::upstream().with_detail(format!(
+                                "Upstream {} decode failed: {err}",
+                                provider.api.as_str()
+                            ))
                         })?;
                 if let Some(attempt) = attempt.as_mut()
                     && let Some(usage) = response.usage.as_ref()
                 {
-                    attempt.observe(usage).map_err(|_| Failure::upstream())?;
+                    attempt.observe(usage).map_err(|err| {
+                        Failure::upstream().with_detail(format!("Invalid upstream usage: {err}"))
+                    })?;
                 }
                 if let Some(mut attempt) = attempt.take() {
                     attempt.complete();
@@ -196,12 +209,15 @@ impl Runtime {
                                 error = %err,
                                 "Failed to decode upstream embedding response"
                             );
-                            Failure::upstream()
+                            Failure::upstream().with_detail(format!(
+                                "Upstream {} decode failed: {err}",
+                                provider.api.as_str()
+                            ))
                         })?;
                 if let Some(attempt) = attempt.as_mut() {
-                    attempt
-                        .observe_embedding(&response.usage)
-                        .map_err(|_| Failure::upstream())?;
+                    attempt.observe_embedding(&response.usage).map_err(|err| {
+                        Failure::upstream().with_detail(format!("Invalid upstream usage: {err}"))
+                    })?;
                 }
                 if let Some(mut attempt) = attempt.take() {
                     attempt.complete();
@@ -229,12 +245,17 @@ impl Runtime {
                                 error = %err,
                                 "Failed to decode upstream decision response"
                             );
-                            Failure::upstream()
+                            Failure::upstream().with_detail(format!(
+                                "Upstream {} decode failed: {err}",
+                                provider.api.as_str()
+                            ))
                         })?;
                 if let Some(attempt) = attempt.as_mut()
                     && let Some(usage) = response.usage.as_ref()
                 {
-                    attempt.observe(usage).map_err(|_| Failure::upstream())?;
+                    attempt.observe(usage).map_err(|err| {
+                        Failure::upstream().with_detail(format!("Invalid upstream usage: {err}"))
+                    })?;
                 }
                 if let Some(mut attempt) = attempt.take() {
                     attempt.complete();
@@ -251,7 +272,10 @@ impl Runtime {
                 error = %err,
                 "Failed to encode downstream response"
             );
-            Failure::upstream()
+            Failure::upstream().with_detail(format!(
+                "Downstream {} encode failed: {err}",
+                endpoint.api.as_str()
+            ))
         })?;
         Ok(json_response(StatusCode::OK, payload))
     }

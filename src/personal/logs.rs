@@ -28,13 +28,15 @@ impl Recorder {
     }
 
     pub(crate) fn unavailable(&self, path: &str) {
-        let record = if crate::gateway::is_mcp_path(path) {
+        let mut record = if crate::gateway::is_mcp_path(path) {
             entry(LogKind::Mcp, 0, 503, "error")
         } else {
             let mut record = entry(LogKind::Model, 0, 503, "error");
             record.usage_state = Some("not_attempted".into());
             record
         };
+        record.error_code = Some("gateway_unavailable".into());
+        record.error_detail = Some("Gateway runtime is not ready".into());
         self.0.record(record);
     }
 }
@@ -60,6 +62,10 @@ fn entry(kind: LogKind, duration_ms: u64, status: u16, outcome: &str) -> LogEntr
         service: None,
         method: None,
         tool: None,
+        upstream_protocol: None,
+        upstream_status: None,
+        error_code: None,
+        error_detail: None,
     }
 }
 
@@ -67,6 +73,10 @@ fn model_entry(log: openlynx_model::observation::RequestLog) -> LogEntry {
     let mut row = entry(LogKind::Model, log.duration_ms, log.status, log.outcome);
     row.model = log.model;
     row.protocol = Some(log.protocol.to_owned());
+    row.upstream_protocol = log.upstream_protocol.map(str::to_owned);
+    row.upstream_status = log.upstream_status;
+    row.error_code = log.error_code.map(str::to_owned);
+    row.error_detail = log.error_detail;
     let tokens = [
         log.input_tokens,
         log.output_tokens,
@@ -153,8 +163,12 @@ mod tests {
         unknown_cb(openlynx_model::observation::RequestLog {
             model: None,
             protocol: "unknown",
+            upstream_protocol: None,
             outcome: "error",
             status: 404,
+            upstream_status: None,
+            error_code: None,
+            error_detail: None,
             duration_ms: 0,
             usage_state: "not_attempted",
             input_tokens: None,
@@ -173,8 +187,12 @@ mod tests {
         messages_cb(openlynx_model::observation::RequestLog {
             model: None,
             protocol: "messages",
+            upstream_protocol: None,
             outcome: "error",
             status: 401,
+            upstream_status: None,
+            error_code: Some("authentication_error"),
+            error_detail: Some("A valid Bearer API key is required".into()),
             duration_ms: 1,
             usage_state: "not_attempted",
             input_tokens: None,

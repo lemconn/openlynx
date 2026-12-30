@@ -64,10 +64,13 @@ impl StreamState {
     }
     pub(super) async fn next_frame(&mut self) -> Result<Option<String>, Failure> {
         let result = self.next_frame_inner().await;
-        if result.is_err()
+        if let Err(failure) = &result
             && let Some(attempt) = self.attempt.as_mut()
         {
-            attempt.fail("protocol_error");
+            attempt.fail_with(
+                "protocol_error",
+                failure.detail.as_deref().unwrap_or(failure.message),
+            );
         }
         result
     }
@@ -79,7 +82,9 @@ impl StreamState {
                     && let ChatEvent::Chunk(chunk) = &event
                     && let Some(usage) = chunk.usage.as_ref()
                 {
-                    attempt.observe(usage).map_err(|_| Failure::upstream())?;
+                    attempt.observe(usage).map_err(|err| {
+                        Failure::upstream().with_detail(format!("Invalid upstream usage: {err}"))
+                    })?;
                 }
                 self.done = event.is_done();
                 if self.done
@@ -95,10 +100,14 @@ impl StreamState {
                         error = %err,
                         "Failed to encode downstream stream event"
                     );
-                    Failure::upstream()
+                    Failure::upstream().with_detail(format!(
+                        "Downstream {} stream encode failed: {err}",
+                        self.downstream_api
+                    ))
                 })?;
                 if output.len() > self.max_bytes {
-                    return Err(Failure::upstream());
+                    return Err(Failure::upstream()
+                        .with_detail("Downstream stream frame exceeds max_frame_bytes"));
                 }
                 if !output.is_empty() {
                     return Ok(Some(output));
@@ -117,7 +126,10 @@ impl StreamState {
                     if let Some(attempt) = self.attempt.as_mut()
                         && let Some(usage) = &frame.usage
                     {
-                        attempt.observe(usage).map_err(|_| Failure::upstream())?;
+                        attempt.observe(usage).map_err(|err| {
+                            Failure::upstream()
+                                .with_detail(format!("Invalid upstream usage: {err}"))
+                        })?;
                     }
                     self.done = frame.done;
                     if self.done
@@ -139,7 +151,10 @@ impl StreamState {
                             error = %err,
                             "Failed to decode upstream stream event"
                         );
-                        Failure::upstream()
+                        Failure::upstream().with_detail(format!(
+                            "Upstream {} stream decode failed: {err}",
+                            self.upstream_api
+                        ))
                     })?);
                 continue;
             }
@@ -160,10 +175,14 @@ impl StreamState {
                         error = %err,
                         "Failed to finalize upstream stream"
                     );
-                    Failure::upstream()
+                    Failure::upstream().with_detail(format!(
+                        "Upstream {} stream ended abnormally: {err}",
+                        self.upstream_api
+                    ))
                 })?);
                 if self.canonical.is_empty() {
-                    return Err(Failure::upstream());
+                    return Err(Failure::upstream()
+                        .with_detail("Upstream stream ended without a terminal event"));
                 }
                 continue;
             }
@@ -177,7 +196,7 @@ impl StreamState {
                         error = %err,
                         "Failed to frame upstream SSE bytes"
                     );
-                    Failure::upstream()
+                    Failure::upstream().with_detail(format!("Upstream SSE framing failed: {err}"))
                 })?);
                 continue;
             }
@@ -185,9 +204,9 @@ impl StreamState {
                 Some(Ok(bytes)) => self.pending = bytes,
                 Some(Err(_)) => {
                     if let Some(attempt) = self.attempt.as_mut() {
-                        attempt.fail("transport_error");
+                        attempt.fail_with("transport_error", "Upstream stream transport error");
                     }
-                    return Err(Failure::upstream());
+                    return Err(Failure::upstream().with_detail("Upstream stream transport error"));
                 }
                 None => {
                     self.eof = true;
@@ -200,6 +219,7 @@ impl StreamState {
                             "Failed to finalize upstream SSE framing"
                         );
                         Failure::upstream()
+                            .with_detail(format!("Upstream SSE framing incomplete: {err}"))
                     })?);
                 }
             }

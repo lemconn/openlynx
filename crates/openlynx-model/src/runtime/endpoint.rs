@@ -182,6 +182,7 @@ impl Endpoint {
                 "Failed to decode inference request"
             );
             Failure::invalid("Invalid or unsupported request")
+                .with_detail(format!("Request decode failed: {err}"))
         })
     }
 }
@@ -237,7 +238,9 @@ pub(super) fn validate_query(uri: &Uri, api: Option<Api>, streaming: bool) -> Re
         let mut beta = false;
         for (key, value) in url.query_pairs() {
             if key == "key" || key == "api_key" || key == "access_token" {
-                return Err(Failure::unauthorized());
+                return Err(Failure::unauthorized().with_detail(format!(
+                    "Credentials are not accepted in query parameter: {key}"
+                )));
             }
             if api == Some(Api::GenerateContent)
                 && streaming
@@ -258,7 +261,8 @@ pub(super) fn validate_query(uri: &Uri, api: Option<Api>, streaming: bool) -> Re
                 key = %key,
                 "Rejected unsupported query parameter"
             );
-            return Err(Failure::invalid("Unsupported query parameter"));
+            return Err(Failure::invalid("Unsupported query parameter")
+                .with_detail(format!("Unsupported query parameter: {key}")));
         }
     }
     Ok(())

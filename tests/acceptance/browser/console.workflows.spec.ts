@@ -369,13 +369,27 @@ async function verifyRequestHistory(page: Page, port: number, origin: string, up
   await model.click();
   const detail = page.getByRole("dialog");
   await expect(detail).toContainText(PUBLIC_MODEL);
+  await expect(detail.locator("dl div").filter({ hasText: "Upstream protocol" }).locator("dd")).toHaveText("Chat Completions");
+  await expect(detail.locator("dl div").filter({ hasText: "Upstream status" }).locator("dd")).toHaveText("200");
   await expect(detail.getByText("6", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
+
+  // Trigger a 400 request with an unsupported query parameter and verify diagnostics in Logs.
+  const badQuery = await request(port, "POST", "/v1/chat/completions?unexpected=1", {
+    model: PUBLIC_MODEL, messages: [{ role: "user", content: "bad" }],
+  }, { key, expect: 400 });
+  expect(badQuery.error.message).toBe("Unsupported query parameter");
+
   await page.getByRole("link", { name: "View logs" }).click();
   await page.goto(origin + "/console/logs?kind=mcp");
   await expect(model).toBeVisible();
   await expect(page.getByRole("main")).not.toContainText("MCP");
   await expect(page.getByRole("button", { name: "files", exact: true })).toHaveCount(0);
+
+  await page.locator("tbody tr").first().getByRole("button").click();
+  await expect(detail.locator(".log-diagnostic")).toContainText("Unsupported query parameter: unexpected");
+  await expect(detail.locator("dl div").filter({ hasText: "Error code" }).locator("dd")).toHaveText("invalid_request_error");
+  await page.keyboard.press("Escape");
 
   // Cross the real cursor boundary and distinguish absent usage from a reported zero.
   for (let i = 0; i < 51; i++) await chat(i === 50 ? "zero-usage-fixture" : "usage-omitted");
@@ -396,7 +410,7 @@ async function verifyRequestHistory(page: Page, port: number, origin: string, up
   await expect(usageStateField).toHaveText("Not reported");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Load older requests" }).click();
-  await expect(rows).toHaveCount(52);
+  await expect(rows).toHaveCount(53);
   await rows.last().getByRole("button").click();
   await expect(tokens).toHaveText("6");
   await page.keyboard.press("Escape");
