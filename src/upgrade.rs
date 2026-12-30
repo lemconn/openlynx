@@ -9,15 +9,16 @@ use sha2::{Digest, Sha256};
 use std::{
     fmt,
     fs::{self, File, OpenOptions},
-    io::{self, Write},
+    io::{self, IsTerminal, Write},
     path::{Path, PathBuf},
     process::Command,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 const DEFAULT_RELEASE_BASE_URL: &str = "https://github.com/lemconn/openlynx/releases";
 const CHECKSUM_MANIFEST: &str = "SHA256SUMS.txt";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 #[derive(Args, Clone, Debug, Default)]
 pub(crate) struct Options {
@@ -62,6 +63,133 @@ impl Drop for StageGuard {
     }
 }
 
+struct Reporter<W: Write> {
+    writer: W,
+    interactive: bool,
+    in_progress_line: bool,
+    last_progress: Option<Instant>,
+}
+
+impl Reporter<io::Stdout> {
+    fn stdout() -> Self {
+        Self {
+            writer: io::stdout(),
+            interactive: io::stdout().is_terminal(),
+            in_progress_line: false,
+            last_progress: None,
+        }
+    }
+}
+
+impl<W: Write> Reporter<W> {
+    #[cfg(test)]
+    fn new(writer: W, interactive: bool) -> Self {
+        Self {
+            writer,
+            interactive,
+            in_progress_line: false,
+            last_progress: None,
+        }
+    }
+
+    fn clear_progress_line(&mut self) {
+        if self.in_progress_line {
+            let _ = self.writer.write_all(b"\r\x1b[2K");
+            self.in_progress_line = false;
+        }
+    }
+
+    fn finish_progress_line(&mut self) {
+        if self.in_progress_line {
+            let _ = self.writer.write_all(b"\n");
+            let _ = self.writer.flush();
+            self.in_progress_line = false;
+        }
+    }
+
+    fn line(&mut self, msg: impl fmt::Display) {
+        self.clear_progress_line();
+        let _ = writeln!(self.writer, "{msg}");
+        let _ = self.writer.flush();
+    }
+
+    fn ok(&mut self, msg: impl fmt::Display) {
+        self.clear_progress_line();
+        let _ = writeln!(self.writer, "✓ {msg}");
+        let _ = self.writer.flush();
+    }
+
+    fn start_download(&mut self, asset: &str) {
+        self.last_progress = None;
+        if self.interactive {
+            let _ = write!(self.writer, "Downloading {asset}...");
+            let _ = self.writer.flush();
+            self.in_progress_line = true;
+        } else {
+            self.line(format_args!("Downloading {asset}..."));
+        }
+    }
+
+    fn update_download(&mut self, asset: &str, downloaded: u64, total: Option<u64>) {
+        if !self.interactive {
+            return;
+        }
+        let now = Instant::now();
+        let done = total == Some(downloaded);
+        if !done
+            && self
+                .last_progress
+                .is_some_and(|prev| now.duration_since(prev) < PROGRESS_INTERVAL)
+        {
+            return;
+        }
+        self.last_progress = Some(now);
+        match total.filter(|&size| size > 0) {
+            Some(total_bytes) => {
+                let pct = ((downloaded as u128 * 100) / total_bytes as u128).min(100);
+                let _ = write!(
+                    self.writer,
+                    "\r\x1b[2KDownloading {asset}... {pct}% ({} / {})",
+                    format_bytes(downloaded),
+                    format_bytes(total_bytes)
+                );
+            }
+            None => {
+                let _ = write!(
+                    self.writer,
+                    "\r\x1b[2KDownloading {asset}... {}",
+                    format_bytes(downloaded)
+                );
+            }
+        }
+        let _ = self.writer.flush();
+        self.in_progress_line = true;
+    }
+
+    fn finish_download(&mut self, asset: &str, total_bytes: u64) {
+        self.ok(format_args!(
+            "Downloaded {asset} ({}).",
+            format_bytes(total_bytes)
+        ));
+    }
+}
+
+impl<W: Write> Drop for Reporter<W> {
+    fn drop(&mut self) {
+        self.finish_progress_line();
+    }
+}
+
+fn format_bytes(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
 pub(crate) async fn run(options: Options) -> anyhow::Result<()> {
     let exe_path = resolve_executable_path()?;
     cleanup_previous_windows_binary(&exe_path);
@@ -69,34 +197,41 @@ pub(crate) async fn run(options: Options) -> anyhow::Result<()> {
     let current = parse_version(env!("CARGO_PKG_VERSION"))?;
     let base_url = release_base_url()?;
     let client = build_http_client(&base_url)?;
+    let mut reporter = Reporter::stdout();
 
     if options.check {
+        reporter.line(format_args!("Current version: v{current}"));
+        reporter.line("Checking for updates...");
         let latest = fetch_latest_version(&client, &base_url).await?;
         if latest > current {
-            println!("Current version: v{current}");
-            println!("Latest version: v{latest}");
-            println!("Run 'openlynx upgrade' to install v{latest}.");
+            reporter.line(format_args!("Latest version: v{latest}"));
+            reporter.line(format_args!("Run 'openlynx upgrade' to install v{latest}."));
         } else {
-            println!("OpenLynx is up to date (v{current}).");
+            reporter.ok(format_args!("OpenLynx is up to date (v{current})."));
         }
         return Ok(());
     }
 
     let target = match options.version {
         Some(raw) => {
+            reporter.line(format_args!("Current version: v{current}"));
             let requested = parse_version(&raw)?;
             if requested == current {
-                println!("OpenLynx v{current} is already installed.");
+                reporter.ok(format_args!("OpenLynx v{current} is already installed."));
                 return Ok(());
             }
+            reporter.line(format_args!("Target version: v{requested}"));
             requested
         }
         None => {
+            reporter.line(format_args!("Current version: v{current}"));
+            reporter.line("Checking for updates...");
             let latest = fetch_latest_version(&client, &base_url).await?;
             if latest <= current {
-                println!("OpenLynx is up to date (v{current}).");
+                reporter.ok(format_args!("OpenLynx is up to date (v{current})."));
                 return Ok(());
             }
+            reporter.line(format_args!("Found new version: v{latest}"));
             latest
         }
     };
@@ -108,6 +243,7 @@ pub(crate) async fn run(options: Options) -> anyhow::Result<()> {
     let (stage_path, stage_file) = create_staging_file(exe_dir)?;
     let mut stage_guard = StageGuard::new(stage_path.clone());
 
+    reporter.start_download(asset);
     let manifest_url = format!("{base_url}/download/v{target}/{CHECKSUM_MANIFEST}");
     let manifest_text = fetch_text(&client, &manifest_url)
         .await
@@ -115,18 +251,27 @@ pub(crate) async fn run(options: Options) -> anyhow::Result<()> {
     let expected_hash = parse_checksum_manifest(&manifest_text, asset)?;
 
     let asset_url = format!("{base_url}/download/v{target}/{asset}");
-    download_and_verify(&client, &asset_url, stage_file, &expected_hash)
-        .await
-        .with_context(|| format!("Could not download and verify {asset} for v{target}"))?;
+    download_and_verify(
+        &client,
+        &asset_url,
+        asset,
+        stage_file,
+        &expected_hash,
+        &mut reporter,
+    )
+    .await
+    .with_context(|| format!("Could not download and verify {asset} for v{target}"))?;
 
-    let restarted = install_staged_binary(&stage_path, &exe_path, &mut stage_guard).await?;
+    reporter.line(format_args!("Installing v{target}..."));
+    let restarted =
+        install_staged_binary(&stage_path, &exe_path, &mut stage_guard, &mut reporter).await?;
 
-    println!(
+    reporter.ok(format_args!(
         "Upgraded OpenLynx from v{current} to v{target} ({}).",
         exe_path.display()
-    );
+    ));
     if let Some(listen) = restarted {
-        println!("Restarted background gateway on {listen}.");
+        reporter.ok(format_args!("Restarted background gateway on {listen}."));
     }
     Ok(())
 }
@@ -294,11 +439,13 @@ fn parse_checksum_manifest(manifest: &str, asset: &str) -> anyhow::Result<String
         .with_context(|| format!("No SHA-256 entry found for {asset} in {CHECKSUM_MANIFEST}"))
 }
 
-async fn download_and_verify(
+async fn download_and_verify<W: Write>(
     client: &Client,
     url: &str,
+    asset: &str,
     mut file: File,
     expected_hex: &str,
+    reporter: &mut Reporter<W>,
 ) -> anyhow::Result<()> {
     let response = client.get(url).send().await?;
     let status = response.status();
@@ -306,6 +453,7 @@ async fn download_and_verify(
         anyhow::bail!("HTTP {status} from {url}");
     }
 
+    let total_size = response.content_length();
     let mut hasher = Sha256::new();
     let mut total_bytes: u64 = 0;
     let mut stream = response.bytes_stream();
@@ -315,18 +463,21 @@ async fn download_and_verify(
             .context("Could not write downloaded binary to staging file")?;
         hasher.update(&bytes);
         total_bytes += bytes.len() as u64;
+        reporter.update_download(asset, total_bytes, total_size);
     }
 
     anyhow::ensure!(total_bytes > 0, "Downloaded binary from {url} was empty");
     file.flush()?;
     file.sync_all()?;
     drop(file);
+    reporter.finish_download(asset, total_bytes);
 
     let actual_hex = format!("{:x}", hasher.finalize());
     anyhow::ensure!(
         actual_hex == expected_hex,
         "SHA-256 verification failed for downloaded binary (expected {expected_hex}, got {actual_hex})"
     );
+    reporter.ok("Verified SHA-256 checksum.");
     Ok(())
 }
 
@@ -364,10 +515,11 @@ fn create_staging_file(exe_dir: &Path) -> anyhow::Result<(PathBuf, File)> {
 }
 
 #[cfg(unix)]
-async fn install_staged_binary(
+async fn install_staged_binary<W: Write>(
     stage_path: &Path,
     exe_path: &Path,
     stage_guard: &mut StageGuard,
+    reporter: &mut Reporter<W>,
 ) -> anyhow::Result<Option<std::net::SocketAddr>> {
     let running = daemon::active_runtime_state()?;
     fs::rename(stage_path, exe_path).with_context(|| {
@@ -379,6 +531,7 @@ async fn install_staged_binary(
     stage_guard.disarm();
 
     if let Some(prev) = running {
+        reporter.line("Restarting background gateway...");
         let output = Command::new(exe_path)
             .arg("restart")
             .arg("--database")
@@ -404,10 +557,11 @@ async fn install_staged_binary(
 }
 
 #[cfg(windows)]
-async fn install_staged_binary(
+async fn install_staged_binary<W: Write>(
     stage_path: &Path,
     exe_path: &Path,
     stage_guard: &mut StageGuard,
+    reporter: &mut Reporter<W>,
 ) -> anyhow::Result<Option<std::net::SocketAddr>> {
     let running = daemon::stop_for_upgrade().await?;
     let old_path = windows_old_binary_path(exe_path);
@@ -429,6 +583,7 @@ async fn install_staged_binary(
     let _ = fs::remove_file(&old_path);
 
     if let Some(prev) = running {
+        reporter.line("Restarting background gateway...");
         let output = Command::new(exe_path)
             .arg("start")
             .arg("--database")
@@ -597,5 +752,59 @@ mod tests {
 
         let bad_hash = format!("not-a-hex-digest  {asset}\n");
         assert!(parse_checksum_manifest(&bad_hash, asset).is_err());
+    }
+
+    #[test]
+    fn format_bytes_formats_b_kb_and_mb() {
+        assert_eq!(format_bytes(0), "0 B");
+        assert_eq!(format_bytes(512), "512 B");
+        assert_eq!(format_bytes(1024), "1.0 KB");
+        assert_eq!(format_bytes(1536), "1.5 KB");
+        assert_eq!(format_bytes(1_048_576), "1.0 MB");
+        assert_eq!(format_bytes(14_889_779), "14.2 MB");
+    }
+
+    #[test]
+    fn reporter_non_interactive_emits_plain_lines_without_control_codes() {
+        let mut buf = Vec::new();
+        {
+            let mut reporter = Reporter::new(&mut buf, false);
+            reporter.line("Checking for updates...");
+            reporter.start_download("openlynx-macos-aarch64");
+            reporter.update_download("openlynx-macos-aarch64", 512, Some(1024));
+            reporter.finish_download("openlynx-macos-aarch64", 1024);
+            reporter.ok("Verified SHA-256 checksum.");
+        }
+        let out = String::from_utf8(buf).unwrap();
+        assert!(!out.contains('\r'));
+        assert!(!out.contains('\x1b'));
+        assert_eq!(
+            out,
+            "Checking for updates...\nDownloading openlynx-macos-aarch64...\n✓ Downloaded openlynx-macos-aarch64 (1.0 KB).\n✓ Verified SHA-256 checksum.\n"
+        );
+    }
+
+    #[test]
+    fn reporter_interactive_updates_progress_clears_on_finish_and_breaks_line_on_drop() {
+        let mut buf = Vec::new();
+        {
+            let mut reporter = Reporter::new(&mut buf, true);
+            reporter.start_download("openlynx-macos-aarch64");
+            reporter.update_download("openlynx-macos-aarch64", 1024, Some(2048));
+            reporter.finish_download("openlynx-macos-aarch64", 2048);
+        }
+        let out = String::from_utf8(buf).unwrap();
+        assert!(
+            out.contains("\r\x1b[2KDownloading openlynx-macos-aarch64... 50% (1.0 KB / 2.0 KB)")
+        );
+        assert!(out.ends_with("✓ Downloaded openlynx-macos-aarch64 (2.0 KB).\n"));
+
+        let mut drop_buf = Vec::new();
+        {
+            let mut reporter = Reporter::new(&mut drop_buf, true);
+            reporter.start_download("openlynx-macos-aarch64");
+        }
+        let drop_out = String::from_utf8(drop_buf).unwrap();
+        assert_eq!(drop_out, "Downloading openlynx-macos-aarch64...\n");
     }
 }

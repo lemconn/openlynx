@@ -138,6 +138,8 @@ test('openlynx upgrade verifies SHA-256, replaces the binary, and restarts a run
       for (const alias of ['upgrade', 'update']) {
         const check = await runInstalled([alias, '--check']);
         assert.equal(check.status, 0, check.stderr);
+        assert.match(check.stdout, /Current version: v/);
+        assert.match(check.stdout, /Checking for updates\.\.\./);
         assert.match(check.stdout, /Latest version: v99\.0\.0/);
       }
       assert.equal(JSON.parse(await readFile(runtimePath, 'utf8')).pid, beforeRuntime.pid);
@@ -146,11 +148,21 @@ test('openlynx upgrade verifies SHA-256, replaces the binary, and restarts a run
       const badHash = await runInstalled(['upgrade']);
       assert.notEqual(badHash.status, 0);
       assert.match(badHash.stderr, /SHA-256 verification failed/);
+      assert.doesNotMatch(badHash.stdout, /Verified SHA-256 checksum/);
+      assert.doesNotMatch(badHash.stdout, /Installing v99\.0\.0/);
       assert.equal(JSON.parse(await readFile(runtimePath, 'utf8')).pid, beforeRuntime.pid);
 
       serveWrongHash = false;
       const upgraded = await runInstalled(['upgrade']);
       assert.equal(upgraded.status, 0, upgraded.stderr);
+      assert.match(upgraded.stdout, /Current version: v/);
+      assert.match(upgraded.stdout, /Checking for updates\.\.\./);
+      assert.match(upgraded.stdout, /Found new version: v99\.0\.0/);
+      assert.match(upgraded.stdout, /Downloading openlynx-/);
+      assert.match(upgraded.stdout, /Downloaded openlynx-.*\(.*\)/);
+      assert.match(upgraded.stdout, /Verified SHA-256 checksum/);
+      assert.match(upgraded.stdout, /Installing v99\.0\.0\.\.\./);
+      assert.match(upgraded.stdout, /Restarting background gateway\.\.\./);
       assert.match(upgraded.stdout, /Upgraded OpenLynx from .* to v99\.0\.0/);
       assert.match(upgraded.stdout, /Restarted background gateway/);
 
@@ -164,6 +176,8 @@ test('openlynx upgrade verifies SHA-256, replaces the binary, and restarts a run
       latestTag = `v${currentVersion}`;
       const upToDate = await runInstalled(['upgrade', '--check']);
       assert.equal(upToDate.status, 0, upToDate.stderr);
+      assert.match(upToDate.stdout, /Current version: v/);
+      assert.match(upToDate.stdout, /Checking for updates\.\.\./);
       assert.match(upToDate.stdout, /up to date/i);
 
       const stopped = await runInstalled(['stop']);
@@ -172,6 +186,8 @@ test('openlynx upgrade verifies SHA-256, replaces the binary, and restarts a run
       if (process.platform !== 'win32') {
         const pinned = await runInstalled(['upgrade', '--version', '99.0.1']);
         assert.equal(pinned.status, 0, pinned.stderr);
+        assert.match(pinned.stdout, /Current version: v/);
+        assert.match(pinned.stdout, /Target version: v99\.0\.1/);
         assert.match(pinned.stdout, /Upgraded OpenLynx from .* to v99\.0\.1/);
 
         const replacedVersion = await runInstalled(['--version'], 5000);
