@@ -42,6 +42,14 @@ pub struct LogEntry {
     pub service: Option<String>,
     pub method: Option<String>,
     pub tool: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_protocol: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upstream_status: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_detail: Option<String>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
@@ -145,12 +153,20 @@ impl Store {
                 return Err(Error::InvalidResource("token count must be nonnegative"));
             }
         }
+        if entry
+            .error_detail
+            .as_ref()
+            .is_some_and(|detail| detail.len() > 512)
+        {
+            return Err(Error::InvalidResource("error_detail exceeds 512 bytes"));
+        }
         let mut tx = self.db.begin().await.map_err(|_| Error::Storage)?;
         sqlx::query(
             "INSERT INTO logs (kind, timestamp_ms, duration_ms, status, outcome, model, protocol,
                 usage_state, input_tokens, output_tokens, total_tokens,
-                cache_read_tokens, cache_write_tokens, service, method, tool)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                cache_read_tokens, cache_write_tokens, service, method, tool,
+                upstream_protocol, upstream_status, error_code, error_detail)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(entry.kind.as_str())
         .bind(entry.timestamp_ms)
@@ -168,6 +184,10 @@ impl Store {
         .bind(&entry.service)
         .bind(&entry.method)
         .bind(&entry.tool)
+        .bind(&entry.upstream_protocol)
+        .bind(entry.upstream_status)
+        .bind(&entry.error_code)
+        .bind(&entry.error_detail)
         .execute(&mut *tx)
         .await
         .map_err(|_| Error::Storage)?;
@@ -552,6 +572,10 @@ fn decode_log(row: SqliteRow) -> Result<Log, sqlx::Error> {
             service: row.try_get("service")?,
             method: row.try_get("method")?,
             tool: row.try_get("tool")?,
+            upstream_protocol: row.try_get("upstream_protocol")?,
+            upstream_status: row.try_get("upstream_status")?,
+            error_code: row.try_get("error_code")?,
+            error_detail: row.try_get("error_detail")?,
         },
     })
 }

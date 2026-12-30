@@ -256,6 +256,9 @@ impl Runtime {
             // Error delivery is a separate, bounded terminal action, so a 504 body can be read.
             Err(failure) => {
                 exchange.observation.error_code = failure.code;
+                exchange
+                    .observation
+                    .set_error_detail(failure.detail.as_deref().unwrap_or(failure.message));
                 (
                     failure.response(route.api()),
                     Instant::now() + Duration::from_secs(5),
@@ -371,16 +374,18 @@ impl Runtime {
             eligible.extend(try_encode(true, &mut last_error)?);
         }
         if eligible.is_empty() {
+            let reason = last_error.as_deref().unwrap_or("no matching backend");
             tracing::warn!(
                 target: "openlynx::request",
                 model = model_id,
                 downstream = downstream.as_str(),
-                error = last_error.as_deref().unwrap_or("no matching backend"),
+                error = reason,
                 "No backend could represent the request"
             );
-            return Err(Failure::invalid(
-                "Request cannot be represented by any enabled backend",
-            ));
+            return Err(
+                Failure::invalid("Request cannot be represented by any enabled backend")
+                    .with_detail(format!("No backend could represent the request: {reason}")),
+            );
         }
         Ok(eligible)
     }
@@ -684,10 +689,15 @@ impl Runtime {
                     } else {
                         "transport_error"
                     });
+                    let failure = Failure::upstream().with_detail(if connect {
+                        "Upstream connection failed"
+                    } else {
+                        "Upstream transport error"
+                    });
                     if !connect {
-                        return Err(Failure::upstream());
+                        return Err(failure);
                     }
-                    last_failure = Some(Failure::upstream());
+                    last_failure = Some(failure);
                     continue;
                 }
             };
@@ -708,7 +718,12 @@ impl Runtime {
                     safe_status,
                     "upstream_error",
                     "Upstream rejected the request",
-                );
+                )
+                .with_detail(format!(
+                    "Upstream returned HTTP {} ({})",
+                    status.as_u16(),
+                    selected.provider.api.as_str()
+                ));
                 // Discard failed headers/body and release the connection before another send.
                 drop(response);
                 if !retryable {
@@ -830,6 +845,7 @@ struct Failure {
     status: StatusCode,
     code: &'static str,
     message: &'static str,
+    detail: Option<String>,
     retry_after: Option<Duration>,
 }
 
@@ -839,8 +855,13 @@ impl Failure {
             status,
             code,
             message,
+            detail: None,
             retry_after: None,
         }
+    }
+    fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
+        self
     }
     fn rate(retry_after: Duration) -> Self {
         Self {

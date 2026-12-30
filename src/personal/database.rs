@@ -314,6 +314,10 @@ mod tests {
             service: None,
             method: None,
             tool: None,
+            upstream_protocol: None,
+            upstream_status: None,
+            error_code: None,
+            error_detail: None,
         }
     }
 

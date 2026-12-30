@@ -14,9 +14,13 @@ pub struct RequestLog {
     /// Public alias resolved from the gateway configuration.
     pub model: Option<String>,
     pub protocol: &'static str,
+    pub upstream_protocol: Option<&'static str>,
     pub outcome: &'static str,
     /// HTTP response status, or zero when the request ended before headers were produced.
     pub status: u16,
+    pub upstream_status: Option<u16>,
+    pub error_code: Option<&'static str>,
+    pub error_detail: Option<String>,
     pub duration_ms: u64,
     /// Partial usage contains only the valid measurements received before completion.
     pub usage_state: &'static str,
@@ -25,6 +29,42 @@ pub struct RequestLog {
     pub total_tokens: Option<u64>,
     pub cache_read_tokens: Option<u64>,
     pub cache_write_tokens: Option<u64>,
+}
+
+const MAX_ERROR_DETAIL_BYTES: usize = 512;
+
+pub(crate) fn sanitize_error_detail(raw: &str) -> Option<String> {
+    let mut normalized = String::with_capacity(raw.len().min(MAX_ERROR_DETAIL_BYTES));
+    let mut pending_space = false;
+    for ch in raw.chars() {
+        if ch.is_control() || ch.is_whitespace() {
+            if !normalized.is_empty() {
+                pending_space = true;
+            }
+            continue;
+        }
+        if pending_space {
+            if normalized.len() + 1 > MAX_ERROR_DETAIL_BYTES {
+                break;
+            }
+            normalized.push(' ');
+            pending_space = false;
+        }
+        if normalized.len() + ch.len_utf8() > MAX_ERROR_DETAIL_BYTES {
+            let max_prefix = MAX_ERROR_DETAIL_BYTES.saturating_sub('…'.len_utf8());
+            while normalized.len() > max_prefix {
+                normalized.pop();
+            }
+            normalized.push('…');
+            return Some(normalized);
+        }
+        normalized.push(ch);
+    }
+    if normalized.is_empty() {
+        None
+    } else {
+        Some(normalized)
+    }
 }
 
 fn outcome_name(outcome: Outcome) -> &'static str {
@@ -57,6 +97,10 @@ struct Totals {
     known: u32,
     complete: u32,
     invalid: bool,
+    upstream_protocol: Option<&'static str>,
+    upstream_status: Option<u16>,
+    stream_error_code: Option<&'static str>,
+    stream_error_detail: Option<String>,
 }
 
 impl Totals {
@@ -107,6 +151,7 @@ pub(crate) struct RequestObservation {
     pub attempts: u32,
     pub status: u16,
     pub error_code: &'static str,
+    pub error_detail: Option<String>,
     pub delivery: Option<Outcome>,
     started: Instant,
     cancellation: CancellationToken,
@@ -133,6 +178,7 @@ impl RequestObservation {
             attempts: 0,
             status: 0,
             error_code: "",
+            error_detail: None,
             delivery: None,
             started,
             cancellation,
@@ -146,6 +192,10 @@ impl RequestObservation {
         self.deadline = deadline;
     }
 
+    pub fn set_error_detail(&mut self, detail: impl AsRef<str>) {
+        self.error_detail = sanitize_error_detail(detail.as_ref());
+    }
+
     pub fn attempt(
         &mut self,
         backend: &str,
@@ -154,6 +204,7 @@ impl RequestObservation {
     ) -> AttemptObservation {
         self.attempts += 1;
         self.backend = backend.to_owned();
+        self.totals.lock().unwrap().upstream_protocol = Some(protocol);
         AttemptObservation {
             request_id: self.id.clone(),
             model: self.model.clone(),
@@ -187,8 +238,19 @@ impl Drop for RequestObservation {
             Some(outcome) => outcome_name(outcome),
             None => interrupted(&self.cancellation, self.deadline),
         };
-        let totals = self.totals.lock().unwrap();
+        let mut totals = self.totals.lock().unwrap();
         let (usage_state, tokens) = totals.reported(self.attempts);
+        let upstream_protocol = totals.upstream_protocol;
+        let upstream_status = totals.upstream_status;
+        let error_code = if !self.error_code.is_empty() {
+            Some(self.error_code)
+        } else {
+            totals.stream_error_code
+        };
+        let error_detail = self
+            .error_detail
+            .take()
+            .or_else(|| totals.stream_error_detail.take());
         let duration_ms = u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX);
         tracing::info!(target: "openlynx::request",
             request_id = %self.id, model = %self.model, backend = %self.backend,
@@ -203,8 +265,12 @@ impl Drop for RequestObservation {
             observer(RequestLog {
                 model: (!self.model.is_empty()).then(|| std::mem::take(&mut self.model)),
                 protocol: self.protocol,
+                upstream_protocol,
                 outcome,
                 status: self.status,
+                upstream_status,
+                error_code,
+                error_detail,
                 duration_ms,
                 usage_state,
                 input_tokens: tokens.map(|tokens| tokens.input),
@@ -314,6 +380,19 @@ impl AttemptObservation {
         self.finish(outcome);
     }
 
+    pub fn fail_with(&mut self, outcome: &'static str, detail: impl AsRef<str>) {
+        if !self.finished {
+            let mut totals = self.totals.lock().unwrap();
+            if totals.stream_error_code.is_none() {
+                totals.stream_error_code = Some(outcome);
+            }
+            if totals.stream_error_detail.is_none() {
+                totals.stream_error_detail = sanitize_error_detail(detail.as_ref());
+            }
+        }
+        self.finish(outcome);
+    }
+
     fn finish(&mut self, outcome: &'static str) {
         if self.finished {
             return;
@@ -342,6 +421,9 @@ impl AttemptObservation {
         };
         {
             let mut totals = self.totals.lock().unwrap();
+            if self.status != 0 {
+                totals.upstream_status = Some(self.status);
+            }
             if let Some(usage) = self.usage {
                 totals.input += u128::from(usage.input);
                 totals.output += u128::from(usage.output);

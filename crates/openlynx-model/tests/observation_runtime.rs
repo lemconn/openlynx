@@ -1044,3 +1044,160 @@ async fn consumer_and_model_windows_both_charge_only_known_actual_usage() {
         }
     }
 }
+
+#[tokio::test]
+async fn diagnostic_fields_capture_query_upstream_cross_protocol_and_malformed_body_failures() {
+    let (tx, rx) = mpsc::channel();
+    let observer: RequestObserver = Arc::new(move |log| {
+        let _ = tx.send(log);
+    });
+
+    // 1. Pre-dispatch 400 unsupported query parameter
+    let ok_up = upstream(Reply::Json(json!({
+        "id": "resp_1",
+        "object": "response",
+        "created_at": 1,
+        "model": "private-model",
+        "status": "completed",
+        "output": [{"type":"message","id":"m1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"ok","annotations":[]}]}],
+        "usage": {"input_tokens": 3, "output_tokens": 2, "total_tokens": 5}
+    })))
+    .await;
+    let mut cfg: openlynx_model::config::Config = serde_json::from_value(json!({
+        "providers": {
+            "openai": {
+                "base_url": ok_up.base,
+                "api_key": "upstream-secret",
+                "api": "responses"
+            }
+        },
+        "models": {
+            "public": {
+                "workload": "chat",
+                "provider": "openai",
+                "upstream_model": "private-model",
+                "allow_anonymous": true
+            }
+        }
+    }))
+    .unwrap();
+    let runtime = Runtime::new(
+        cfg.clone(),
+        Arc::new(KeyAuth::new(vec![]).unwrap()),
+        ConcurrencyLimit::new(2).unwrap(),
+        Options::default(),
+    )
+    .unwrap();
+
+    let mut bad_query = Request::builder()
+        .method("POST")
+        .uri("/v1/messages?foo=bar")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"model":"public","max_tokens":16,"messages":[{"role":"user","content":"hi"}]})
+                .to_string(),
+        ))
+        .unwrap();
+    bad_query.extensions_mut().insert(observer.clone());
+    let resp = runtime.handle(bad_query, CancellationToken::new()).await;
+    assert_eq!(resp.status(), 400);
+    consume(resp).await;
+    let log1 = rx.recv().unwrap();
+    assert_eq!(log1.status, 400);
+    assert_eq!(log1.upstream_protocol, None);
+    assert_eq!(log1.upstream_status, None);
+    assert_eq!(log1.error_code, Some("invalid_request_error"));
+    assert_eq!(
+        log1.error_detail.as_deref(),
+        Some("Unsupported query parameter: foo")
+    );
+
+    // 2. Cross-protocol Messages -> Responses 200 success
+    let mut ok_req = Request::builder()
+        .method("POST")
+        .uri("/v1/messages?beta=true")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"model":"public","max_tokens":16,"messages":[{"role":"user","content":"hi"}]})
+                .to_string(),
+        ))
+        .unwrap();
+    ok_req.extensions_mut().insert(observer.clone());
+    let resp = runtime.handle(ok_req, CancellationToken::new()).await;
+    assert_eq!(resp.status(), 200);
+    consume(resp).await;
+    let log2 = rx.recv().unwrap();
+    assert_eq!(log2.status, 200);
+    assert_eq!(log2.protocol, "messages");
+    assert_eq!(log2.upstream_protocol, Some("responses"));
+    assert_eq!(log2.upstream_status, Some(200));
+    assert_eq!(log2.error_code, None);
+    assert_eq!(log2.error_detail, None);
+
+    // 3. Upstream HTTP 400 rejection
+    let err_up = upstream(Reply::Status(400)).await;
+    cfg.providers.get_mut("openai").unwrap().base_url = err_up.base.clone();
+    let err_runtime = Runtime::new(
+        cfg.clone(),
+        Arc::new(KeyAuth::new(vec![]).unwrap()),
+        ConcurrencyLimit::new(2).unwrap(),
+        Options::default(),
+    )
+    .unwrap();
+    let mut err_req = Request::builder()
+        .method("POST")
+        .uri("/v1/messages")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"model":"public","max_tokens":16,"messages":[{"role":"user","content":"hi"}]})
+                .to_string(),
+        ))
+        .unwrap();
+    err_req.extensions_mut().insert(observer.clone());
+    let resp = err_runtime.handle(err_req, CancellationToken::new()).await;
+    assert_eq!(resp.status(), 400);
+    consume(resp).await;
+    let log3 = rx.recv().unwrap();
+    assert_eq!(log3.status, 400);
+    assert_eq!(log3.upstream_protocol, Some("responses"));
+    assert_eq!(log3.upstream_status, Some(400));
+    assert_eq!(log3.error_code, Some("upstream_error"));
+    assert_eq!(
+        log3.error_detail.as_deref(),
+        Some("Upstream returned HTTP 400 (responses)")
+    );
+
+    // 4. Upstream 200 with malformed body producing 502
+    let bad_body_up = upstream(Reply::Json(json!({"unexpected": true}))).await;
+    cfg.providers.get_mut("openai").unwrap().base_url = bad_body_up.base.clone();
+    let bad_body_runtime = Runtime::new(
+        cfg,
+        Arc::new(KeyAuth::new(vec![]).unwrap()),
+        ConcurrencyLimit::new(2).unwrap(),
+        Options::default(),
+    )
+    .unwrap();
+    let mut bad_body_req = Request::builder()
+        .method("POST")
+        .uri("/v1/messages")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            json!({"model":"public","max_tokens":16,"messages":[{"role":"user","content":"hi"}]})
+                .to_string(),
+        ))
+        .unwrap();
+    bad_body_req.extensions_mut().insert(observer);
+    let resp = bad_body_runtime
+        .handle(bad_body_req, CancellationToken::new())
+        .await;
+    assert_eq!(resp.status(), 502);
+    consume(resp).await;
+    let log4 = rx.recv().unwrap();
+    assert_eq!(log4.status, 502);
+    assert_eq!(log4.upstream_protocol, Some("responses"));
+    assert_eq!(log4.upstream_status, Some(200));
+    assert_eq!(log4.error_code, Some("upstream_error"));
+    let detail = log4.error_detail.expect("error_detail");
+    assert!(detail.len() <= 512);
+    assert!(detail.contains("Upstream responses decode failed"));
+}

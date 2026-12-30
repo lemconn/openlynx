@@ -5,10 +5,10 @@ SQLite 模式下，Logs 页面和 `/console/api/v1/logs` 显示网关数据请�
 | 记录 | 内容 |
 |---|---|
 | 所有请求 | `kind`、完成时间、持续毫秒数、HTTP 状态、最终结果。未发出响应头时状态可为 0 |
-| Model | 已解析的公共模型名、客户端协议、用量状态，以及已知的输入、输出和总 token 数 |
+| Model | 已解析的公共模型名、客户端协议、上游协议与上游 HTTP 状态、错误码与受限错误详情（≤512 字节）、用量状态，以及已知的输入、输出和总 token 数 |
 | MCP | 已解析的服务、方法和获准工具名。结果区分正常交付、工具报错、RPC 错误、超时和取消 |
 
-持久记录限于上述元数据。请求正文、工具参数与返回值、认证头和密钥都不写入日志表。SDK 可能记录协议负载，根进程对 `rmcp` 及其子目标单独设置日志过滤器。[日志字段](../../crates/openlynx-control/src/personal/activity.rs) · [MCP 记录测试](../../crates/openlynx-mcp/tests/runtime/observation.rs)
+持久记录限于上述元数据。请求正文、工具参数与返回值、认证头和密钥都不写入日志表（`error_detail` 仅记录脱敏后的结构化诊断摘要，长度上限 512 字节）。SDK 可能记录协议负载，根进程对 `rmcp` 及其子目标单独设置日志过滤器。[日志字段](../../crates/openlynx-control/src/personal/activity.rs) · [MCP 记录测试](../../crates/openlynx-mcp/tests/runtime/observation.rs)
 
 ## 用量与保留期
 

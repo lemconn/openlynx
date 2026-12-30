@@ -55,9 +55,12 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
     [c.type, log.kind === "model" ? c.model : String(log.kind).toUpperCase()],
     [c.result, result(log, c)],
     [c.status, log.status || "—"],
+    ...(log.upstream_status != null ? [[c.upstreamStatus, log.upstream_status] as [string, number]] : []),
     [c.duration, formatDuration(log.duration_ms)],
     [c.model, log.model],
     [c.protocol, protocol(log)],
+    ...(log.upstream_protocol ? [[c.upstreamProtocol, protocolDisplayName(log.upstream_protocol)] as [string, string]] : []),
+    ...(log.error_code ? [[c.errorCode, log.error_code] as [string, string]] : []),
     [c.usage, usageState(log.usage_state, c)],
     [c.input, count(log.input_tokens, locale)],
     ...(log.cache_read_tokens ? [[c.cacheRead, count(log.cache_read_tokens, locale)] as [string, string]] : []),
@@ -75,6 +78,15 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
           <i />{result(log, c)}
         </span>
       </div>
+      {log.error_detail && (
+        <div className="log-diagnostic">
+          <div className="log-diagnostic-head">
+            <span>{c.errorDetail}</span>
+            {log.error_code && <code className="mono">{log.error_code}</code>}
+          </div>
+          <p className="mono">{log.error_detail}</p>
+        </div>
+      )}
       {hasSplit && (
         <div className="token-viz">
           <div className="tokbar" aria-hidden="true">
@@ -82,8 +94,8 @@ function DetailsContent({ log, c, locale }: Language & { log: RequestLog }) {
             <i style={{ flex: Math.max(log.output_tokens!, (log.input_tokens! || 1) * 0.02) }} />
           </div>
           <div className="tokleg">
-            <span><i style={{ background: "var(--line-strong)" }} />{c.input}: <strong className="mono">{count(log.input_tokens, locale)}</strong></span>
-            <span><i style={{ background: "var(--text)" }} />{c.output}: <strong className="mono">{count(log.output_tokens, locale)}</strong></span>
+            <span><i style={{ background: "var(--line-strong)" }} />{c.inputShort}: <strong className="mono">{count(log.input_tokens, locale)}</strong></span>
+            <span><i style={{ background: "var(--text)" }} />{c.outputShort}: <strong className="mono">{count(log.output_tokens, locale)}</strong></span>
           </div>
         </div>
       )}
@@ -237,8 +249,21 @@ export function Logs({ c, locale }: Language) {
   const filtered = rows.filter(log => {
     if (failedOnly && log.outcome === "complete") return false;
     if (!term) return true;
-    return [log.id, target(log), log.kind, log.protocol, protocol(log), log.outcome, result(log, c), log.status]
-      .some(value => value != null && String(value).toLowerCase().includes(term));
+    return [
+      log.id,
+      target(log),
+      log.kind,
+      log.protocol,
+      protocol(log),
+      log.upstream_protocol,
+      log.upstream_protocol ? protocolDisplayName(log.upstream_protocol) : null,
+      log.upstream_status,
+      log.error_code,
+      log.error_detail,
+      log.outcome,
+      result(log, c),
+      log.status,
+    ].some(value => value != null && String(value).toLowerCase().includes(term));
   });
 
   return (
