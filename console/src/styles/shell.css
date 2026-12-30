@@ -17,6 +17,8 @@ aside#sidebar {
   padding: var(--window-inset) 12px 12px 14px;
   background: var(--app);
   user-select: none;
+  overflow: hidden;
+  transition: width .36s var(--ease-spring), padding .36s var(--ease-spring);
 }
 
 .brand-row {
@@ -26,12 +28,43 @@ aside#sidebar {
   gap: 8px;
   padding: 6px 8px 14px 8px;
   flex: none;
+  transition: padding .36s var(--ease-spring);
 }
 .brand-head { display: inline-flex; align-items: flex-end; gap: 6px; min-width: 0; }
 .brand-link { display: inline-flex; align-items: center; color: var(--text); flex: none; }
-.olx-logo { display: block; height: 18px; width: auto; overflow: visible; }
-.olx-logo .ch { transform: translateX(var(--x0)); }
+.olx-logo {
+  display: block;
+  height: 18px;
+  width: 93.42px;
+  overflow: visible;
+  transform-origin: 0 50%;
+  transition: transform .36s var(--ease-spring);
+}
+.olx-logo .ch {
+  --dur: 420ms;
+  transform: translateX(var(--x0));
+  opacity: 1;
+  transition:
+    transform var(--dur) var(--ease-spring) var(--delay),
+    opacity calc(var(--dur) * .55) var(--ease-spring) var(--delay);
+}
 .olx-logo .fused { opacity: 0; pointer-events: none; }
+.olx-logo.is-collapsed .drop {
+  transform: translateX(calc(var(--x0) + var(--dx)));
+  opacity: 0;
+  pointer-events: none;
+}
+.olx-logo.is-collapsed .merge-l,
+.olx-logo.is-collapsed .merge-x {
+  transform: translateX(calc(var(--x0) + var(--dx)));
+  opacity: 0;
+  transition: transform 420ms var(--ease-spring), opacity 160ms ease 170ms;
+}
+.olx-logo.is-collapsed .fused {
+  transform: translateX(calc(var(--x0) + var(--dx)));
+  opacity: 1;
+  transition: transform 420ms var(--ease-spring), opacity 170ms ease 120ms;
+}
 
 .kbd-pill {
   display: inline-flex;
@@ -44,7 +77,7 @@ aside#sidebar {
   color: var(--text-3);
   background: var(--panel);
   border: 1px solid var(--line);
-  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease, opacity 180ms ease;
 }
 .kbd-pill:hover { color: var(--text); border-color: var(--line-strong); }
 
@@ -116,6 +149,7 @@ aside#sidebar nav a[aria-current="page"] svg { opacity: 1; }
   color: var(--text-3);
   padding-bottom: 1px;
   white-space: nowrap;
+  transition: opacity 180ms ease;
 }
 
 .rail-controls {
@@ -125,6 +159,85 @@ aside#sidebar nav a[aria-current="page"] svg { opacity: 1; }
   gap: 6px;
 }
 .rail-actions { display: flex; align-items: center; gap: 4px; }
+
+@media (min-width: 901px) {
+  .app.rail-collapsed aside#sidebar {
+    width: var(--rail-collapsed-w);
+    padding: var(--window-inset) 8px 12px 8px;
+  }
+  .app.rail-collapsed .brand-row {
+    padding: 6px 0 14px 15px;
+  }
+  .app.rail-collapsed .olx-logo {
+    transform: scale(1.26);
+  }
+  .app.rail-collapsed .brand-badge,
+  .app.rail-collapsed .kbd-pill {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .app.rail-collapsed .nav-label {
+    position: relative;
+    height: 16px;
+    padding: 0;
+    font-size: 0;
+    line-height: 0;
+    color: transparent;
+    overflow: hidden;
+  }
+  .app.rail-collapsed .nav-label::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 20px;
+    height: 1px;
+    transform: translate(-50%, -50%);
+    background: var(--line-strong);
+    border-radius: 1px;
+  }
+  .app.rail-collapsed .nav-row {
+    justify-content: center;
+  }
+  .app.rail-collapsed aside#sidebar nav a {
+    justify-content: center;
+    width: 40px;
+    height: 36px;
+    padding: 0;
+    margin: 0 auto;
+  }
+  .app.rail-collapsed .nav-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .app.rail-collapsed .nav-count {
+    display: none;
+  }
+  .app.rail-collapsed .rail-foot {
+    align-items: center;
+  }
+  .app.rail-collapsed .language {
+    display: none;
+  }
+  .app.rail-collapsed .rail-controls {
+    justify-content: center;
+  }
+  .app.rail-collapsed .rail-actions {
+    flex-direction: column-reverse;
+    gap: 6px;
+  }
+  .app.rail-collapsed .rail-actions .icon-button.sm {
+    width: 32px;
+    height: 32px;
+  }
+  .app.rail-collapsed .rail-actions .icon-button.sm svg {
+    width: 15px;
+    height: 15px;
+  }
+}
 
 .language {
   display: inline-flex;

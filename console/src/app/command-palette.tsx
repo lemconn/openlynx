@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  BarChart3, Building2, Cable, Copy as CopyIcon, FileText, Grid2X2, House, KeyRound, Moon, Plug, Search, Settings2, Sun,
+  BarChart3, Building2, Cable, Copy as CopyIcon, FileText, Grid2X2, House, KeyRound, Moon, PanelLeftClose, PanelLeftOpen, Plug, Search, Settings2, Sun,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import type { Copy } from "@/shared/i18n";
@@ -20,6 +20,8 @@ interface PaletteProps {
   c: Copy;
   resolvedTheme: "dark" | "light";
   toggleTheme: () => void;
+  railCollapsed: boolean;
+  toggleSidebar: () => void;
 }
 
 export function CommandPalette({
@@ -35,6 +37,8 @@ function CommandPaletteDialog({
   c,
   resolvedTheme,
   toggleTheme,
+  railCollapsed,
+  toggleSidebar,
 }: PaletteProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,7 +74,12 @@ function CommandPaletteDialog({
       icon: resolvedTheme === "dark" ? <Sun /> : <Moon />,
       run: toggleTheme,
     },
-  ], [c, navigate, notify, origin, resolvedTheme, toggleTheme]);
+    {
+      id: "act-sidebar", group: c.quickActions, label: c.toggleSidebar, hint: "[",
+      icon: railCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />,
+      run: toggleSidebar,
+    },
+  ], [c, navigate, notify, origin, railCollapsed, resolvedTheme, toggleSidebar, toggleTheme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart3, Cable, FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, Plug, Settings2, Sun,
+  BarChart3, Cable, FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plug, Settings2, Sun,
 } from "lucide-react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "@/shared/i18n";
@@ -26,6 +26,11 @@ import "@/styles/index.css";
 function initialLocale(): Locale {
   try { return resolveInitialLocale(localStorage.getItem("openlynx.locale")); }
   catch { return "en-US"; }
+}
+
+function initialSidebarCollapsed(): boolean {
+  try { return localStorage.getItem("openlynx.sidebar.collapsed") === "1"; }
+  catch { return false; }
 }
 
 export function Console() {
@@ -88,6 +93,7 @@ function Workspace({
   toggleTheme: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [railCollapsed, setRailCollapsed] = useState(initialSidebarCollapsed);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [logoutState, setLogoutState] = useState<"idle" | "busy" | "failed">("idle");
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -138,6 +144,11 @@ function Workspace({
   }
 
   useEffect(() => {
+    try { localStorage.setItem("openlynx.sidebar.collapsed", railCollapsed ? "1" : "0"); }
+    catch { /* Private windows can disable storage. */ }
+  }, [railCollapsed]);
+
+  useEffect(() => {
     if (!menuOpen) return;
     sidebar.current?.querySelector<HTMLAnchorElement>('nav [aria-current="page"]')?.focus();
     const desktop = window.matchMedia("(min-width: 901px)");
@@ -165,6 +176,11 @@ function Workspace({
       const target = event.target as HTMLElement | null;
       const typing = Boolean(target && /INPUT|TEXTAREA|SELECT/.test(target.tagName)) || Boolean(document.querySelector("dialog[open]"));
       if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "[") {
+        event.preventDefault();
+        setRailCollapsed(prev => !prev);
+        return;
+      }
       const key = event.key.toLowerCase();
       if (gPending.current) {
         gPending.current = false;
@@ -194,13 +210,14 @@ function Workspace({
       <div className="brand-row">
         <div className="brand-head">
           <Link className="brand-link" to="/" aria-label="OpenLynx" onClick={() => setMenuOpen(false)}>
-            <OpenLynxWordmark />
+            <OpenLynxWordmark collapsed={railCollapsed && !menuOpen} />
           </Link>
           {version.data && <span className="brand-badge" title={version.data.version}>v{version.data.version}</span>}
         </div>
         <button
           type="button"
           className="kbd-pill"
+          tabIndex={railCollapsed && !menuOpen ? -1 : undefined}
           aria-label={c.commandPalette}
           title={c.commandPalette}
           onClick={() => setPaletteOpen(true)}
@@ -285,14 +302,26 @@ function Workspace({
             </button>
             {session.authenticated && (
               <button
-                className="button sm signout-btn"
+                className="icon-button sm signout-btn"
                 type="button"
+                aria-label={c.signOut}
+                title={c.signOut}
                 disabled={logoutState === "busy"}
                 onClick={() => void logout()}
               >
-                <LogOut /><span>{c.signOut}</span>
+                <LogOut />
               </button>
             )}
+            <button
+              className="icon-button sm sidebar-toggle"
+              type="button"
+              aria-label={c.toggleSidebar}
+              aria-expanded={!railCollapsed}
+              title={`${c.toggleSidebar} ([)`}
+              onClick={() => setRailCollapsed(prev => !prev)}
+            >
+              {railCollapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            </button>
           </div>
         </div>
         {logoutState === "failed" && <p className="form-error" role="alert">{c.signOutFailed}</p>}
@@ -301,7 +330,7 @@ function Workspace({
   );
 
   return (
-    <div className={"app" + (menuOpen ? " nav-open" : "")}>
+    <div className={"app" + (menuOpen ? " nav-open" : "") + (railCollapsed ? " rail-collapsed" : "")}>
       {menuOpen && <button className="nav-shade" aria-label={c.close} onClick={() => setMenuOpen(false)} />}
       <aside ref={sidebar} id="sidebar">{nav}</aside>
       <div className="main-shell" inert={menuOpen}>
@@ -357,6 +386,8 @@ function Workspace({
         c={c}
         resolvedTheme={resolvedTheme}
         toggleTheme={toggleTheme}
+        railCollapsed={railCollapsed}
+        toggleSidebar={() => setRailCollapsed(prev => !prev)}
       />
     </div>
   );
