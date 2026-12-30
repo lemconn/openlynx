@@ -15,16 +15,21 @@ pub(super) struct StreamState {
     native: Option<super::native::Stream>,
     decoder: Box<dyn StreamToIr>,
     encoder: Box<dyn StreamFromIr>,
+    upstream_api: &'static str,
+    downstream_api: &'static str,
     done: bool,
     eof: bool,
     max_bytes: usize,
     attempt: Option<AttemptObservation>,
 }
 impl StreamState {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         response: reqwest::Response,
         upstream: ChatFormat,
         downstream: ChatFormat,
+        upstream_api: &'static str,
+        downstream_api: &'static str,
         model: String,
         max_bytes: usize,
         include_usage: bool,
@@ -45,6 +50,8 @@ impl StreamState {
             native: None,
             decoder,
             encoder,
+            upstream_api,
+            downstream_api,
             done: false,
             eof: false,
             max_bytes,
@@ -80,7 +87,16 @@ impl StreamState {
                 {
                     attempt.complete();
                 }
-                let output = self.encoder.push(&event).map_err(|_| Failure::upstream())?;
+                let output = self.encoder.push(&event).map_err(|err| {
+                    tracing::warn!(
+                        target: "openlynx::request",
+                        upstream_api = self.upstream_api,
+                        downstream_api = self.downstream_api,
+                        error = %err,
+                        "Failed to encode downstream stream event"
+                    );
+                    Failure::upstream()
+                })?;
                 if output.len() > self.max_bytes {
                     return Err(Failure::upstream());
                 }
@@ -115,7 +131,16 @@ impl StreamState {
                     continue;
                 }
                 self.canonical
-                    .extend(self.decoder.push(&event).map_err(|_| Failure::upstream())?);
+                    .extend(self.decoder.push(&event).map_err(|err| {
+                        tracing::warn!(
+                            target: "openlynx::request",
+                            upstream_api = self.upstream_api,
+                            downstream_api = self.downstream_api,
+                            error = %err,
+                            "Failed to decode upstream stream event"
+                        );
+                        Failure::upstream()
+                    })?);
                 continue;
             }
             if self.eof {
@@ -127,8 +152,16 @@ impl StreamState {
                     }
                     return Ok(None);
                 }
-                self.canonical
-                    .extend(self.decoder.finish().map_err(|_| Failure::upstream())?);
+                self.canonical.extend(self.decoder.finish().map_err(|err| {
+                    tracing::warn!(
+                        target: "openlynx::request",
+                        upstream_api = self.upstream_api,
+                        downstream_api = self.downstream_api,
+                        error = %err,
+                        "Failed to finalize upstream stream"
+                    );
+                    Failure::upstream()
+                })?);
                 if self.canonical.is_empty() {
                     return Err(Failure::upstream());
                 }
@@ -136,8 +169,16 @@ impl StreamState {
             }
             if !self.pending.is_empty() {
                 let bytes = self.pending.split_to(self.pending.len().min(8192));
-                self.events
-                    .extend(self.framing.push(&bytes).map_err(|_| Failure::upstream())?);
+                self.events.extend(self.framing.push(&bytes).map_err(|err| {
+                    tracing::warn!(
+                        target: "openlynx::request",
+                        upstream_api = self.upstream_api,
+                        downstream_api = self.downstream_api,
+                        error = %err,
+                        "Failed to frame upstream SSE bytes"
+                    );
+                    Failure::upstream()
+                })?);
                 continue;
             }
             match self.input.next().await {
@@ -150,8 +191,16 @@ impl StreamState {
                 }
                 None => {
                     self.eof = true;
-                    self.events
-                        .extend(self.framing.finish().map_err(|_| Failure::upstream())?);
+                    self.events.extend(self.framing.finish().map_err(|err| {
+                        tracing::warn!(
+                            target: "openlynx::request",
+                            upstream_api = self.upstream_api,
+                            downstream_api = self.downstream_api,
+                            error = %err,
+                            "Failed to finalize upstream SSE framing"
+                        );
+                        Failure::upstream()
+                    })?);
                 }
             }
         }

@@ -1055,3 +1055,90 @@ fn successful_tool_result_blocks_keep_boundaries_and_invalid_images_are_rejected
     input["messages"][1]["content"][0]["content"] = json!([{"type":"image","source":{"type":"base64","media_type":"image/png","data":"opaque"}}]);
     assert!(request_to_ir(input).is_err());
 }
+
+#[test]
+fn request_with_metadata_converts_across_protocols() {
+    let input = json!({
+        "model": "m",
+        "max_tokens": 32,
+        "metadata": {"user_id": "u_123"},
+        "context_management": {"edits": [{"type": "clear_tool_uses_20250919"}]},
+        "output_config": {"effort": "high"},
+        "service_tier": "auto",
+        "top_k": 40,
+        "tools": [
+            {
+                "name": "ping",
+                "description": "Ping tool",
+                "input_schema": {"type": "object"},
+                "defer_loading": true,
+                "eager_input_streaming": true,
+                "strict": false
+            },
+            {
+                "type": "tool_search_tool_bm25_20251119",
+                "name": "tool_search_tool_bm25"
+            }
+        ],
+        "messages": [{"role": "user", "content": "Hello"}]
+    });
+    let ir = request_to_ir(input).unwrap();
+    let responses = openlynx_codec::chat::responses::request_from_ir(&ir).unwrap();
+    assert_eq!(responses["model"], "m");
+    assert_eq!(responses["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(responses["tools"][0]["name"], "ping");
+    let gemini = openlynx_codec::chat::generate_content::request_from_ir(&ir).unwrap();
+    assert_eq!(gemini["contents"][0]["parts"][0]["text"], "Hello");
+
+    // Custom tools still require an object input_schema.
+    assert!(
+        request_to_ir(json!({
+            "model": "m",
+            "max_tokens": 32,
+            "tools": [{"name": "missing_schema"}],
+            "messages": [{"role": "user", "content": "Hello"}]
+        }))
+        .is_err()
+    );
+    assert!(
+        request_to_ir(json!({
+            "model": "m",
+            "max_tokens": 32,
+            "tools": [{"name": "bad_schema", "input_schema": "not-an-object"}],
+            "messages": [{"role": "user", "content": "Hello"}]
+        }))
+        .is_err()
+    );
+}
+
+#[test]
+fn system_role_in_messages_array_converts_text_only() {
+    for content in [
+        json!("Be concise"),
+        json!([{"type": "text", "text": "Be concise"}]),
+    ] {
+        let ir = request_to_ir(json!({
+            "model": "m",
+            "max_tokens": 32,
+            "messages": [
+                {"role": "system", "content": content},
+                {"role": "user", "content": "Hi"}
+            ]
+        }))
+        .unwrap();
+        let responses = openlynx_codec::chat::responses::request_from_ir(&ir).unwrap();
+        assert_eq!(responses["input"][0]["role"], "system");
+        let chat = openlynx_codec::chat::chat_completions::request_from_ir(&ir).unwrap();
+        assert_eq!(chat["messages"][0]["role"], "system");
+        let anthropic = request_from_ir(&ir).unwrap();
+        assert_eq!(anthropic["system"][0]["text"], "Be concise");
+        assert_eq!(anthropic["messages"].as_array().unwrap().len(), 1);
+    }
+    for bad in [
+        json!({"model": "m", "max_tokens": 32, "messages": [{"role": "system", "content": [{"type": "image", "source": {"type": "url", "url": "https://example.com/a.png"}}]}, {"role": "user", "content": "Hi"}]}),
+        json!({"model": "m", "max_tokens": 32, "messages": [{"role": "system", "content": [{"type": "tool_use", "id": "t1", "name": "f", "input": {}}]}, {"role": "user", "content": "Hi"}]}),
+        json!({"model": "m", "max_tokens": 32, "messages": [{"role": "bogus", "content": "Hi"}]}),
+    ] {
+        assert!(request_to_ir(bad).is_err());
+    }
+}

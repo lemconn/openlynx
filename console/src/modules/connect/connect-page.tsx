@@ -294,7 +294,6 @@ export function Connect({ c }: { c: Copy }) {
                 className={"chip chip-action proto-pill" + (protocol === pId ? " active" : "")}
                 onClick={() => {
                   setProtocol(pId);
-                  setTargetOverride("");
                 }}
               >
                 {label}

@@ -51,8 +51,8 @@ fn blocks(content: wire::Content) -> Vec<wire::Block> {
 fn decode_messages(messages: Vec<wire::Message>) -> Result<Vec<Value>, CodecError> {
     let mut out = vec![];
     for m in messages {
-        if m.role != "user" && m.role != "assistant" {
-            return Err(bad("invalid Messages role"));
+        if !matches!(m.role.as_str(), "user" | "assistant" | "system") {
+            return Err(CodecError(format!("invalid Messages role: {}", m.role)));
         }
         let mut parts = vec![];
         let mut items = vec![];
@@ -168,9 +168,12 @@ pub fn request_to_ir(value: Value) -> Result<ChatRequest, CodecError> {
         return Err(bad("messages must be nonempty"));
     }
     if r.tools.as_ref().is_some_and(|tools| {
-        tools
-            .iter()
-            .any(|t| t.name.is_empty() || !t.input_schema.is_object())
+        tools.iter().any(|t| {
+            let is_custom = t.r#type.as_deref().is_none_or(|kind| kind == "custom");
+            t.name.is_empty()
+                || (is_custom && !t.input_schema.as_ref().is_some_and(Value::is_object))
+                || (!is_custom && t.input_schema.as_ref().is_some_and(|v| !v.is_object()))
+        })
     }) {
         return Err(bad("invalid tool definition"));
     }
@@ -197,20 +200,31 @@ pub fn request_to_ir(value: Value) -> Result<ChatRequest, CodecError> {
         messages.push(json!({"role":"system","items":[{"type":"content","value":content}]}));
     }
     messages.extend(decode_messages(r.messages)?);
-    let tools = r.tools.map(|tools| {
-        tools
-            .into_iter()
-            .map(|t| Tool::Function {
-                function: openlynx_protocol::openai::chat::FunctionDefinition {
-                    name: t.name,
-                    description: t.description,
-                    parameters: Some(t.input_schema),
-                    strict: None,
-                },
-                anthropic_cache_control: t.cache_control,
-            })
-            .collect()
-    });
+    let tools = r
+        .tools
+        .map(|tools| {
+            tools
+                .into_iter()
+                .filter_map(|t| {
+                    let is_custom = t.r#type.as_deref().is_none_or(|kind| kind == "custom");
+                    let schema = match t.input_schema {
+                        Some(schema) => schema,
+                        None if !is_custom => return None,
+                        None => return None,
+                    };
+                    Some(Tool::Function {
+                        function: openlynx_protocol::openai::chat::FunctionDefinition {
+                            name: t.name,
+                            description: t.description,
+                            parameters: Some(schema),
+                            strict: None,
+                        },
+                        anthropic_cache_control: t.cache_control,
+                    })
+                })
+                .collect::<Vec<_>>()
+        })
+        .filter(|tools| !tools.is_empty());
     let mut tool_choice = None;
     let mut parallel_tool_calls = None;
     if let Some(t) = r.tool_choice {
@@ -285,56 +299,68 @@ fn validate_thinking(r: &ChatRequest) -> Result<(), CodecError> {
     Ok(())
 }
 
+fn is_empty_responses_reasoning(
+    item: &openlynx_protocol::openai::responses::ReasoningItem,
+) -> bool {
+    item.summary.is_empty() && item.encrypted_content.is_none() && item.content.is_none()
+}
+
 fn content_parts(c: Option<&Content>, images: bool) -> Result<Vec<Value>, CodecError> {
     match c {
         None => Ok(vec![]),
         Some(Content::Text(t)) => Ok(vec![json!({"type":"text","text":t})]),
-        Some(Content::Parts(p)) => p
-            .iter()
-            .map(|p| match p {
-                ContentPart::AnthropicThinking {
-                    thinking,
-                    signature,
-                } if !signature.is_empty() => {
-                    Ok(json!({"type":"thinking","thinking":thinking,"signature":signature}))
-                }
-                ContentPart::AnthropicRedactedThinking { data } if !data.is_empty() => {
-                    Ok(json!({"type":"redacted_thinking","data":data}))
-                }
-                ContentPart::Text {
-                    anthropic_cache_control,
-                    text,
-                    prompt_cache_breakpoint: None,
-                } => {
-                    let mut part = json!({"type":"text","text":text});
-                    if let Some(control) = anthropic_cache_control {
-                        part["cache_control"] = json!(control);
+        Some(Content::Parts(p)) => {
+            let mut out = Vec::with_capacity(p.len());
+            for part in p {
+                match part {
+                    ContentPart::ResponsesReasoning(item) if is_empty_responses_reasoning(item) => {
+                        continue;
                     }
-                    Ok(part)
-                }
-                ContentPart::ImageUrl {
-                    anthropic_cache_control,
-                    image_url,
-                    prompt_cache_breakpoint: None,
-                } if images => {
-                    crate::media::require_default_image_detail(image_url)?;
-                    let source = match crate::media::chat_image_source(image_url)? {
-                        crate::media::ImageSource::Url(url) => json!({"type":"url","url":url}),
-                        crate::media::ImageSource::Base64 { mime, data } => {
-                            json!({"type":"base64","media_type":mime,"data":data})
+                    ContentPart::AnthropicThinking {
+                        thinking,
+                        signature,
+                    } if !signature.is_empty() => {
+                        out.push(
+                            json!({"type":"thinking","thinking":thinking,"signature":signature}),
+                        );
+                    }
+                    ContentPart::AnthropicRedactedThinking { data } if !data.is_empty() => {
+                        out.push(json!({"type":"redacted_thinking","data":data}));
+                    }
+                    ContentPart::Text {
+                        anthropic_cache_control,
+                        text,
+                        prompt_cache_breakpoint: None,
+                    } => {
+                        let mut part = json!({"type":"text","text":text});
+                        if let Some(control) = anthropic_cache_control {
+                            part["cache_control"] = json!(control);
                         }
-                    };
-                    {
+                        out.push(part);
+                    }
+                    ContentPart::ImageUrl {
+                        anthropic_cache_control,
+                        image_url,
+                        prompt_cache_breakpoint: None,
+                    } if images => {
+                        crate::media::require_default_image_detail(image_url)?;
+                        let source = match crate::media::chat_image_source(image_url)? {
+                            crate::media::ImageSource::Url(url) => json!({"type":"url","url":url}),
+                            crate::media::ImageSource::Base64 { mime, data } => {
+                                json!({"type":"base64","media_type":mime,"data":data})
+                            }
+                        };
                         let mut part = json!({"type":"image","source":source});
                         if let Some(control) = anthropic_cache_control {
                             part["cache_control"] = json!(control);
                         }
-                        Ok(part)
+                        out.push(part);
                     }
+                    _ => return Err(bad("unsupported non-text content")),
                 }
-                _ => Err(bad("unsupported non-text content")),
-            })
-            .collect(),
+            }
+            Ok(out)
+        }
     }
 }
 fn call_blocks<'a>(calls: impl Iterator<Item = &'a ToolCall>) -> Result<Vec<Value>, CodecError> {
@@ -1488,6 +1514,17 @@ impl StreamFromIr {
     fn part(&mut self, event: &PositionedDelta, output: &mut String) -> Result<(), CodecError> {
         validate_position(event)?;
         let position = event.position;
+        if let PartDelta::ResponsesReasoning(delta) = &event.delta {
+            return match delta {
+                ResponsesReasoningDelta::Start { item }
+                | ResponsesReasoningDelta::Done { item }
+                    if is_empty_responses_reasoning(item) =>
+                {
+                    Ok(())
+                }
+                _ => Err(bad("unsupported Anthropic stream part")),
+            };
+        }
         if matches!(
             event.delta,
             PartDelta::ResponsesItemStart(_) | PartDelta::ResponsesItemEnd(_)

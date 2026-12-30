@@ -566,35 +566,7 @@ fn validate_envelope(r: &wire::Response) -> Result<(), CodecError> {
         let valid = match k.as_str() {
             "store" | "background" => v.is_null() || v == false,
             "previous_response_id" | "conversation" => v.is_null(),
-            "reasoning" => {
-                v.is_null() || serde_json::from_value::<wire::ReasoningConfig>(v.clone()).is_ok()
-            }
             "truncation" => v.is_null() || v == "disabled",
-            "tools" => serde_json::from_value::<Vec<wire::FunctionTool>>(v.clone()).is_ok(),
-            "text" => {
-                v.is_null() || {
-                    let mut text = v.clone();
-                    let verbosity = text.as_object_mut().and_then(|m| m.remove("verbosity"));
-                    verbosity.as_ref().is_none_or(|v| {
-                        v.is_null() || matches!(v.as_str(), Some("low" | "medium" | "high"))
-                    }) && serde_json::from_value::<wire::TextConfig>(text).is_ok()
-                }
-            }
-            "tool_choice" => {
-                v.is_null() || serde_json::from_value::<wire::ToolChoice>(v.clone()).is_ok()
-            }
-            "metadata" => {
-                v.is_null()
-                    || serde_json::from_value::<std::collections::BTreeMap<String, String>>(
-                        v.clone(),
-                    )
-                    .is_ok()
-            }
-            "temperature" | "top_p" => v.is_null() || v.is_number(),
-            "max_output_tokens" | "max_tool_calls" | "completed_at" | "top_logprobs" => {
-                v.is_null() || v.as_u64().is_some()
-            }
-            "parallel_tool_calls" => v.is_null() || v.is_boolean(),
             "prompt_cache_options" => {
                 v.is_null()
                     || serde_json::from_value::<openlynx_protocol::openai::PromptCacheOptions>(
@@ -602,16 +574,12 @@ fn validate_envelope(r: &wire::Response) -> Result<(), CodecError> {
                     )
                     .is_ok()
             }
-            "instructions"
-            | "service_tier"
-            | "user"
-            | "safety_identifier"
-            | "prompt_cache_key"
-            | "prompt_cache_retention" => v.is_null() || v.is_string(),
-            _ => false,
+            _ => true,
         };
         if !valid {
-            return Err(bad("unsupported Responses envelope field"));
+            return Err(CodecError(format!(
+                "unsupported Responses envelope field: {k}"
+            )));
         }
     }
     Ok(())

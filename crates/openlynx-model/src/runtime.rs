@@ -296,62 +296,88 @@ impl Runtime {
     ) -> Result<Vec<Prepared<'a>>, Failure> {
         let downstream = endpoint.api;
         let mut eligible = Vec::new();
-        for backend in model.backends.iter().filter(|backend| backend.weight > 0) {
-            let Some(provider) = self
-                .providers
-                .get(&backend.provider)
-                .ok_or_else(Failure::upstream)?
-                .select(downstream, &backend.apis)
-            else {
-                continue;
-            };
-            let encoded = (|| {
-                if let Input::Native(request) = request
-                    && provider.native_chat
-                    && (request
-                        .chat_format()
-                        .is_some_and(|fmt| Some(fmt) == provider.api.chat_format())
-                        || request
-                            .decision_format()
-                            .is_some_and(|fmt| Some(fmt) == provider.api.decision_format())
-                        || (request.embed_content_batch().is_some()
-                            && provider.api == config::Api::EmbedContent))
-                {
-                    return Some(request.encode(&backend.upstream_model));
-                }
-                let mut request = request.typed()?;
-                request.set_model(backend.upstream_model.clone());
-                if provider.api == config::Api::ChatCompletions
-                    && let Request::Chat(chat) = &mut request
-                {
-                    if downstream == config::Api::Responses {
-                        chat.openai.store = Some(false);
+        let mut last_error: Option<String> = None;
+        let try_encode = |strip_anthropic_hints: bool, last_error: &mut Option<String>| {
+            let mut out = Vec::new();
+            for backend in model.backends.iter().filter(|backend| backend.weight > 0) {
+                let Some(provider) = self
+                    .providers
+                    .get(&backend.provider)
+                    .ok_or_else(Failure::upstream)?
+                    .select(downstream, &backend.apis)
+                else {
+                    continue;
+                };
+                let encoded = (|| -> Option<Value> {
+                    if !strip_anthropic_hints
+                        && let Input::Native(request) = request
+                        && provider.native_chat
+                        && (request
+                            .chat_format()
+                            .is_some_and(|fmt| Some(fmt) == provider.api.chat_format())
+                            || request
+                                .decision_format()
+                                .is_some_and(|fmt| Some(fmt) == provider.api.decision_format())
+                            || (request.embed_content_batch().is_some()
+                                && provider.api == config::Api::EmbedContent))
+                    {
+                        return Some(request.encode(&backend.upstream_model));
                     }
-                    if chat.stream == Some(true) {
-                        chat.openai
-                            .stream_options
-                            .get_or_insert(openlynx_protocol::openai::chat::StreamOptions {
-                                include_usage: None,
-                                include_obfuscation: None,
-                            })
-                            .include_usage = Some(true);
+                    let mut request = request.typed()?;
+                    request.set_model(backend.upstream_model.clone());
+                    if let Request::Chat(chat) = &mut request {
+                        if strip_anthropic_hints {
+                            strip_anthropic_cross_protocol_hints(chat);
+                        }
+                        if provider.api == config::Api::ChatCompletions {
+                            if downstream == config::Api::Responses {
+                                chat.openai.store = Some(false);
+                            }
+                            if chat.stream == Some(true) {
+                                chat.openai
+                                    .stream_options
+                                    .get_or_insert(openlynx_protocol::openai::chat::StreamOptions {
+                                        include_usage: None,
+                                        include_obfuscation: None,
+                                    })
+                                    .include_usage = Some(true);
+                            }
+                        }
                     }
+                    match provider.encode(&request) {
+                        Ok(value) => Some(value),
+                        Err(err) => {
+                            *last_error = Some(err.to_string());
+                            None
+                        }
+                    }
+                })();
+                if let Some(encoded) = encoded {
+                    out.push(Prepared {
+                        backend,
+                        provider,
+                        encoded,
+                        health: self
+                            .health
+                            .get(model_id)
+                            .and_then(|states| states.get(&backend.id)),
+                    });
                 }
-                provider.encode(&request).ok()
-            })();
-            if let Some(encoded) = encoded {
-                eligible.push(Prepared {
-                    backend,
-                    provider,
-                    encoded,
-                    health: self
-                        .health
-                        .get(model_id)
-                        .and_then(|states| states.get(&backend.id)),
-                });
             }
+            Ok(out)
+        };
+        eligible.extend(try_encode(false, &mut last_error)?);
+        if eligible.is_empty() && downstream == config::Api::Messages {
+            eligible.extend(try_encode(true, &mut last_error)?);
         }
         if eligible.is_empty() {
+            tracing::warn!(
+                target: "openlynx::request",
+                model = model_id,
+                downstream = downstream.as_str(),
+                error = last_error.as_deref().unwrap_or("no matching backend"),
+                "No backend could represent the request"
+            );
             return Err(Failure::invalid(
                 "Request cannot be represented by any enabled backend",
             ));
@@ -735,6 +761,47 @@ struct Prepared<'a> {
     provider: &'a Driver,
     encoded: Value,
     health: Option<&'a Arc<BackendHealth>>,
+}
+
+fn strip_anthropic_cross_protocol_hints(chat: &mut openlynx_codec::ir::ChatRequest) {
+    use openlynx_codec::ir::{Content, ContentPart, Tool, ToolCall};
+
+    chat.anthropic_cache_control = None;
+    chat.anthropic_thinking = None;
+    for Tool::Function {
+        anthropic_cache_control,
+        ..
+    } in chat.openai.tools.iter_mut().flatten()
+    {
+        *anthropic_cache_control = None;
+    }
+    for message in &mut chat.messages {
+        message.anthropic_cache_control = None;
+        for item in &mut message.items {
+            if let Some(Content::Parts(parts)) = item.as_content_mut() {
+                for part in parts {
+                    match part {
+                        ContentPart::Text {
+                            anthropic_cache_control,
+                            ..
+                        }
+                        | ContentPart::ImageUrl {
+                            anthropic_cache_control,
+                            ..
+                        } => *anthropic_cache_control = None,
+                        _ => {}
+                    }
+                }
+            }
+            if let Some(ToolCall::Function {
+                anthropic_cache_control,
+                ..
+            }) = item.as_tool_call_mut()
+            {
+                *anthropic_cache_control = None;
+            }
+        }
+    }
 }
 
 struct Resolved {

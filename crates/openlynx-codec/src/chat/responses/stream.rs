@@ -537,6 +537,19 @@ impl StreamToIr {
                         Some(new.clone())
                     } else {
                         set_status(&mut state.item, item.status());
+                        if let (
+                            wire::OutputItem::Message {
+                                phase: old_phase, ..
+                            },
+                            wire::OutputItem::Message {
+                                phase: new_phase, ..
+                            },
+                        ) = (&mut state.item, &item)
+                            && old_phase.is_none()
+                            && new_phase.is_some()
+                        {
+                            *old_phase = new_phase.clone();
+                        }
                         None
                     };
                 if state.item != item {
@@ -1027,6 +1040,7 @@ impl StreamFromIr {
                 id,
                 role: "assistant".into(),
                 status: "in_progress".into(),
+                phase: None,
                 content: Vec::new(),
             },
             OutputKind::FunctionCall => wire::OutputItem::FunctionCall {
@@ -1766,13 +1780,18 @@ fn validate_event_fields(v: &Value) -> Result<(), CodecError> {
         "response.function_call_arguments.done" => {
             &["output_index", "item_id", "arguments", "name"]
         }
-        _ => return Err(bad("unsupported/failed Responses event type")),
+        _ => {
+            return Err(CodecError(format!(
+                "unsupported/failed Responses event type: {kind}"
+            )));
+        }
     };
-    if object
-        .keys()
-        .any(|k| !matches!(k.as_str(), "type" | "sequence_number") && !fields.contains(&k.as_str()))
-    {
-        return Err(bad("field does not belong to Responses event type"));
+    if let Some(bad_key) = object.keys().find(|k| {
+        !matches!(k.as_str(), "type" | "sequence_number") && !fields.contains(&k.as_str())
+    }) {
+        return Err(CodecError(format!(
+            "field {bad_key} does not belong to Responses event type {kind}"
+        )));
     }
     Ok(())
 }
