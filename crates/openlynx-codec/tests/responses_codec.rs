@@ -676,3 +676,200 @@ fn chat_projection_extracts_terminal_refusal_without_changing_responses_parts() 
         }
     }
 }
+
+#[test]
+fn upstream_responses_metadata_and_reasoning_tokens_convert_to_messages() {
+    let real_payload: Value = serde_json::from_str(
+        r#"{
+        "access_programs": {"cyber": "standard"},
+        "background": false,
+        "billing": {"payer": "developer"},
+        "completed_at": 1798614767,
+        "created_at": 1798614766,
+        "error": null,
+        "frequency_penalty": 0.0,
+        "id": "resp_real_1",
+        "image": {"context_compression": "disabled"},
+        "incomplete_details": null,
+        "input_transformations": [],
+        "instructions": null,
+        "max_output_tokens": null,
+        "max_tool_calls": null,
+        "metadata": {},
+        "model": "gpt-6.3-astra",
+        "moderation": null,
+        "object": "response",
+        "output": [
+            {
+                "content": [{
+                    "annotations": [],
+                    "logprobs": [],
+                    "text": "Hello! How can I help you today?",
+                    "type": "output_text"
+                }],
+                "id": "msg_1",
+                "phase": "final_answer",
+                "role": "assistant",
+                "status": "completed",
+                "type": "message"
+            }
+        ],
+        "parallel_tool_calls": true,
+        "presence_penalty": 0.0,
+        "previous_response_id": null,
+        "prompt_cache_key": null,
+        "prompt_cache_retention": "24h",
+        "reasoning": {"context": "all_turns", "effort": "medium", "mode": "standard", "summary": null},
+        "safety_identifier": null,
+        "service_tier": "default",
+        "status": "completed",
+        "store": false,
+        "temperature": 1.0,
+        "text": {"format": {"type": "text"}, "verbosity": "medium"},
+        "tool_choice": "auto",
+        "tool_usage": {"web_search": {"num_requests": 0}},
+        "tools": [],
+        "top_logprobs": 0,
+        "top_p": 1.0,
+        "truncation": "disabled",
+        "usage": {
+            "input_tokens": 7,
+            "input_tokens_details": {
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {"ttl_12h_tokens": 0, "ttl_30m_tokens": 0},
+                "cached_tokens": 0
+            },
+            "output_tokens": 13,
+            "output_tokens_details": {"reasoning_tokens": 0},
+            "total_tokens": 20
+        },
+        "user": null
+    }"#,
+    )
+    .unwrap();
+    let ir = response_to_ir(real_payload.clone()).unwrap();
+    let msg = openlynx_codec::chat::messages::response_from_ir(&ir).unwrap();
+    assert_eq!(msg["content"][0]["text"], "Hello! How can I help you today?");
+    assert_eq!(msg["usage"]["input_tokens"], 7);
+    assert_eq!(msg["usage"]["output_tokens"], 13);
+
+    let mut echoed = real_payload;
+    echoed["instructions"] = json!([]);
+    echoed["text"] = json!({"format": {"type": "text"}, "verbosity": "default"});
+    echoed["tools"] = json!([{"type": "function", "name": "ping", "parameters": {"type": "object"}, "strict": false, "defer_loading": false}]);
+    assert!(response_to_ir(echoed).is_ok());
+}
+
+#[test]
+fn empty_reasoning_shell_and_reasoning_tokens_convert_to_messages_json_and_stream() {
+    let json_payload = json!({
+        "id": "resp_reason_1",
+        "object": "response",
+        "created_at": 100,
+        "model": "gpt-6.3-astra",
+        "status": "completed",
+        "output": [
+            {"type": "reasoning", "id": "rs_1", "summary": []},
+            {
+                "type": "message",
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "Done", "annotations": [], "logprobs": []}]
+            }
+        ],
+        "usage": {
+            "input_tokens": 10,
+            "output_tokens": 12,
+            "total_tokens": 22,
+            "output_tokens_details": {"reasoning_tokens": 5}
+        }
+    });
+    let ir = response_to_ir(json_payload).unwrap();
+    let msg = openlynx_codec::chat::messages::response_from_ir(&ir).unwrap();
+    assert_eq!(msg["content"], json!([{"type": "text", "text": "Done"}]));
+    assert_eq!(msg["usage"]["output_tokens"], 12);
+
+    let mut initial = response(json!([]), "in_progress");
+    initial["usage"] = Value::Null;
+    let mut final_resp = response(
+        json!([
+            {"type": "reasoning", "id": "rs_1", "summary": []},
+            {
+                "type": "message",
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "Done", "annotations": [], "logprobs": []}]
+            }
+        ]),
+        "completed",
+    );
+    final_resp["usage"] = json!({
+        "input_tokens": 10,
+        "output_tokens": 12,
+        "total_tokens": 22,
+        "output_tokens_details": {"reasoning_tokens": 5}
+    });
+
+    let stream = vec![
+        event(0, "response.created", json!({"response": initial})),
+        event(
+            1,
+            "response.output_item.added",
+            json!({"output_index": 0, "item": {"type": "reasoning", "id": "rs_1", "summary": []}}),
+        ),
+        event(
+            2,
+            "response.output_item.done",
+            json!({"output_index": 0, "item": {"type": "reasoning", "id": "rs_1", "summary": []}}),
+        ),
+        event(
+            3,
+            "response.output_item.added",
+            json!({"output_index": 1, "item": {"type": "message", "id": "msg_1", "role": "assistant", "status": "in_progress", "content": []}}),
+        ),
+        event(
+            4,
+            "response.content_part.added",
+            json!({"output_index": 1, "content_index": 0, "item_id": "msg_1", "part": {"type": "output_text", "text": "", "annotations": []}}),
+        ),
+        event(
+            5,
+            "response.output_text.delta",
+            json!({"output_index": 1, "content_index": 0, "item_id": "msg_1", "delta": "Done"}),
+        ),
+        event(
+            6,
+            "response.output_text.done",
+            json!({"output_index": 1, "content_index": 0, "item_id": "msg_1", "text": "Done"}),
+        ),
+        event(
+            7,
+            "response.content_part.done",
+            json!({"output_index": 1, "content_index": 0, "item_id": "msg_1", "part": {"type": "output_text", "text": "Done", "annotations": []}}),
+        ),
+        event(
+            8,
+            "response.output_item.done",
+            json!({"output_index": 1, "item": {"type": "message", "id": "msg_1", "role": "assistant", "status": "completed", "phase": "final_answer", "content": [{"type": "output_text", "text": "Done", "annotations": [], "logprobs": []}]}}),
+        ),
+        event(9, "response.completed", json!({"response": final_resp})),
+    ];
+
+    let mut decoder = StreamToIr::new();
+    let mut encoder = openlynx_codec::chat::messages::StreamFromIr::new("gpt-6.3-astra".into());
+    let mut sse = String::new();
+    for frame in stream {
+        for ev in decoder.push(&frame).unwrap() {
+            sse.push_str(&encoder.push(&ev).unwrap());
+        }
+    }
+    for ev in decoder.finish().unwrap() {
+        sse.push_str(&encoder.push(&ev).unwrap());
+    }
+    assert!(sse.contains("Done"));
+    assert!(sse.contains("event: message_stop"));
+}

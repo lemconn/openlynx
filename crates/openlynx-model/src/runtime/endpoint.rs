@@ -174,7 +174,15 @@ impl Endpoint {
                 .request_to_ir(value)
                 .map(Request::Decision),
         };
-        result.map_err(|_| Failure::invalid("Invalid or unsupported request"))
+        result.map_err(|err| {
+            tracing::warn!(
+                target: "openlynx::request",
+                api = self.api.as_str(),
+                error = %err,
+                "Failed to decode inference request"
+            );
+            Failure::invalid("Invalid or unsupported request")
+        })
     }
 }
 
@@ -226,19 +234,27 @@ pub(super) fn validate_query(uri: &Uri, api: Option<Api>, streaming: bool) -> Re
         let url = reqwest::Url::parse(&format!("http://localhost/?{query}"))
             .map_err(|_| Failure::invalid("Invalid query"))?;
         let mut alt = false;
+        let mut beta = false;
         for (key, value) in url.query_pairs() {
             if key == "key" || key == "api_key" || key == "access_token" {
                 return Err(Failure::unauthorized());
             }
-            if api != Some(Api::GenerateContent)
-                || !streaming
-                || key != "alt"
-                || value != "sse"
-                || alt
+            if api == Some(Api::GenerateContent) && streaming && key == "alt" && value == "sse" && !alt
             {
-                return Err(Failure::invalid("Unsupported query parameter"));
+                alt = true;
+                continue;
             }
-            alt = true;
+            if api == Some(Api::Messages) && key == "beta" && value == "true" && !beta {
+                beta = true;
+                continue;
+            }
+            tracing::warn!(
+                target: "openlynx::request",
+                api = ?api,
+                key = %key,
+                "Rejected unsupported query parameter"
+            );
+            return Err(Failure::invalid("Unsupported query parameter"));
         }
     }
     Ok(())

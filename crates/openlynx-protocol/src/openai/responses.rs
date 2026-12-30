@@ -277,6 +277,8 @@ pub enum OutputItem {
         id: String,
         role: String,
         status: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        phase: Option<String>,
         content: Vec<OutputPart>,
     },
     FunctionCall {
@@ -320,7 +322,6 @@ pub enum OutputPart {
     },
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct Usage {
     pub input_tokens: u64,
     pub output_tokens: u64,
@@ -331,7 +332,6 @@ pub struct Usage {
     pub output_tokens_details: Option<OutputTokensDetails>,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct InputTokensDetails {
     pub cached_tokens: u64,
     #[serde(
@@ -342,7 +342,6 @@ pub struct InputTokensDetails {
     pub cache_write_tokens: Option<u64>,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct OutputTokensDetails {
     pub reasoning_tokens: u64,
 }

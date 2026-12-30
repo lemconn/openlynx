@@ -55,6 +55,8 @@ impl Runtime {
                 response,
                 upstream_format,
                 downstream_format,
+                provider.api.as_str(),
+                endpoint.api.as_str(),
                 public_model.clone(),
                 options.max_frame_bytes,
                 include_usage,
@@ -109,7 +111,16 @@ impl Runtime {
             }
             bytes.extend_from_slice(&chunk);
         }
-        let payload: Value = serde_json::from_slice(&bytes).map_err(|_| Failure::upstream())?;
+        let payload: Value = serde_json::from_slice(&bytes).map_err(|err| {
+            tracing::warn!(
+                target: "openlynx::request",
+                upstream_api = provider.api.as_str(),
+                downstream_api = endpoint.api.as_str(),
+                error = %err,
+                "Failed to parse upstream JSON response"
+            );
+            Failure::upstream()
+        })?;
         if native {
             if endpoint.api == crate::config::Api::EmbedContent {
                 let (payload, usage) =
@@ -147,7 +158,16 @@ impl Runtime {
                 let mut response = upstream_format
                     .codec()
                     .response_to_ir(payload)
-                    .map_err(|_| Failure::upstream())?;
+                    .map_err(|err| {
+                        tracing::warn!(
+                            target: "openlynx::request",
+                            upstream_api = provider.api.as_str(),
+                            downstream_api = endpoint.api.as_str(),
+                            error = %err,
+                            "Failed to decode upstream chat response"
+                        );
+                        Failure::upstream()
+                    })?;
                 if let Some(attempt) = attempt.as_mut()
                     && let Some(usage) = response.usage.as_ref()
                 {
@@ -166,7 +186,16 @@ impl Runtime {
                 let mut response = upstream_format
                     .codec()
                     .response_to_ir(payload)
-                    .map_err(|_| Failure::upstream())?;
+                    .map_err(|err| {
+                        tracing::warn!(
+                            target: "openlynx::request",
+                            upstream_api = provider.api.as_str(),
+                            downstream_api = endpoint.api.as_str(),
+                            error = %err,
+                            "Failed to decode upstream embedding response"
+                        );
+                        Failure::upstream()
+                    })?;
                 if let Some(attempt) = attempt.as_mut() {
                     attempt
                         .observe_embedding(&response.usage)
@@ -189,7 +218,16 @@ impl Runtime {
                 let mut response = upstream_format
                     .codec()
                     .response_to_ir(payload)
-                    .map_err(|_| Failure::upstream())?;
+                    .map_err(|err| {
+                        tracing::warn!(
+                            target: "openlynx::request",
+                            upstream_api = provider.api.as_str(),
+                            downstream_api = endpoint.api.as_str(),
+                            error = %err,
+                            "Failed to decode upstream decision response"
+                        );
+                        Failure::upstream()
+                    })?;
                 if let Some(attempt) = attempt.as_mut()
                     && let Some(usage) = response.usage.as_ref()
                 {
@@ -202,7 +240,16 @@ impl Runtime {
                 downstream_format.codec().response_from_ir(&response)
             }
         }
-        .map_err(|_| Failure::upstream())?;
+        .map_err(|err| {
+            tracing::warn!(
+                target: "openlynx::request",
+                upstream_api = provider.api.as_str(),
+                downstream_api = endpoint.api.as_str(),
+                error = %err,
+                "Failed to encode downstream response"
+            );
+            Failure::upstream()
+        })?;
         Ok(json_response(StatusCode::OK, payload))
     }
 }

@@ -953,16 +953,41 @@ async fn cache_controls_keep_ttl_and_placement_across_native_retry() {
                 expected
             );
             for kind in ["openai", "gemini"] {
-                let strict = runtime(
-                    config(&[(&incompatible, kind, kind != "anthropic")]),
+                let fallback_body = match (kind, streaming) {
+                    ("openai", false) => json!({
+                        "id": "chatcmpl-1",
+                        "object": "chat.completion",
+                        "created": 1,
+                        "model": "private-model",
+                        "choices": [{"index": 0, "message": {"role": "assistant", "content": "Hello"}, "finish_reason": "stop"}],
+                        "usage": {"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5}
+                    })
+                    .to_string(),
+                    ("openai", true) => "data: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"private-model\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"Hello\"},\"finish_reason\":null}]}\n\ndata: {\"id\":\"chatcmpl-1\",\"object\":\"chat.completion.chunk\",\"created\":1,\"model\":\"private-model\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\ndata: [DONE]\n\n".to_string(),
+                    ("gemini", false) => json!({
+                        "candidates": [{"content": {"role": "model", "parts": [{"text": "Hello"}]}, "finishReason": "STOP"}],
+                        "usageMetadata": {"promptTokenCount": 3, "candidatesTokenCount": 2, "totalTokenCount": 5}
+                    })
+                    .to_string(),
+                    ("gemini", true) => "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"Hello\"}]},\"finishReason\":\"STOP\"}],\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":2,\"totalTokenCount\":5}}\n\n".to_string(),
+                    _ => unreachable!(),
+                };
+                let fallback_up = upstream(200, fallback_body, streaming).await;
+                let fallback = runtime(
+                    config(&[(&fallback_up, kind, false)]),
                     &limit,
                     Options::default(),
                 );
-                assert_eq!(
-                    invoke(&strict, body.clone()).await.status(),
-                    StatusCode::BAD_REQUEST
+                let resp = invoke(&fallback, body.clone()).await;
+                assert_eq!(resp.status(), StatusCode::OK, "{kind} streaming={streaming}");
+                let out = consume(resp).await;
+                assert!(
+                    out.contains(if streaming { "message_stop" } else { "Hello" }),
+                    "{kind} streaming={streaming}: {out}"
                 );
-                assert!(incompatible.calls.lock().unwrap().is_empty());
+                let calls = fallback_up.calls.lock().unwrap();
+                assert_eq!(calls.len(), 1);
+                assert!(!calls[0]["body"].to_string().contains("cache_control"));
                 assert_eq!(limit.available(), 1);
             }
         }
@@ -1191,7 +1216,7 @@ async fn invalid_thinking_requests_never_dispatch() {
     for invalid in [
         json!({"type":"enabled","budget_tokens":1023}),
         json!({"type":"disabled","display":"omitted"}),
-        json!({"type":"adaptive","display":"updates"}),
+        json!({"type":"adaptive","display":"bogus"}),
     ] {
         let mut body = thinking_input(false);
         body["thinking"] = invalid;
@@ -1202,4 +1227,150 @@ async fn invalid_thinking_requests_never_dispatch() {
         assert_eq!(limit.available(), 1);
     }
     assert!(up.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn messages_beta_query_param_validation_and_cross_protocol_claude_code_flow() {
+    let responses_json = json!({
+        "id": "resp_cc_1",
+        "object": "response",
+        "created_at": 1798614766,
+        "model": "private-model",
+        "status": "completed",
+        "billing": {"payer": "developer"},
+        "access_programs": {"cyber": "standard"},
+        "output": [
+            {"type": "reasoning", "id": "rs_1", "summary": []},
+            {
+                "type": "message",
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "Pong", "annotations": [], "logprobs": []}]
+            }
+        ],
+        "usage": {
+            "input_tokens": 11,
+            "input_tokens_details": {
+                "cached_tokens": 0,
+                "cache_write_tokens": 0,
+                "cache_write_tokens_details": {"ttl_30m_tokens": 0}
+            },
+            "output_tokens": 7,
+            "output_tokens_details": {"reasoning_tokens": 3},
+            "total_tokens": 18
+        }
+    });
+    let initial = json!({
+        "id": "resp_cc_2",
+        "object": "response",
+        "created_at": 1798614766,
+        "model": "private-model",
+        "status": "in_progress",
+        "output": []
+    });
+    let completed = json!({
+        "id": "resp_cc_2",
+        "object": "response",
+        "created_at": 1798614766,
+        "model": "private-model",
+        "status": "completed",
+        "billing": {"payer": "developer"},
+        "output": [
+            {"type": "reasoning", "id": "rs_1", "summary": []},
+            {
+                "type": "message",
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "phase": "final_answer",
+                "content": [{"type": "output_text", "text": "Pong", "annotations": [], "logprobs": []}]
+            }
+        ],
+        "usage": {
+            "input_tokens": 11,
+            "output_tokens": 7,
+            "total_tokens": 18,
+            "output_tokens_details": {"reasoning_tokens": 3}
+        }
+    });
+    let sse_frames = [
+        json!({"type":"response.created","sequence_number":0,"response":initial}),
+        json!({"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}),
+        json!({"type":"response.output_item.done","sequence_number":2,"output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}),
+        json!({"type":"response.output_item.added","sequence_number":3,"output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","status":"in_progress","content":[]}}),
+        json!({"type":"response.content_part.added","sequence_number":4,"output_index":1,"content_index":0,"item_id":"msg_1","part":{"type":"output_text","text":"","annotations":[]}}),
+        json!({"type":"response.output_text.delta","sequence_number":5,"output_index":1,"content_index":0,"item_id":"msg_1","delta":"Pong"}),
+        json!({"type":"response.output_text.done","sequence_number":6,"output_index":1,"content_index":0,"item_id":"msg_1","text":"Pong"}),
+        json!({"type":"response.content_part.done","sequence_number":7,"output_index":1,"content_index":0,"item_id":"msg_1","part":{"type":"output_text","text":"Pong","annotations":[]}}),
+        json!({"type":"response.output_item.done","sequence_number":8,"output_index":1,"item":{"type":"message","id":"msg_1","role":"assistant","status":"completed","phase":"final_answer","content":[{"type":"output_text","text":"Pong","annotations":[],"logprobs":[]}]}}),
+        json!({"type":"response.completed","sequence_number":9,"response":completed}),
+    ];
+    let sse_body = sse_frames
+        .iter()
+        .map(|v| format!("event: {}\ndata: {}\n\n", v["type"].as_str().unwrap(), v))
+        .collect::<String>();
+
+    let json_up = upstream(200, responses_json.to_string(), false).await;
+    let sse_up = upstream(200, sse_body, true).await;
+
+    for (up, streaming) in [(&json_up, false), (&sse_up, true)] {
+        let limit = ConcurrencyLimit::new(1).unwrap();
+        let gateway = runtime(config(&[(up, "responses", false)]), &limit, Options::default());
+
+        let claude_body = json!({
+            "model": "public",
+            "max_tokens": 1024,
+            "stream": streaming,
+            "metadata": {"user_id": "cc-user"},
+            "context_management": {"edits": [{"type": "clear_tool_uses_20250919"}]},
+            "output_config": {"effort": "high"},
+            "thinking": {"type": "adaptive"},
+            "cache_control": {"type": "ephemeral"},
+            "system": [{"type": "text", "text": "Be concise", "cache_control": {"type": "ephemeral"}}],
+            "tools": [
+                {"name": "ping", "input_schema": {"type": "object"}, "defer_loading": true, "cache_control": {"type": "ephemeral"}},
+                {"type": "tool_search_tool_bm25_20251119", "name": "tool_search_tool_bm25"}
+            ],
+            "messages": [{"role": "user", "content": [{"type": "text", "text": "Ping", "cache_control": {"type": "ephemeral"}}]}]
+        });
+        let req = Request::builder()
+            .method("POST")
+            .uri("/v1/messages?beta=true")
+            .header("x-api-key", "client-secret")
+            .header("content-type", "application/json")
+            .body(Body::from(claude_body.to_string()))
+            .unwrap();
+        let resp = gateway.handle(req, CancellationToken::new()).await;
+        assert_eq!(resp.status(), StatusCode::OK);
+        let out = consume(resp).await;
+        assert!(out.contains("Pong"));
+        assert_eq!(limit.available(), 1);
+    }
+
+    let limit = ConcurrencyLimit::new(1).unwrap();
+    let gateway = runtime(
+        config(&[(&json_up, "responses", false)]),
+        &limit,
+        Options::default(),
+    );
+    for (uri, expected) in [
+        ("/v1/messages?beta=false", StatusCode::BAD_REQUEST),
+        ("/v1/messages?beta=true&beta=true", StatusCode::BAD_REQUEST),
+        ("/v1/messages?foo=bar", StatusCode::BAD_REQUEST),
+        ("/v1/chat/completions?beta=true", StatusCode::BAD_REQUEST),
+        ("/v1/messages?key=secret", StatusCode::UNAUTHORIZED),
+    ] {
+        let req = Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header("x-api-key", "client-secret")
+            .header("authorization", "Bearer client-secret")
+            .header("content-type", "application/json")
+            .body(Body::from(input(false, false).to_string()))
+            .unwrap();
+        let resp = gateway.handle(req, CancellationToken::new()).await;
+        assert_eq!(resp.status(), expected, "{uri}");
+    }
 }

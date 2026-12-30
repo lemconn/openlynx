@@ -18,6 +18,7 @@ fn thinking_config_round_trip_and_cross_protocol_rejection() {
         json!({"type":"enabled","budget_tokens":1024}),
         json!({"type":"adaptive"}),
         json!({"type":"adaptive","display":"omitted"}),
+        json!({"type":"adaptive","display":"updates"}),
         json!({"type":"enabled","budget_tokens":8192,"display":"summarized"}),
         json!({"type":"disabled"}),
     ] {
@@ -44,7 +45,7 @@ fn thinking_config_rejects_invalid_shapes() {
         json!({"type":"adaptive","budget_tokens":1024}),
         json!({"type":"disabled","display":"omitted"}),
         json!({"type":"adaptive","display":null}),
-        json!({"type":"adaptive","display":"updates"}),
+        json!({"type":"adaptive","display":"bogus"}),
     ] {
         let mut input = request();
         input["thinking"] = config.clone();

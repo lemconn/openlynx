@@ -1155,10 +1155,13 @@ test("connect local agents and inspect protocol cURL snippets", async ({ context
 
         // Protocol cURL explorer + Send test closed loop
         await page.getByRole("tab", { name: "Chat Completions", exact: true }).click();
+        await page.getByRole("combobox", { name: "Model", exact: true }).click();
+        await page.getByRole("option", { name: "fast-haiku", exact: true }).click();
         await page.getByRole("button", { name: "Copy snippet" }).click();
         const chatCurl = await page.evaluate(() => window.copiedText);
         expect(chatCurl).toContain("$OPENLYNX_CLIENT_KEY");
         expect(chatCurl).not.toContain("OPENLYNX_API_KEY");
+        expect(chatCurl).toContain("fast-haiku");
 
         await page.getByRole("button", { name: "Send test", exact: true }).click();
         const testPanel = page.locator(".protocol-test-panel");
@@ -1169,6 +1172,9 @@ test("connect local agents and inspect protocol cURL snippets", async ({ context
 
         await page.getByRole("tab", { name: "Messages", exact: true }).click();
         await expect(page.getByText(origin + "/v1/messages", { exact: true })).toBeVisible();
+        await expect(page.getByRole("combobox", { name: "Model", exact: true })).toContainText("fast-haiku");
+        await page.getByRole("button", { name: "Copy snippet" }).click();
+        expect(await page.evaluate(() => window.copiedText)).toContain("fast-haiku");
         await expect(testPanel).toHaveCount(0);
 
         await page.getByRole("tab", { name: "MCP", exact: true }).click();
