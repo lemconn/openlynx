@@ -14,7 +14,7 @@ Set $env:OPENLYNX_INSTALL_DIR to choose the destination or $env:DRY_RUN to 1 to 
     $architecture = $env:PROCESSOR_ARCHITEW6432
     if (-not $architecture) { $architecture = $env:PROCESSOR_ARCHITECTURE }
     $asset = switch ($architecture) {
-        'AMD64' { 'openlynx-windows-x86_64.exe' }
+        'AMD64' { 'openlynx-windows-amd64.exe' }
         'ARM64' { 'openlynx-windows-arm64.exe' }
         default { throw "Unsupported Windows architecture: $architecture" }
     }

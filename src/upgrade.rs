@@ -624,20 +624,17 @@ fn windows_old_binary_path(exe_path: &Path) -> PathBuf {
 }
 
 fn current_platform_asset() -> anyhow::Result<&'static str> {
-    let is_musl = cfg!(all(target_os = "linux", target_env = "musl"));
-    platform_asset_for(std::env::consts::OS, std::env::consts::ARCH, is_musl)
+    platform_asset_for(std::env::consts::OS, std::env::consts::ARCH)
 }
 
-fn platform_asset_for(os: &str, arch: &str, is_musl: bool) -> anyhow::Result<&'static str> {
-    match (os, arch, is_musl) {
-        ("linux", "x86_64", true) => Ok("openlynx-linux-x86_64-musl"),
-        ("linux", "x86_64", false) => Ok("openlynx-linux-x86_64"),
-        ("linux", "aarch64", true) => Ok("openlynx-linux-aarch64-musl"),
-        ("linux", "aarch64", false) => Ok("openlynx-linux-aarch64"),
-        ("macos", "x86_64", _) => Ok("openlynx-macos-x86_64"),
-        ("macos", "aarch64", _) => Ok("openlynx-macos-aarch64"),
-        ("windows", "x86_64", _) => Ok("openlynx-windows-x86_64.exe"),
-        ("windows", "aarch64", _) => Ok("openlynx-windows-arm64.exe"),
+fn platform_asset_for(os: &str, arch: &str) -> anyhow::Result<&'static str> {
+    match (os, arch) {
+        ("linux", "x86_64") => Ok("openlynx-linux-amd64"),
+        ("linux", "aarch64") => Ok("openlynx-linux-arm64"),
+        ("macos", "x86_64") => Ok("openlynx-macos-amd64"),
+        ("macos", "aarch64") => Ok("openlynx-macos-arm64"),
+        ("windows", "x86_64") => Ok("openlynx-windows-amd64.exe"),
+        ("windows", "aarch64") => Ok("openlynx-windows-arm64.exe"),
         _ => anyhow::bail!("Unsupported platform for self-upgrade: {os}/{arch}"),
     }
 }
@@ -679,38 +676,30 @@ mod tests {
     #[test]
     fn platform_assets_match_all_release_targets() {
         assert_eq!(
-            platform_asset_for("linux", "x86_64", false).unwrap(),
-            "openlynx-linux-x86_64"
+            platform_asset_for("linux", "x86_64").unwrap(),
+            "openlynx-linux-amd64"
         );
         assert_eq!(
-            platform_asset_for("linux", "x86_64", true).unwrap(),
-            "openlynx-linux-x86_64-musl"
+            platform_asset_for("linux", "aarch64").unwrap(),
+            "openlynx-linux-arm64"
         );
         assert_eq!(
-            platform_asset_for("linux", "aarch64", false).unwrap(),
-            "openlynx-linux-aarch64"
+            platform_asset_for("macos", "x86_64").unwrap(),
+            "openlynx-macos-amd64"
         );
         assert_eq!(
-            platform_asset_for("linux", "aarch64", true).unwrap(),
-            "openlynx-linux-aarch64-musl"
+            platform_asset_for("macos", "aarch64").unwrap(),
+            "openlynx-macos-arm64"
         );
         assert_eq!(
-            platform_asset_for("macos", "x86_64", false).unwrap(),
-            "openlynx-macos-x86_64"
+            platform_asset_for("windows", "x86_64").unwrap(),
+            "openlynx-windows-amd64.exe"
         );
         assert_eq!(
-            platform_asset_for("macos", "aarch64", false).unwrap(),
-            "openlynx-macos-aarch64"
-        );
-        assert_eq!(
-            platform_asset_for("windows", "x86_64", false).unwrap(),
-            "openlynx-windows-x86_64.exe"
-        );
-        assert_eq!(
-            platform_asset_for("windows", "aarch64", false).unwrap(),
+            platform_asset_for("windows", "aarch64").unwrap(),
             "openlynx-windows-arm64.exe"
         );
-        assert!(platform_asset_for("freebsd", "x86_64", false).is_err());
+        assert!(platform_asset_for("freebsd", "x86_64").is_err());
     }
 
     #[test]
@@ -727,10 +716,10 @@ mod tests {
 
     #[test]
     fn checksum_manifest_extracts_exact_asset_and_rejects_duplicates_or_invalid_hashes() {
-        let asset = "openlynx-macos-aarch64";
+        let asset = "openlynx-macos-arm64";
         let valid_hash = "0123456789abcdef".repeat(4);
         let manifest = format!(
-            "{}  openlynx-linux-x86_64\n{}  {asset}\n",
+            "{}  openlynx-linux-amd64\n{}  {asset}\n",
             "a".repeat(64),
             valid_hash.to_ascii_uppercase()
         );
@@ -745,7 +734,7 @@ mod tests {
             valid_hash
         );
 
-        assert!(parse_checksum_manifest(&manifest, "openlynx-windows-x86_64.exe").is_err());
+        assert!(parse_checksum_manifest(&manifest, "openlynx-windows-amd64.exe").is_err());
 
         let dup_manifest = format!("{valid_hash}  {asset}\n{valid_hash}  {asset}\n");
         assert!(parse_checksum_manifest(&dup_manifest, asset).is_err());
@@ -770,9 +759,9 @@ mod tests {
         {
             let mut reporter = Reporter::new(&mut buf, false);
             reporter.line("Checking for updates...");
-            reporter.start_download("openlynx-macos-aarch64");
-            reporter.update_download("openlynx-macos-aarch64", 512, Some(1024));
-            reporter.finish_download("openlynx-macos-aarch64", 1024);
+            reporter.start_download("openlynx-macos-arm64");
+            reporter.update_download("openlynx-macos-arm64", 512, Some(1024));
+            reporter.finish_download("openlynx-macos-arm64", 1024);
             reporter.ok("Verified SHA-256 checksum.");
         }
         let out = String::from_utf8(buf).unwrap();
@@ -780,7 +769,7 @@ mod tests {
         assert!(!out.contains('\x1b'));
         assert_eq!(
             out,
-            "Checking for updates...\nDownloading openlynx-macos-aarch64...\n✓ Downloaded openlynx-macos-aarch64 (1.0 KB).\n✓ Verified SHA-256 checksum.\n"
+            "Checking for updates...\nDownloading openlynx-macos-arm64...\n✓ Downloaded openlynx-macos-arm64 (1.0 KB).\n✓ Verified SHA-256 checksum.\n"
         );
     }
 
@@ -789,22 +778,20 @@ mod tests {
         let mut buf = Vec::new();
         {
             let mut reporter = Reporter::new(&mut buf, true);
-            reporter.start_download("openlynx-macos-aarch64");
-            reporter.update_download("openlynx-macos-aarch64", 1024, Some(2048));
-            reporter.finish_download("openlynx-macos-aarch64", 2048);
+            reporter.start_download("openlynx-macos-arm64");
+            reporter.update_download("openlynx-macos-arm64", 1024, Some(2048));
+            reporter.finish_download("openlynx-macos-arm64", 2048);
         }
         let out = String::from_utf8(buf).unwrap();
-        assert!(
-            out.contains("\r\x1b[2KDownloading openlynx-macos-aarch64... 50% (1.0 KB / 2.0 KB)")
-        );
-        assert!(out.ends_with("✓ Downloaded openlynx-macos-aarch64 (2.0 KB).\n"));
+        assert!(out.contains("\r\x1b[2KDownloading openlynx-macos-arm64... 50% (1.0 KB / 2.0 KB)"));
+        assert!(out.ends_with("✓ Downloaded openlynx-macos-arm64 (2.0 KB).\n"));
 
         let mut drop_buf = Vec::new();
         {
             let mut reporter = Reporter::new(&mut drop_buf, true);
-            reporter.start_download("openlynx-macos-aarch64");
+            reporter.start_download("openlynx-macos-arm64");
         }
         let drop_out = String::from_utf8(drop_buf).unwrap();
-        assert_eq!(drop_out, "Downloading openlynx-macos-aarch64...\n");
+        assert_eq!(drop_out, "Downloading openlynx-macos-arm64...\n");
     }
 }

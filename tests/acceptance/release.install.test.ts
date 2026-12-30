@@ -11,13 +11,11 @@ import { test } from 'node:test';
 import { binary, freePort, gatewayEnvironment, request, withTempDir } from './harness.ts';
 
 const releaseAssets = [
-  'openlynx-linux-x86_64',
-  'openlynx-linux-x86_64-musl',
-  'openlynx-linux-aarch64',
-  'openlynx-linux-aarch64-musl',
-  'openlynx-macos-x86_64',
-  'openlynx-macos-aarch64',
-  'openlynx-windows-x86_64.exe',
+  'openlynx-linux-amd64',
+  'openlynx-linux-arm64',
+  'openlynx-macos-amd64',
+  'openlynx-macos-arm64',
+  'openlynx-windows-amd64.exe',
   'openlynx-windows-arm64.exe',
 ];
 
