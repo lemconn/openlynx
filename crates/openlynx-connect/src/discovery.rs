@@ -68,17 +68,18 @@ pub(crate) fn collect_app_dirs(home_dir: &Path, isolated: bool) -> Vec<PathBuf> 
     if isolated {
         return Vec::new();
     }
-    let mut dirs = Vec::new();
     #[cfg(target_os = "macos")]
     {
-        dirs.push(PathBuf::from("/Applications"));
-        dirs.push(home_dir.join("Applications"));
+        vec![
+            PathBuf::from("/Applications"),
+            home_dir.join("Applications"),
+        ]
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = home_dir;
+        Vec::new()
     }
-    dirs
 }
 
 fn should_skip_path_dir(dir: &Path) -> bool {
