@@ -25,6 +25,7 @@
   .main-shell { border-radius: 0; border: 0; }
   .mobile-bar { display: flex; }
   .mobile-toggle { display: inline-grid; }
+  .sidebar-toggle { display: none; }
   .page-wrap, .page-wrap.page-full { padding: 20px 18px 36px; height: auto; }
   .stats, .usage-stats { grid-template-columns: 1fr; }
   .logs-layout { flex-direction: column; align-items: stretch; }

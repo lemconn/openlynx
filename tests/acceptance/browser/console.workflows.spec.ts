@@ -247,9 +247,29 @@ async function verifyLaunchNavigation(page: Page, origin: string) {
     "href",
     "https://github.com/lemconn/openlynx",
   );
+  const toggleSidebar = page.getByRole("button", { name: "Toggle sidebar", exact: true });
+  await expect(toggleSidebar).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator(".app")).not.toHaveClass(/rail-collapsed/);
+  await expect(page.locator(".olx-logo")).not.toHaveClass(/is-collapsed/);
+  await toggleSidebar.click();
+  await expect(page.locator(".app")).toHaveClass(/rail-collapsed/);
+  await expect(page.locator(".olx-logo")).toHaveClass(/is-collapsed/);
+  await expect(toggleSidebar).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator("#sidebar")).toHaveCSS("width", "64px");
+  await expect(page.locator(".olx-logo .fused")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".olx-logo .drop").first()).toHaveCSS("opacity", "0");
+  await expect(page.locator(".brand-badge")).toHaveCSS("opacity", "0");
+  await page.reload();
+  await expect(page.locator(".app")).toHaveClass(/rail-collapsed/);
+  await expect(page.locator(".olx-logo")).toHaveClass(/is-collapsed/);
+  await page.keyboard.press("[");
+  await expect(page.locator(".app")).not.toHaveClass(/rail-collapsed/);
+  await expect(page.locator(".olx-logo")).not.toHaveClass(/is-collapsed/);
+  await expect(toggleSidebar).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("main")).not.toContainText("MCP");
   await page.getByRole("button", { name: "Command palette" }).click();
   await expect(page.getByRole("dialog")).toContainText("MCP");
+  await expect(page.getByRole("dialog")).toContainText("Toggle sidebar");
   await page.keyboard.press("Escape");
   await page.keyboard.press("g");
   await page.keyboard.press("p");
