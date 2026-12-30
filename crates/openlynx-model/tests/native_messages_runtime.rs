@@ -979,7 +979,11 @@ async fn cache_controls_keep_ttl_and_placement_across_native_retry() {
                     Options::default(),
                 );
                 let resp = invoke(&fallback, body.clone()).await;
-                assert_eq!(resp.status(), StatusCode::OK, "{kind} streaming={streaming}");
+                assert_eq!(
+                    resp.status(),
+                    StatusCode::OK,
+                    "{kind} streaming={streaming}"
+                );
                 let out = consume(resp).await;
                 assert!(
                     out.contains(if streaming { "message_stop" } else { "Hello" }),
@@ -1317,7 +1321,11 @@ async fn messages_beta_query_param_validation_and_cross_protocol_claude_code_flo
 
     for (up, streaming) in [(&json_up, false), (&sse_up, true)] {
         let limit = ConcurrencyLimit::new(1).unwrap();
-        let gateway = runtime(config(&[(up, "responses", false)]), &limit, Options::default());
+        let gateway = runtime(
+            config(&[(up, "responses", false)]),
+            &limit,
+            Options::default(),
+        );
 
         let claude_body = json!({
             "model": "public",

@@ -239,7 +239,11 @@ pub(super) fn validate_query(uri: &Uri, api: Option<Api>, streaming: bool) -> Re
             if key == "key" || key == "api_key" || key == "access_token" {
                 return Err(Failure::unauthorized());
             }
-            if api == Some(Api::GenerateContent) && streaming && key == "alt" && value == "sse" && !alt
+            if api == Some(Api::GenerateContent)
+                && streaming
+                && key == "alt"
+                && value == "sse"
+                && !alt
             {
                 alt = true;
                 continue;

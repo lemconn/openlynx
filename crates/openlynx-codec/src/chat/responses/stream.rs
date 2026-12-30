@@ -1780,12 +1780,15 @@ fn validate_event_fields(v: &Value) -> Result<(), CodecError> {
         "response.function_call_arguments.done" => {
             &["output_index", "item_id", "arguments", "name"]
         }
-        _ => return Err(CodecError(format!("unsupported/failed Responses event type: {kind}"))),
+        _ => {
+            return Err(CodecError(format!(
+                "unsupported/failed Responses event type: {kind}"
+            )));
+        }
     };
-    if let Some(bad_key) = object
-        .keys()
-        .find(|k| !matches!(k.as_str(), "type" | "sequence_number") && !fields.contains(&k.as_str()))
-    {
+    if let Some(bad_key) = object.keys().find(|k| {
+        !matches!(k.as_str(), "type" | "sequence_number") && !fields.contains(&k.as_str())
+    }) {
         return Err(CodecError(format!(
             "field {bad_key} does not belong to Responses event type {kind}"
         )));

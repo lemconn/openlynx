@@ -749,7 +749,10 @@ fn upstream_responses_metadata_and_reasoning_tokens_convert_to_messages() {
     .unwrap();
     let ir = response_to_ir(real_payload.clone()).unwrap();
     let msg = openlynx_codec::chat::messages::response_from_ir(&ir).unwrap();
-    assert_eq!(msg["content"][0]["text"], "Hello! How can I help you today?");
+    assert_eq!(
+        msg["content"][0]["text"],
+        "Hello! How can I help you today?"
+    );
     assert_eq!(msg["usage"]["input_tokens"], 7);
     assert_eq!(msg["usage"]["output_tokens"], 13);
 

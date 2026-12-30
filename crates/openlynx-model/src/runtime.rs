@@ -336,12 +336,10 @@ impl Runtime {
                             if chat.stream == Some(true) {
                                 chat.openai
                                     .stream_options
-                                    .get_or_insert(
-                                        openlynx_protocol::openai::chat::StreamOptions {
-                                            include_usage: None,
-                                            include_obfuscation: None,
-                                        },
-                                    )
+                                    .get_or_insert(openlynx_protocol::openai::chat::StreamOptions {
+                                        include_usage: None,
+                                        include_obfuscation: None,
+                                    })
                                     .include_usage = Some(true);
                             }
                         }

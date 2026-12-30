@@ -320,7 +320,9 @@ fn content_parts(c: Option<&Content>, images: bool) -> Result<Vec<Value>, CodecE
                         thinking,
                         signature,
                     } if !signature.is_empty() => {
-                        out.push(json!({"type":"thinking","thinking":thinking,"signature":signature}));
+                        out.push(
+                            json!({"type":"thinking","thinking":thinking,"signature":signature}),
+                        );
                     }
                     ContentPart::AnthropicRedactedThinking { data } if !data.is_empty() => {
                         out.push(json!({"type":"redacted_thinking","data":data}));

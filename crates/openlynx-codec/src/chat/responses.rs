@@ -577,7 +577,9 @@ fn validate_envelope(r: &wire::Response) -> Result<(), CodecError> {
             _ => true,
         };
         if !valid {
-            return Err(CodecError(format!("unsupported Responses envelope field: {k}")));
+            return Err(CodecError(format!(
+                "unsupported Responses envelope field: {k}"
+            )));
         }
     }
     Ok(())

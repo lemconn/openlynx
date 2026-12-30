@@ -46,8 +46,7 @@ pub(super) fn decode(u: &wire::Usage) -> Result<Usage, CodecError> {
 pub(super) fn encode(u: &Usage) -> Result<wire::Usage, CodecError> {
     if u.prompt_tokens.checked_add(u.completion_tokens) != Some(u.total_tokens)
         || u.completion_tokens_details.as_ref().is_some_and(|d| {
-            d.reasoning_tokens
-                .is_some_and(|n| n > u.completion_tokens)
+            d.reasoning_tokens.is_some_and(|n| n > u.completion_tokens)
                 || [
                     d.audio_tokens,
                     d.accepted_prediction_tokens,

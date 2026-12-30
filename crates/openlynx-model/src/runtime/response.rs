@@ -155,19 +155,20 @@ impl Runtime {
             Workload::Chat => {
                 let upstream_format = provider.api.chat_format().expect("chat response");
                 let downstream_format = endpoint.api.chat_format().expect("chat response");
-                let mut response = upstream_format
-                    .codec()
-                    .response_to_ir(payload)
-                    .map_err(|err| {
-                        tracing::warn!(
-                            target: "openlynx::request",
-                            upstream_api = provider.api.as_str(),
-                            downstream_api = endpoint.api.as_str(),
-                            error = %err,
-                            "Failed to decode upstream chat response"
-                        );
-                        Failure::upstream()
-                    })?;
+                let mut response =
+                    upstream_format
+                        .codec()
+                        .response_to_ir(payload)
+                        .map_err(|err| {
+                            tracing::warn!(
+                                target: "openlynx::request",
+                                upstream_api = provider.api.as_str(),
+                                downstream_api = endpoint.api.as_str(),
+                                error = %err,
+                                "Failed to decode upstream chat response"
+                            );
+                            Failure::upstream()
+                        })?;
                 if let Some(attempt) = attempt.as_mut()
                     && let Some(usage) = response.usage.as_ref()
                 {
@@ -183,19 +184,20 @@ impl Runtime {
                 let upstream_format = provider.api.embedding_format().expect("embedding response");
                 let downstream_format =
                     endpoint.api.embedding_format().expect("embedding response");
-                let mut response = upstream_format
-                    .codec()
-                    .response_to_ir(payload)
-                    .map_err(|err| {
-                        tracing::warn!(
-                            target: "openlynx::request",
-                            upstream_api = provider.api.as_str(),
-                            downstream_api = endpoint.api.as_str(),
-                            error = %err,
-                            "Failed to decode upstream embedding response"
-                        );
-                        Failure::upstream()
-                    })?;
+                let mut response =
+                    upstream_format
+                        .codec()
+                        .response_to_ir(payload)
+                        .map_err(|err| {
+                            tracing::warn!(
+                                target: "openlynx::request",
+                                upstream_api = provider.api.as_str(),
+                                downstream_api = endpoint.api.as_str(),
+                                error = %err,
+                                "Failed to decode upstream embedding response"
+                            );
+                            Failure::upstream()
+                        })?;
                 if let Some(attempt) = attempt.as_mut() {
                     attempt
                         .observe_embedding(&response.usage)
@@ -215,19 +217,20 @@ impl Runtime {
             Workload::Decision => {
                 let upstream_format = provider.api.decision_format().expect("decision response");
                 let downstream_format = endpoint.api.decision_format().expect("decision response");
-                let mut response = upstream_format
-                    .codec()
-                    .response_to_ir(payload)
-                    .map_err(|err| {
-                        tracing::warn!(
-                            target: "openlynx::request",
-                            upstream_api = provider.api.as_str(),
-                            downstream_api = endpoint.api.as_str(),
-                            error = %err,
-                            "Failed to decode upstream decision response"
-                        );
-                        Failure::upstream()
-                    })?;
+                let mut response =
+                    upstream_format
+                        .codec()
+                        .response_to_ir(payload)
+                        .map_err(|err| {
+                            tracing::warn!(
+                                target: "openlynx::request",
+                                upstream_api = provider.api.as_str(),
+                                downstream_api = endpoint.api.as_str(),
+                                error = %err,
+                                "Failed to decode upstream decision response"
+                            );
+                            Failure::upstream()
+                        })?;
                 if let Some(attempt) = attempt.as_mut()
                     && let Some(usage) = response.usage.as_ref()
                 {
