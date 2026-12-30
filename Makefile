@@ -55,7 +55,7 @@ smoke: acceptance-deps
 	$(PNPM) -C tests/acceptance test
 ifneq ($(OS),Windows_NT)
 ifeq ($(UNIX_CLI_TEST),)
-	cargo test --locked -p openlynx --test cli_unix
+	cargo test --release --locked -p openlynx --test cli_unix
 else
 	"$(UNIX_CLI_TEST)"
 endif
