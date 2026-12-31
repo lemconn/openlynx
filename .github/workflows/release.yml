@@ -43,8 +43,6 @@ jobs:
         include:
           - { os: ubuntu-24.04, target: x86_64-unknown-linux-musl, asset: openlynx-linux-amd64 }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: openlynx-linux-arm64 }
-          - { os: macos-15, target: x86_64-apple-darwin, asset: openlynx-macos-amd64 }
-          - { os: macos-15, target: aarch64-apple-darwin, asset: openlynx-macos-arm64 }
           - { os: windows-2025, target: x86_64-pc-windows-msvc, asset: openlynx-windows-amd64.exe }
           - { os: windows-11-arm, target: aarch64-pc-windows-msvc, asset: openlynx-windows-arm64.exe }
     env:
@@ -87,16 +85,10 @@ jobs:
             program_headers=$(readelf --program-headers "dist/$ASSET")
             [[ "$program_headers" != *INTERP* ]]
           fi
-          if [[ "$RUST_TARGET" == x86_64-apple-darwin && "$(uname -m)" != x86_64 ]]; then
-            archs=$(lipo -archs "dist/$ASSET")
-            echo "Cross-compiled Mach-O archs: $archs"
-            [[ "$archs" == "x86_64" ]]
-          else
-            version=$("dist/$ASSET" --version)
-            echo "$version"
-            if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-              [[ "$version" == "openlynx ${GITHUB_REF_NAME#v} ("*")" ]]
-            fi
+          version=$("dist/$ASSET" --version)
+          echo "$version"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            [[ "$version" == "openlynx ${GITHUB_REF_NAME#v} ("*")" ]]
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -117,8 +109,51 @@ jobs:
           path: ${{ runner.temp }}/cli_unix
           if-no-files-found: error
 
+  build-macos:
+    needs: console
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-dual
+      - uses: actions/download-artifact@v4
+        with:
+          name: console-dist
+          path: console/dist
+      - name: Build and verify macOS binaries
+        run: |
+          mkdir -p dist
+          host_arch=$(uname -m)
+          for pair in \
+            "aarch64-apple-darwin:openlynx-macos-arm64:arm64" \
+            "x86_64-apple-darwin:openlynx-macos-amd64:x86_64"
+          do
+            IFS=: read -r target asset expected_arch <<< "$pair"
+            cargo build --locked --release -p openlynx --bin openlynx --target "$target"
+            cp "target/$target/release/openlynx" "dist/$asset"
+            archs=$(lipo -archs "dist/$asset")
+            echo "$asset Mach-O archs: $archs"
+            [[ "$archs" == "$expected_arch" ]]
+            if [[ "$host_arch" == "$expected_arch" ]]; then
+              version=$("dist/$asset" --version)
+              echo "$version"
+              if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+                [[ "$version" == "openlynx ${GITHUB_REF_NAME#v} ("*")" ]]
+              fi
+            fi
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openlynx-macos
+          path: dist/openlynx-macos-*
+          if-no-files-found: error
+
   verify:
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -145,7 +180,18 @@ jobs:
           make smoke OPENLYNX_BINARY="$PWD/dist/openlynx-linux-amd64" UNIX_CLI_TEST="$RUNNER_TEMP/acceptance/cli_unix"
       - name: Hash every release binary
         working-directory: dist
-        run: sha256sum openlynx-* > SHA256SUMS.txt
+        run: |
+          for binary in \
+            openlynx-linux-amd64 \
+            openlynx-linux-arm64 \
+            openlynx-macos-amd64 \
+            openlynx-macos-arm64 \
+            openlynx-windows-amd64.exe \
+            openlynx-windows-arm64.exe
+          do
+            test -f "$binary"
+          done
+          sha256sum openlynx-* > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: release-files
