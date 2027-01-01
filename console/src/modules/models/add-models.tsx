@@ -5,6 +5,7 @@ import type { Copy } from "@/shared/i18n";
 import { ProviderKeyForm } from "@/modules/providers/provider-key-form";
 import { ProviderTile } from "@/ui/provider-logo";
 import {
+  isCustomProvider,
   isGeneratedCustomId,
   modelCapabilitiesList,
   modelName,
@@ -29,7 +30,7 @@ interface AddModelsProps {
   busy: boolean;
   error?: string;
   c: Copy;
-  onConnect: (id: string, secret: string) => void;
+  onConnect: (id: string, input: { api_key: string; api_base?: string }) => void;
   onAdd: (items: SelectedModelItem[]) => void;
   onCustom: (body: object) => void;
   onAddProvider?: () => void;
@@ -153,10 +154,11 @@ export function AddModels({
                 {items.map(p => {
                   const count = pending.filter(id => id.startsWith(p.id + "/")).length;
                   const text = providerLabel(p);
+                  const custom = isCustomProvider(p);
                   return (
                     <button type="button" key={p.id} className="p-opt" aria-label={text} title={text} aria-pressed={p.id === provider?.id} disabled={busy}
                       onClick={() => switchProvider(p.id)}>
-                      <ProviderTile provider={p.credential?.api_base ? p.name : p.id} kind={p.credential?.api_base ? "custom" : "model"} size="sm" /><span>{text}</span>
+                      <ProviderTile provider={custom ? p.name : p.id} kind={custom ? "custom" : "model"} size="sm" /><span>{text}</span>
                       {count > 0
                         ? <small aria-label={c.selectedModels.replace("{n}", String(count))}>{count}</small>
                         : p.credential && <i aria-hidden="true" />}
@@ -186,18 +188,21 @@ export function AddModels({
               searchPlaceholder={c.filterProviders}
               emptyText={c.noResults}
               onChange={switchProvider}
-              options={providers.map(p => ({
-                value: p.id,
-                label: providerLabel(p),
-                keywords: p.id,
-                icon: (
-                  <ProviderTile
-                    provider={p.credential?.api_base ? p.name : p.id}
-                    kind={p.credential?.api_base ? "custom" : "model"}
-                    size="sm"
-                  />
-                ),
-              }))}
+              options={providers.map(p => {
+                const custom = isCustomProvider(p);
+                return {
+                  value: p.id,
+                  label: providerLabel(p),
+                  keywords: p.id,
+                  icon: (
+                    <ProviderTile
+                      provider={custom ? p.name : p.id}
+                      kind={custom ? "custom" : "model"}
+                      size="sm"
+                    />
+                  ),
+                };
+              })}
             />
           </div>
           {provider ? (
@@ -216,7 +221,7 @@ export function AddModels({
               onAliasChange={setAlias}
               onTypeChange={setModelType}
               onToggleAlias={id => setOpenAliases(prev => ({ ...prev, [id]: !prev[id] }))}
-              onConnect={key => onConnect(provider.id, key)}
+              onConnect={input => onConnect(provider.id, input)}
             />
           ) : <p className="picker-empty">{c.noResources}</p>}
         </div>
@@ -281,7 +286,7 @@ function ProviderModels({
   onAliasChange: (id: string, alias: string) => void;
   onTypeChange: (id: string, type: ModelWorkload) => void;
   onToggleAlias: (id: string) => void;
-  onConnect: (secret: string) => void;
+  onConnect: (input: { api_key: string; api_base?: string }) => void;
 }) {
   const [search, setSearch] = useState("");
   const optionBaseId = useId();
@@ -299,7 +304,7 @@ function ProviderModels({
   const unlisted = input && !names.has(input) && !manuallySelected.includes(input);
   const selectableIds = matches.map(name => prefix + name).filter(id => !existing.has(id));
   const allSelected = selectableIds.length > 0 && selectableIds.every(id => picked.has(id));
-  const showCustomIdSubtitle = Boolean(provider.credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id);
+  const showCustomIdSubtitle = Boolean(isCustomProvider(provider) && provider.credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id);
   const availableWorkloads = providerWorkloads(provider);
   const defaultWorkload = availableWorkloads[0] ?? "chat";
   const canChooseType = availableWorkloads.length > 1;
@@ -389,7 +394,7 @@ function ProviderModels({
   return (
     <section className="picker-models">
       <div className="picker-provider-head">
-        <ProviderTile provider={provider.credential?.api_base ? provider.name : provider.id} kind={provider.credential?.api_base ? "custom" : "model"} size="lg" />
+        <ProviderTile provider={isCustomProvider(provider) ? provider.name : provider.id} kind={isCustomProvider(provider) ? "custom" : "model"} size="lg" />
         <div><h3>{provider.name}</h3><small>
           {provider.catalog ? c.modelsInCatalog(provider.catalog.models.length) : c.modelsAdded(provider.addedModels.length)}
           {showCustomIdSubtitle && ` · ${provider.id}`}
@@ -405,7 +410,13 @@ function ProviderModels({
             </a>
           )}
         </div>
-        <ProviderKeyForm c={c} busy={busy} onSave={onConnect} />
+        <ProviderKeyForm
+          c={c}
+          busy={busy}
+          endpointMode={provider.catalog?.endpoint_mode}
+          endpointPlaceholder={provider.catalog?.base_url_placeholder}
+          onSave={onConnect}
+        />
       </div>}
       <div className="model-search-row">
         <label className="picker-search">

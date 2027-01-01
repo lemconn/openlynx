@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/deepseek.json. Run `make provider ID=deepseek` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "deepseek",
     name: "DeepSeek",
     featured: true,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://api-docs.deepseek.com/quick_start/pricing"),
     key_env: Some("DEEPSEEK_API_KEY"),
     models: &[

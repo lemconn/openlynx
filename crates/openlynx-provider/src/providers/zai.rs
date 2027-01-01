@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/zai.json. Run `make provider ID=zai` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "zai",
     name: "Z.AI",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://docs.z.ai/guides/overview/pricing"),
     key_env: Some("ZHIPU_API_KEY"),
     models: &[

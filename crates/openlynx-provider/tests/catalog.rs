@@ -1,5 +1,5 @@
-use openlynx_provider::PROVIDERS;
 use openlynx_provider::catalog::Catalog;
+use openlynx_provider::{EndpointMode, PROVIDERS};
 use serde_json::Value;
 use std::collections::BTreeSet;
 
@@ -20,6 +20,19 @@ fn bundled_catalog_matches_built_in_providers_and_serializes_cleanly() {
             featured_ids.push(provider.id);
         } else {
             assert!(entry.get("featured").is_none());
+        }
+        match provider.endpoint_mode {
+            EndpointMode::Fixed => {
+                assert!(entry.get("endpoint_mode").is_none());
+                assert!(entry.get("base_url_placeholder").is_none());
+            }
+            EndpointMode::Required => {
+                assert_eq!(entry["endpoint_mode"].as_str(), Some("required"));
+                assert!(entry["base_url_placeholder"].as_str().is_some());
+            }
+            EndpointMode::Optional => {
+                assert_eq!(entry["endpoint_mode"].as_str(), Some("optional"));
+            }
         }
         let apis = entry["apis"].as_array().unwrap();
         assert_eq!(apis.len(), provider.endpoints.len());

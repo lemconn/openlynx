@@ -77,10 +77,14 @@ export interface CatalogModel {
   cost?: ModelCost;
 }
 
+export type EndpointMode = "fixed" | "required" | "optional";
+
 export interface CatalogProvider {
   id: string;
   name: string;
   featured?: boolean;
+  endpoint_mode?: EndpointMode;
+  base_url_placeholder?: string;
   doc?: string;
   key_env?: string;
   apis?: ApiId[];

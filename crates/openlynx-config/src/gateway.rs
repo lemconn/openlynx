@@ -6,7 +6,7 @@ use openlynx_model::{
     Workload, config as llm,
     runtime::{Options, Policies},
 };
-pub use openlynx_provider::{Api, ModelType};
+pub use openlynx_provider::{Api, EndpointMode, ModelType};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -63,11 +63,45 @@ impl Provider {
                 self.name.is_none(),
                 "name can only be set on custom providers"
             );
-            ensure!(
-                self.api_base.is_none() && self.apis.is_empty(),
-                "built-in provider endpoints are fixed"
-            );
-            return upstream(&builtin.endpoint_urls(), &self.api_key);
+            ensure!(self.apis.is_empty(), "built-in provider APIs are fixed");
+            return match builtin.endpoint_mode {
+                EndpointMode::Fixed => {
+                    ensure!(
+                        self.api_base.is_none(),
+                        "built-in provider endpoints are fixed"
+                    );
+                    upstream(&builtin.endpoint_urls(), &self.api_key)
+                }
+                EndpointMode::Required => {
+                    let raw = self
+                        .api_base
+                        .as_deref()
+                        .context("provider requires api_base")?;
+                    let urls = expand_builtin_provider_urls(builtin.id, raw)?;
+                    let mut provider = upstream(
+                        &urls.iter().map(String::as_str).collect::<Vec<_>>(),
+                        &self.api_key,
+                    )?;
+                    if builtin.id == "azure" {
+                        provider.auth = llm::UpstreamAuth::AzureApiKey;
+                    }
+                    Ok(provider)
+                }
+                EndpointMode::Optional => {
+                    let urls = match self.api_base.as_deref() {
+                        Some(raw) => expand_builtin_provider_urls(builtin.id, raw)?,
+                        None => builtin
+                            .endpoint_urls()
+                            .into_iter()
+                            .map(str::to_owned)
+                            .collect(),
+                    };
+                    upstream(
+                        &urls.iter().map(String::as_str).collect::<Vec<_>>(),
+                        &self.api_key,
+                    )
+                }
+            };
         }
         ensure!(
             self.id != "openlynx",
@@ -107,14 +141,23 @@ impl Provider {
         id: &str,
         api_base: Option<&str>,
     ) -> Result<(), &'static str> {
-        let origin = |url: &str| {
-            llm::EndpointPath::split_url(url)
-                .map(|(origin, _)| origin)
-                .map_err(|_| INVALID_MODEL_ENDPOINT)
+        let origin = |provider_id: &str, url: &str| {
+            if openlynx_provider::find(provider_id).is_some_and(|p| !p.endpoint_mode.is_fixed()) {
+                let urls = expand_builtin_provider_urls(provider_id, url)
+                    .map_err(|_| INVALID_MODEL_ENDPOINT)?;
+                let first = urls.first().ok_or(INVALID_MODEL_ENDPOINT)?;
+                llm::EndpointPath::split_url(first)
+                    .map(|(origin, _)| origin)
+                    .map_err(|_| INVALID_MODEL_ENDPOINT)
+            } else {
+                llm::EndpointPath::split_url(url)
+                    .map(|(origin, _)| origin)
+                    .map_err(|_| INVALID_MODEL_ENDPOINT)
+            }
         };
         let same_origin = match (self.api_base.as_deref(), api_base) {
             (None, None) => true,
-            (Some(old), Some(new)) => origin(old)? == origin(new)?,
+            (Some(old), Some(new)) => origin(&self.id, old)? == origin(id, new)?,
             _ => false,
         };
         if self.id == id && same_origin {
@@ -193,28 +236,38 @@ impl Config {
         lookup: impl FnOnce(&str) -> Option<String>,
     ) -> Result<Self> {
         let (namespace, _) = model_id(&id)?;
-        let (providers, api_key) = if namespace == "openlynx" {
+        let (providers, model_api_base, model_api_key) = if namespace == "openlynx" {
             ensure!(api_base.is_some(), "custom model requires --api-base");
             (
                 Vec::new(),
+                api_base,
                 Some(required_env(DEFAULT_UPSTREAM_KEY_ENV, lookup)?),
             )
         } else {
             let provider =
                 openlynx_provider::find(namespace).context("unknown built-in provider")?;
-            ensure!(
-                api_base.is_none(),
-                "--api-base is only available for custom models"
-            );
+            match provider.endpoint_mode {
+                EndpointMode::Fixed => {
+                    ensure!(
+                        api_base.is_none(),
+                        "--api-base is only available for custom models or configurable providers"
+                    );
+                }
+                EndpointMode::Required => {
+                    ensure!(api_base.is_some(), "provider requires --api-base");
+                }
+                EndpointMode::Optional => {}
+            }
             let key = required_env(provider.key_env.unwrap_or(DEFAULT_UPSTREAM_KEY_ENV), lookup)?;
             (
                 vec![Provider {
                     id: namespace.to_owned(),
                     name: None,
                     api_key: key,
-                    api_base: None,
+                    api_base,
                     apis: Vec::new(),
                 }],
+                None,
                 None,
             )
         };
@@ -224,8 +277,8 @@ impl Config {
                 id,
                 alias: None,
                 r#type: None,
-                api_base,
-                api_key,
+                api_base: model_api_base,
+                api_key: model_api_key,
             }],
             mcps: Vec::new(),
             keys: Vec::new(),
@@ -732,6 +785,68 @@ fn required_env(name: &str, lookup: impl FnOnce(&str) -> Option<String>) -> Resu
         .with_context(|| format!("missing or empty environment variable {name}"))
 }
 
+fn expand_builtin_provider_urls(provider_id: &str, raw: &str) -> Result<Vec<String>> {
+    let (origin, host, raw_path, query) = llm::EndpointPath::split_base_url(raw)
+        .map_err(|_| anyhow::anyhow!("api_base must be a valid HTTP(S) URL"))?;
+
+    if llm::EndpointPath::split_url(raw).is_ok() {
+        return Ok(vec![raw.to_owned()]);
+    }
+
+    let path = raw_path.trim_end_matches('/');
+
+    match provider_id {
+        "azure" => {
+            if path.ends_with("/openai/v1") {
+                Ok(vec![
+                    format!("{origin}{path}/chat/completions{query}"),
+                    format!("{origin}{path}/responses{query}"),
+                    format!("{origin}{path}/embeddings{query}"),
+                ])
+            } else if path.ends_with("/openai") {
+                Ok(vec![
+                    format!("{origin}{path}/v1/chat/completions{query}"),
+                    format!("{origin}{path}/v1/responses{query}"),
+                    format!("{origin}{path}/v1/embeddings{query}"),
+                ])
+            } else if path.ends_with("/anthropic/v1") {
+                Ok(vec![format!("{origin}{path}/messages{query}")])
+            } else if path.ends_with("/anthropic") {
+                Ok(vec![format!("{origin}{path}/v1/messages{query}")])
+            } else if path
+                .strip_prefix("/api/projects/")
+                .is_some_and(|project| !project.is_empty() && !project.contains('/'))
+            {
+                Ok(vec![
+                    format!("{origin}{path}/openai/v1/chat/completions{query}"),
+                    format!("{origin}{path}/openai/v1/responses{query}"),
+                    format!("{origin}{path}/openai/v1/embeddings{query}"),
+                ])
+            } else if path.is_empty() {
+                if host.ends_with(".openai.azure.com") {
+                    Ok(vec![
+                        format!("{origin}/openai/v1/chat/completions{query}"),
+                        format!("{origin}/openai/v1/responses{query}"),
+                        format!("{origin}/openai/v1/embeddings{query}"),
+                    ])
+                } else {
+                    Ok(vec![
+                        format!("{origin}/openai/v1/chat/completions{query}"),
+                        format!("{origin}/openai/v1/responses{query}"),
+                        format!("{origin}/anthropic/v1/messages{query}"),
+                        format!("{origin}/openai/v1/embeddings{query}"),
+                    ])
+                }
+            } else {
+                bail!(
+                    "api_base must be an Azure AI Foundry resource URL, an /openai/v1 base URL, or a complete model endpoint"
+                );
+            }
+        }
+        _ => bail!("built-in provider endpoints are fixed"),
+    }
+}
+
 fn upstream(urls: &[&str], key: &str) -> Result<llm::Provider> {
     ensure!(
         !key.is_empty() && key.bytes().all(|b| b.is_ascii_graphic()),
@@ -755,6 +870,7 @@ fn upstream(urls: &[&str], key: &str) -> Result<llm::Provider> {
         base_url: origin,
         endpoints,
         api_key: Some(key.to_owned()),
+        auth: llm::UpstreamAuth::ProtocolDefault,
         transport: Default::default(),
     })
 }

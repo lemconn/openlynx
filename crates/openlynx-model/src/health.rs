@@ -166,6 +166,7 @@ mod tests {
                 api: None,
                 base_url: "https://example.test/v1".into(),
                 api_key: Some("secret".into()),
+                auth: Default::default(),
             },
             HealthConfig {
                 failure_threshold: 2,

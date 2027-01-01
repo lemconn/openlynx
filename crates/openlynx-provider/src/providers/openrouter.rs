@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/openrouter.json. Run `make provider ID=openrouter` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "openrouter",
     name: "OpenRouter",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://openrouter.ai/models"),
     key_env: Some("OPENROUTER_API_KEY"),
     models: &[

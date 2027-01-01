@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/siliconflow-cn.json. Run `make provider ID=siliconflow-cn` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "siliconflow-cn",
     name: "SiliconFlow (China)",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://cloud.siliconflow.com/models"),
     key_env: Some("SILICONFLOW_CN_API_KEY"),
     models: &[

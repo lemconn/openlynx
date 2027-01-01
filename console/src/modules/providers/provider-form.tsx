@@ -29,13 +29,18 @@ export function ProviderForm({
   onNamePreview?: (name: string) => void;
   cancel: () => void;
 }) {
-  const initialEndpoint = row?.api_base ? splitSavedEndpoint(row.api_base) : { baseUrl: "", api: "chat-completions" as ApiId };
-  const customProvider = !row || Boolean(row.api_base);
+  const catalogProvider = row ? providers.find(p => p.id === row.id)?.catalog : undefined;
+  const customProvider = !row || !catalogProvider;
+  const builtinConfigurable = Boolean(catalogProvider && catalogProvider.endpoint_mode !== "fixed");
+  const initialEndpoint = customProvider && row?.api_base
+    ? splitSavedEndpoint(row.api_base)
+    : { baseUrl: "", api: "chat-completions" as ApiId };
 
   const [generatedId] = useState(() => row?.id ?? generateCustomProviderId(providers));
   const [id, setId] = useState(row?.id ?? "");
   const [name, setName] = useState(row?.name?.trim() ?? initialName ?? "");
   const [base, setBase] = useState(initialEndpoint.baseUrl);
+  const [builtinBase, setBuiltinBase] = useState(row?.api_base ?? "");
   const [api, setApi] = useState<ApiId>(initialEndpoint.api);
   const [apis, setApis] = useState<ApiId[]>(() => row?.apis?.length ? row.apis : [initialEndpoint.api]);
   const [secret, setSecret] = useState("");
@@ -43,12 +48,24 @@ export function ProviderForm({
   const [keepQuery, setKeepQuery] = useState(true);
 
   const keyInputId = useId();
+  const builtinEndpointId = useId();
   const effectiveId = customProvider ? (row?.id ?? generatedId) : id;
   const resolvedEndpoints = customProvider ? resolveProviderEndpoints(base, apis) : [];
   const resolvedEndpoint = customProvider ? resolvedEndpoints[0] : undefined;
-  const savedQuery = Boolean(row?.has_api_key && row?.has_url_query && resolvedEndpoint && row.api_base === resolvedEndpoint);
+  const trimmedBuiltinBase = builtinBase.trim();
+  const savedQuery = Boolean(
+    row?.has_api_key
+    && row?.has_url_query
+    && (customProvider
+      ? resolvedEndpoint && row.api_base === resolvedEndpoint
+      : builtinConfigurable && trimmedBuiltinBase === row.api_base),
+  );
   const keepCredential = Boolean(
-    row?.has_api_key && row.id === effectiveId && (!customProvider || sameOrigin(row.api_base, resolvedEndpoint)),
+    row?.has_api_key
+    && row.id === effectiveId
+    && (customProvider
+      ? sameOrigin(row.api_base, resolvedEndpoint)
+      : !builtinConfigurable || sameOrigin(row.api_base, trimmedBuiltinBase)),
   );
   const headerPreview = customProvider && resolvedEndpoint
     ? Array.from(new Set(apis.map(item => protocolById(item).header))).join(" · ")
@@ -68,6 +85,13 @@ export function ProviderForm({
     setBase(next);
   }
 
+  function handleBuiltinBaseChange(next: string) {
+    if (row && !sameOrigin(row.api_base, next.trim())) {
+      setSecret("");
+    }
+    setBuiltinBase(next);
+  }
+
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmedKey = secret.trim();
@@ -78,13 +102,18 @@ export function ProviderForm({
       if (name.trim()) body.name = name.trim();
       if (apis.length > 1) body.apis = apis;
       else if (row?.apis?.length) body.apis = [];
+    } else if (builtinConfigurable && trimmedBuiltinBase) {
+      body.api_base = trimmedBuiltinBase;
+      if (savedQuery && keepQuery) body.has_url_query = true;
     }
     if (trimmedKey) body.api_key = trimmedKey;
     onSave(body);
   }
 
   const submitDisabled = busy
-    || (customProvider ? !name.trim() || !resolvedEndpoint : !id.trim())
+    || (customProvider
+      ? !name.trim() || !resolvedEndpoint
+      : !id.trim() || (builtinConfigurable && catalogProvider?.endpoint_mode === "required" && !trimmedBuiltinBase))
     || (!keepCredential && !secret.trim());
 
   return (
@@ -146,7 +175,23 @@ export function ProviderForm({
           />
         )}
 
-        {customProvider && savedQuery && (
+        {builtinConfigurable && (
+          <div className="field-group">
+            <label htmlFor={builtinEndpointId}>{c.upstreamEndpoint}</label>
+            <input
+              id={builtinEndpointId}
+              type="url"
+              required={catalogProvider?.endpoint_mode === "required"}
+              placeholder={catalogProvider?.base_url_placeholder}
+              spellCheck={false}
+              value={builtinBase}
+              onChange={e => handleBuiltinBaseChange(e.target.value)}
+            />
+            <small>{c.builtinEndpointHint}</small>
+          </div>
+        )}
+
+        {(customProvider || builtinConfigurable) && savedQuery && (
           <div>
             <label className="checkbox">
               <input type="checkbox" checked={keepQuery} onChange={e => setKeepQuery(e.target.checked)} />

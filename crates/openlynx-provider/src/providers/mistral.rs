@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/mistral.json. Run `make provider ID=mistral` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "mistral",
     name: "Mistral",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://docs.mistral.ai/getting-started/models/"),
     key_env: Some("MISTRAL_API_KEY"),
     models: &[

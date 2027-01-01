@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/togetherai.json. Run `make provider ID=togetherai` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "togetherai",
     name: "Together AI",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://docs.together.ai/docs/serverless-models"),
     key_env: Some("TOGETHER_API_KEY"),
     models: &[

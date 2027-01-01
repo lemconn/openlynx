@@ -3,7 +3,7 @@ import { Building2, ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import type { Resource } from "@/shared/api";
 import type { Copy } from "@/shared/i18n";
 import { ProviderTile } from "@/ui/provider-logo";
-import { isGeneratedCustomId, providerLabel, type ProviderOption } from "@/shared/catalog";
+import { isCustomProvider, isGeneratedCustomId, providerLabel, type ProviderOption } from "@/shared/catalog";
 
 export function ProviderCards({ providers, term, c, onConnect, onBrowse, onManage }: {
   providers: ProviderOption[];
@@ -36,14 +36,15 @@ export function ProviderCards({ providers, term, c, onConnect, onBrowse, onManag
       <div className="provider-grid">
         {visible.map(provider => {
           const { credential, catalog } = provider;
+          const custom = isCustomProvider(provider);
           const titleId = `provider-name-${provider.id}`;
-          const showIdSubtitle = Boolean(credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id);
+          const showIdSubtitle = Boolean(custom && credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id);
           const idLabel = showIdSubtitle ? `provider-id-${provider.id}` : undefined;
           const description = idLabel ? titleId + " " + idLabel : titleId;
           return (
             <article key={provider.id} className={`card provider-card${credential ? "" : " unconfigured"}`} aria-labelledby={titleId} aria-describedby={idLabel}>
               <header>
-                <ProviderTile provider={credential?.api_base ? provider.name : provider.id} kind={credential?.api_base ? "custom" : "model"} size="lg" />
+                <ProviderTile provider={custom ? provider.name : provider.id} kind={custom ? "custom" : "model"} size="lg" />
                 <div>
                   <h2 id={titleId}>{provider.name}</h2>
                   {idLabel && <small className="provider-id" id={idLabel}>{provider.id}</small>}

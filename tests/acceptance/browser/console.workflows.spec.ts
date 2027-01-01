@@ -1558,3 +1558,109 @@ test("inspect local agent and gateway usage on Usage page", async ({ context }) 
       }));
   });
 });
+
+test("connect built-in Azure AI Foundry with endpoint and route OpenAI + Anthropic auth headers", async ({ context }) => {
+  await withTempDir("console-azure-foundry", async directory => {
+    const database = join(directory, "console.db");
+    const recorded: Array<{ url: string | undefined; headers: Record<string, string | string[] | undefined> }> = [];
+    await withUpstream((req, res) => {
+      recorded.push({ url: req.url, headers: { ...req.headers } });
+      if (req.url === "/openai/v1/chat/completions") {
+        replyJson(res, {
+          id: "chatcmpl-az-1",
+          object: "chat.completion",
+          created: 1,
+          model: "gpt-5.2",
+          choices: [{ index: 0, message: { role: "assistant", content: "azure-openai-ok" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+        });
+        return;
+      }
+      if (req.url === "/anthropic/v1/messages") {
+        replyJson(res, {
+          id: "msg_az_1",
+          type: "message",
+          role: "assistant",
+          model: "claude-sonnet-4-6",
+          content: [{ type: "text", text: "azure-claude-ok" }],
+          stop_reason: "end_turn",
+          usage: { input_tokens: 3, output_tokens: 2 },
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    }, async upstreamOrigin => {
+      await withConsole(directory, "console-azure", database, async (port, origin) => {
+        const page = await consolePage(context);
+        const errors: string[] = [];
+        page.on("pageerror", error => { errors.push(String(error)); });
+        try {
+          await page.goto(origin + "/console/models/providers");
+          await page.getByRole("searchbox").fill("Azure");
+          const card = page.locator("article.provider-card").filter({ hasText: "Azure AI Foundry" });
+          await expect(card).toBeVisible();
+          await card.getByRole("button", { name: "Connect" }).click();
+
+          const dialog = page.getByRole("dialog");
+          await expect(dialog.getByLabel("Upstream URL")).toBeVisible();
+          await expect(dialog.getByLabel("API key")).toBeVisible();
+          await dialog.getByLabel("Upstream URL").fill(upstreamOrigin);
+          await dialog.getByLabel("API key").fill("az-test-secret");
+          await dialog.getByRole("button", { name: "Save key" }).click();
+          await expect(dialog).toContainText("API Key saved");
+          await dialog.getByRole("button", { name: "Done" }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Edit uses the built-in configurable form (Upstream URL + API key, not custom Name/API picker) and retains key on same origin.
+          await card.getByRole("button", { name: "Manage" }).click();
+          await dialog.getByRole("button", { name: "Edit" }).click();
+          await expect(dialog.getByLabel("Upstream URL")).toHaveValue(upstreamOrigin);
+          await expect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);
+          await expect(dialog.getByLabel("API key")).toHaveValue("");
+          await dialog.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Add Azure OpenAI + Claude models through the catalog picker.
+          await card.locator("button.catalog-link").click();
+          const modelSearch = dialog.getByLabel("Search or enter model ID…");
+          await modelSearch.fill("gpt-5.2");
+          await dialog.getByLabel("gpt-5.2", { exact: true }).check();
+          await modelSearch.fill("claude-sonnet-4-6");
+          await dialog.getByLabel("claude-sonnet-4-6", { exact: true }).check();
+          await dialog.getByRole("button", { name: /Add 2 models/i }).click();
+          await expect(dialog).toHaveCount(0);
+
+          const key = (await request(port, "POST", "/console/api/v1/key-secret", { id: "default" })).key;
+
+          const chat = await request(port, "POST", "/v1/chat/completions", {
+            model: "gpt-5.2",
+            messages: [{ role: "user", content: "hi" }],
+          }, { key });
+          expect(chat.choices[0].message.content).toBe("azure-openai-ok");
+
+          const messages = await request(port, "POST", "/v1/messages", {
+            model: "claude-sonnet-4-6",
+            max_tokens: 16,
+            messages: [{ role: "user", content: "hi" }],
+          }, { key });
+          expect(messages.content[0].text).toBe("azure-claude-ok");
+
+          expect(recorded).toHaveLength(2);
+          expect(recorded[0].url).toBe("/openai/v1/chat/completions");
+          expect(recorded[0].headers["api-key"]).toBe("az-test-secret");
+          expect(recorded[0].headers["authorization"]).toBeUndefined();
+
+          expect(recorded[1].url).toBe("/anthropic/v1/messages");
+          expect(recorded[1].headers["x-api-key"]).toBe("az-test-secret");
+          expect(recorded[1].headers["anthropic-version"]).toBe("2023-06-01");
+          expect(recorded[1].headers["api-key"]).toBeUndefined();
+
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+          expect(errors).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      });
+    });
+  });
+});

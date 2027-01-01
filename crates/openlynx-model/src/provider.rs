@@ -1,7 +1,7 @@
 //! Provider-owned URLs and credentials; caller headers never cross this boundary.
 use crate::{
     CodecError, Request,
-    config::{Api, EndpointPath, Provider},
+    config::{Api, EndpointPath, Provider, UpstreamAuth},
     runtime::BuildError,
 };
 use reqwest::{
@@ -78,17 +78,31 @@ impl Driver {
             .api_key
             .as_ref()
             .map(|secret| {
-                let (name, value) = match api {
-                    Api::ChatCompletions
-                    | Api::Responses
-                    | Api::Embeddings
-                    | Api::SystemOne
-                    | Api::Decisions => ("authorization", format!("Bearer {secret}")),
-                    Api::Messages => ("x-api-key", secret.clone()),
-                    Api::GenerateContent
-                    | Api::EmbedContent
-                    | Api::Interactions
-                    | Api::GeminiDecisions => ("x-goog-api-key", secret.clone()),
+                let (name, value) = match (config.auth, api) {
+                    (
+                        UpstreamAuth::AzureApiKey,
+                        Api::ChatCompletions
+                        | Api::Responses
+                        | Api::Embeddings
+                        | Api::SystemOne
+                        | Api::Decisions,
+                    ) => ("api-key", secret.clone()),
+                    (
+                        _,
+                        Api::ChatCompletions
+                        | Api::Responses
+                        | Api::Embeddings
+                        | Api::SystemOne
+                        | Api::Decisions,
+                    ) => ("authorization", format!("Bearer {secret}")),
+                    (_, Api::Messages) => ("x-api-key", secret.clone()),
+                    (
+                        _,
+                        Api::GenerateContent
+                        | Api::EmbedContent
+                        | Api::Interactions
+                        | Api::GeminiDecisions,
+                    ) => ("x-goog-api-key", secret.clone()),
                 };
                 let mut value = HeaderValue::from_str(&value).map_err(|_| BuildError)?;
                 value.set_sensitive(true);
@@ -191,5 +205,86 @@ impl Driver {
             url.query_pairs_mut().append_pair("alt", "sse");
         }
         url
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt},
+        net::TcpListener,
+    };
+
+    async fn capture_request(driver: &Driver, model: &str) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = vec![0u8; 4096];
+            let n = socket.read(&mut buf).await.unwrap();
+            let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+            let _ = socket
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}")
+                .await;
+            raw
+        });
+
+        let mut base = Url::parse(&format!("http://{addr}")).unwrap();
+        base.set_path("/");
+        let local_driver = Driver {
+            client: driver.client.clone(),
+            base,
+            endpoint: driver.endpoint.clone(),
+            api: driver.api,
+            native_chat: driver.native_chat,
+            credential: driver.credential.clone(),
+        };
+        let resp = local_driver
+            .send(model, false, &serde_json::json!({ "model": model }))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), 200);
+        server.await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn azure_auth_uses_api_key_for_openai_and_x_api_key_for_messages() {
+        let provider = Provider {
+            native_chat: true,
+            api: None,
+            base_url: "http://127.0.0.1".into(),
+            endpoints: vec![
+                "/openai/v1/chat/completions".to_owned().try_into().unwrap(),
+                "/openai/v1/responses".to_owned().try_into().unwrap(),
+                "/openai/v1/embeddings".to_owned().try_into().unwrap(),
+                "/anthropic/v1/messages".to_owned().try_into().unwrap(),
+            ],
+            api_key: Some("azure-secret".into()),
+            auth: UpstreamAuth::AzureApiKey,
+            transport: Default::default(),
+        };
+        let drivers = Drivers::new(&provider).unwrap();
+
+        for (api, expected_path) in [
+            (Api::ChatCompletions, "/openai/v1/chat/completions"),
+            (Api::Responses, "/openai/v1/responses"),
+            (Api::Embeddings, "/openai/v1/embeddings"),
+        ] {
+            let driver = drivers.select(api, &[]).unwrap();
+            let raw = capture_request(driver, "gpt-4o").await;
+            let lower = raw.to_ascii_lowercase();
+            assert!(raw.starts_with(&format!("POST {expected_path} ")), "{raw}");
+            assert!(lower.contains("api-key: azure-secret\r\n"), "{raw}");
+            assert!(!lower.contains("authorization:"), "{raw}");
+        }
+
+        let messages = drivers.select(Api::Messages, &[]).unwrap();
+        let raw = capture_request(messages, "claude-sonnet-4-5").await;
+        let lower = raw.to_ascii_lowercase();
+        assert!(raw.starts_with("POST /anthropic/v1/messages "), "{raw}");
+        assert!(lower.contains("x-api-key: azure-secret\r\n"), "{raw}");
+        assert!(lower.contains("anthropic-version: 2023-06-01\r\n"), "{raw}");
+        assert!(!lower.contains("\napi-key:"), "{raw}");
     }
 }

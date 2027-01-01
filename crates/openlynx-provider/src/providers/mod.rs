@@ -4,6 +4,7 @@ use crate::Provider;
 mod alibaba;
 mod alibaba_cn;
 mod anthropic;
+mod azure;
 mod cohere;
 mod deepseek;
 mod google;
@@ -30,6 +31,7 @@ pub const PROVIDERS: &[&Provider] = &[
     &openai::PROVIDER,
     &alibaba::PROVIDER,
     &alibaba_cn::PROVIDER,
+    &azure::PROVIDER,
     &cohere::PROVIDER,
     &groq::PROVIDER,
     &minimax::PROVIDER,

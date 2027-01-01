@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/moonshotai.json. Run `make provider ID=moonshotai` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "moonshotai",
     name: "Moonshot AI",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://platform.kimi.ai/docs/api/chat"),
     key_env: Some("MOONSHOT_API_KEY"),
     models: &[
