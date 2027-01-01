@@ -55,6 +55,24 @@ const CLOUD_PROVIDER_OVERRIDES = {
       { api: "embeddings", url: "/openai/v1/embeddings" },
     ],
   },
+  "google-vertex": {
+    name: "Google Vertex AI",
+    endpointMode: "EndpointMode::Optional",
+    baseUrlPlaceholder:
+      "https://<location>-aiplatform.googleapis.com/v1/projects/<project>/locations/<location>",
+    doc: "https://cloud.google.com/vertex-ai/generative-ai/docs/models",
+    keyEnv: "GOOGLE_CLOUD_API_KEY",
+    endpoints: [
+      {
+        api: "generate-content",
+        url: "https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent",
+      },
+      {
+        api: "embed-content",
+        url: "https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:embedContent",
+      },
+    ],
+  },
 };
 
 function usage() {
@@ -154,7 +172,8 @@ function acceptsCatalogModel(providerId, modelId) {
   if (!modelId || modelId.trim() !== modelId) return false;
   if (/[\x00-\x1f\x7f]/.test(modelId)) return false;
   if (Buffer.byteLength(`${providerId}/${modelId}`, "utf8") > MAX_RESOURCE_ID_BYTES) return false;
-  if (providerId === "google" && !validGeminiModel(modelId)) return false;
+  if ((providerId === "google" || providerId === "google-vertex") && !validGeminiModel(modelId))
+    return false;
   return true;
 }
 

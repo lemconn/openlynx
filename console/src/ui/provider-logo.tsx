@@ -18,6 +18,8 @@ const ALIASES = new Map(Object.entries({
   gpt: "openai",
   googleai: "google",
   googleapis: "google",
+  "google-vertex": "googlecloud",
+  vertex: "googlecloud",
   google_gemini: "gemini",
   tongyi: "qwen",
   dashscope: "qwen",

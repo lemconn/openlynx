@@ -504,7 +504,7 @@ fn compile_resources(
                 .context("model references an undeclared provider")?;
             let builtin = openlynx_provider::find(namespace);
             let catalog_model = builtin.and_then(|b| {
-                let lookup = if b.id == "google" {
+                let lookup = if is_gemini_provider(b.id) {
                     upstream_name
                         .strip_prefix("models/")
                         .unwrap_or(upstream_name)
@@ -666,10 +666,14 @@ fn model_id(id: &str) -> Result<(&str, &str)> {
     Ok((namespace, name))
 }
 
+fn is_gemini_provider(id: &str) -> bool {
+    matches!(id, "google" | "google-vertex")
+}
+
 /// Check a validated catalog suggestion against the console ID limit and the provider's model path.
 pub fn accepts_catalog_model(provider: &str, model: &str) -> bool {
     provider.len() + 1 + model.len() <= MAX_RESOURCE_ID_BYTES
-        && (provider != "google" || llm::valid_gemini_upstream_model(model))
+        && (!is_gemini_provider(provider) || llm::valid_gemini_upstream_model(model))
 }
 
 fn expand_custom_provider_urls(
@@ -841,6 +845,43 @@ fn expand_builtin_provider_urls(provider_id: &str, raw: &str) -> Result<Vec<Stri
                 bail!(
                     "api_base must be an Azure AI Foundry resource URL, an /openai/v1 base URL, or a complete model endpoint"
                 );
+            }
+        }
+        "google-vertex" => {
+            let vertex_endpoints = |base_prefix: &str| {
+                vec![
+                    format!("{base_prefix}/models/{{model}}:generateContent{query}"),
+                    format!("{base_prefix}/models/{{model}}:embedContent{query}"),
+                ]
+            };
+            let is_vertex_project_prefix = |prefix: &str| {
+                matches!(prefix, "/v1" | "/v1beta1")
+                    || prefix
+                        .strip_prefix("/v1/")
+                        .or_else(|| prefix.strip_prefix("/v1beta1/"))
+                        .is_some_and(|rest| {
+                            let parts: Vec<&str> = rest.split('/').collect();
+                            parts.len() == 4
+                                && parts[0] == "projects"
+                                && !parts[1].is_empty()
+                                && parts[2] == "locations"
+                                && !parts[3].is_empty()
+                        })
+            };
+            if let Some(prefix) = path.strip_suffix("/publishers/google") {
+                ensure!(
+                    is_vertex_project_prefix(prefix),
+                    "api_base must be a Vertex AI endpoint URL or a complete model endpoint"
+                );
+                Ok(vertex_endpoints(&format!("{origin}{path}")))
+            } else if is_vertex_project_prefix(path) {
+                Ok(vertex_endpoints(&format!(
+                    "{origin}{path}/publishers/google"
+                )))
+            } else if path.is_empty() {
+                Ok(vertex_endpoints(&format!("{origin}/v1/publishers/google")))
+            } else {
+                bail!("api_base must be a Vertex AI endpoint URL or a complete model endpoint");
             }
         }
         _ => bail!("built-in provider endpoints are fixed"),

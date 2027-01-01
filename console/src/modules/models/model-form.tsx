@@ -63,7 +63,7 @@ export function ModelForm({
   const savedQuery = Boolean(row?.has_url_query && resolvedEndpoint && row.api_base === resolvedEndpoint);
   const providerOption = !customEndpointModel ? providers.find(p => p.id === initialNamespace) : undefined;
   const provider = providerOption?.catalog;
-  const lookupModelName = initialNamespace === "google"
+  const lookupModelName = initialNamespace === "google" || initialNamespace === "google-vertex"
     ? effectiveUpstreamName.replace(/^models\//, "")
     : effectiveUpstreamName;
   const catalogEntry = provider?.models.find(m => m.id === lookupModelName);
