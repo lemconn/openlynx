@@ -1286,3 +1286,160 @@ models:
         "team/gemini"
     ));
 }
+
+#[test]
+fn bedrock_provider_defaults_to_us_east_1_and_expands_regional_and_mantle_urls() {
+    use openlynx_model::{Workload, config::UpstreamAuth};
+
+    // Default us-east-1 (api_base omitted)
+    let default_cfg = load(
+        "providers:
+  - {id: amazon-bedrock, api_key: bedrock-secret}
+models:
+  - {id: amazon-bedrock/openai.gpt-5.4}
+  - {id: amazon-bedrock/anthropic.claude-sonnet-5}
+  - {id: 'amazon-bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0'}",
+    )
+    .unwrap();
+    let bedrock = &default_cfg.llm.providers["amazon-bedrock"];
+    assert_eq!(bedrock.auth, UpstreamAuth::ProtocolDefault);
+    assert_eq!(
+        bedrock.base_url,
+        "https://bedrock-runtime.us-east-1.amazonaws.com"
+    );
+    assert_eq!(bedrock.endpoints.len(), 3);
+    assert_eq!(
+        default_cfg.llm.models["openai.gpt-5.4"].workload,
+        Workload::Chat
+    );
+    assert_eq!(
+        default_cfg.llm.models["openai.gpt-5.4"].backends[0].apis,
+        vec![
+            openlynx_model::config::Api::ChatCompletions,
+            openlynx_model::config::Api::Responses
+        ]
+    );
+    assert_eq!(
+        default_cfg.llm.models["anthropic.claude-sonnet-5"].backends[0].apis,
+        vec![openlynx_model::config::Api::Messages]
+    );
+    assert_eq!(
+        default_cfg.llm.models["us.anthropic.claude-sonnet-4-5-20250929-v1:0"].workload,
+        Workload::Chat
+    );
+
+    // Custom regional runtime & mantle endpoints
+    for (url, expected_count) in [
+        ("https://bedrock-runtime.us-west-2.amazonaws.com", 3),
+        ("https://bedrock-mantle.eu-west-1.api.aws", 3),
+        (
+            "https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1",
+            2,
+        ),
+        ("https://bedrock-runtime.us-west-2.amazonaws.com/openai", 2),
+        ("https://bedrock-mantle.us-east-1.api.aws/v1", 2),
+        ("https://bedrock-mantle.us-east-1.api.aws/anthropic", 1),
+        ("https://bedrock-mantle.us-east-1.api.aws/anthropic/v1", 1),
+        (
+            "https://bedrock-mantle.us-east-1.api.aws/v1/chat/completions",
+            1,
+        ),
+    ] {
+        let yaml = format!(
+            "providers:\n  - {{id: amazon-bedrock, api_base: '{url}', api_key: bedrock-secret}}\nmodels:\n  - {{id: amazon-bedrock/openai.gpt-5.4}}"
+        );
+        let c = load(&yaml).unwrap_or_else(|e| panic!("failed for {url}: {e}"));
+        assert_eq!(
+            c.llm.providers["amazon-bedrock"].endpoints.len(),
+            expected_count,
+            "url: {url}"
+        );
+    }
+
+    // Single-model CLI: default (None) and custom regional host (Some)
+    for api_base in [
+        None,
+        Some("https://bedrock-runtime.us-west-2.amazonaws.com".to_owned()),
+    ] {
+        let compiled =
+            Config::from_model("amazon-bedrock/openai.gpt-5.4".into(), api_base, |name| {
+                assert_eq!(name, "AWS_BEARER_TOKEN_BEDROCK");
+                Some("bedrock-secret".into())
+            })
+            .unwrap()
+            .compile(|| Ok("client-key".into()))
+            .unwrap();
+        assert_eq!(
+            compiled.llm.models["openai.gpt-5.4"].workload,
+            Workload::Chat
+        );
+    }
+
+    // Invalid URLs and apis override
+    for bad in [
+        "providers:\n  - {id: amazon-bedrock, api_base: 'ftp://bedrock-runtime.us-east-1.amazonaws.com', api_key: bedrock-secret}\nmodels:\n  - {id: amazon-bedrock/openai.gpt-5.4}",
+        "providers:\n  - {id: amazon-bedrock, api_base: 'https://user@bedrock-runtime.us-east-1.amazonaws.com', api_key: bedrock-secret}\nmodels:\n  - {id: amazon-bedrock/openai.gpt-5.4}",
+        "providers:\n  - {id: amazon-bedrock, api_base: 'https://bedrock-runtime.us-east-1.amazonaws.com/bad', api_key: bedrock-secret}\nmodels:\n  - {id: amazon-bedrock/openai.gpt-5.4}",
+        "providers:\n  - {id: amazon-bedrock, apis: [chat-completions], api_key: bedrock-secret}\nmodels:\n  - {id: amazon-bedrock/openai.gpt-5.4}",
+    ] {
+        assert!(load(bad).is_err(), "expected failure for:\n{bad}");
+    }
+
+    let err = load(
+        "providers:\n  - {id: amazon-bedrock, api_base: 'https://bedrock-runtime.us-east-1.amazonaws.com/bad?secret=leak-marker', api_key: bedrock-secret}\nmodels:\n  - {id: amazon-bedrock/openai.gpt-5.4}",
+    )
+    .err()
+    .unwrap();
+    assert!(!err.to_string().contains("leak-marker"), "{err}");
+
+    // validate_retained_key across default vs regional/mantle origins
+    let default_saved = Provider {
+        id: "amazon-bedrock".into(),
+        name: None,
+        api_key: "bedrock-secret".into(),
+        api_base: None,
+        apis: Vec::new(),
+    };
+    assert!(
+        default_saved
+            .validate_retained_key("amazon-bedrock", None)
+            .is_ok()
+    );
+    assert!(
+        default_saved
+            .validate_retained_key(
+                "amazon-bedrock",
+                Some("https://bedrock-runtime.us-west-2.amazonaws.com"),
+            )
+            .is_err()
+    );
+
+    let regional_saved = Provider {
+        id: "amazon-bedrock".into(),
+        name: None,
+        api_key: "bedrock-secret".into(),
+        api_base: Some("https://bedrock-runtime.us-west-2.amazonaws.com".into()),
+        apis: Vec::new(),
+    };
+    assert!(
+        regional_saved
+            .validate_retained_key(
+                "amazon-bedrock",
+                Some("https://bedrock-runtime.us-west-2.amazonaws.com/openai/v1"),
+            )
+            .is_ok()
+    );
+    assert!(
+        regional_saved
+            .validate_retained_key("amazon-bedrock", None)
+            .is_err()
+    );
+    assert!(
+        regional_saved
+            .validate_retained_key(
+                "amazon-bedrock",
+                Some("https://bedrock-runtime.eu-west-1.amazonaws.com"),
+            )
+            .is_err()
+    );
+}

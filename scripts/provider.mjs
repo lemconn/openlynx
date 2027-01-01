@@ -73,6 +73,27 @@ const CLOUD_PROVIDER_OVERRIDES = {
       },
     ],
   },
+  "amazon-bedrock": {
+    name: "Amazon Bedrock",
+    endpointMode: "EndpointMode::Optional",
+    baseUrlPlaceholder: "https://bedrock-runtime.<region>.amazonaws.com",
+    doc: "https://docs.aws.amazon.com/bedrock/latest/userguide/models-supported.html",
+    keyEnv: "AWS_BEARER_TOKEN_BEDROCK",
+    endpoints: [
+      {
+        api: "chat-completions",
+        url: "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/chat/completions",
+      },
+      {
+        api: "responses",
+        url: "https://bedrock-runtime.us-east-1.amazonaws.com/openai/v1/responses",
+      },
+      {
+        api: "messages",
+        url: "https://bedrock-runtime.us-east-1.amazonaws.com/anthropic/v1/messages",
+      },
+    ],
+  },
 };
 
 function usage() {

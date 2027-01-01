@@ -636,4 +636,52 @@ mod tests {
             Err(Error::InvalidResource(_))
         ));
     }
+
+    #[test]
+    fn bedrock_persists_in_default_region_and_rejects_region_switch_without_key() {
+        let mut state = StoredConfig::default();
+        let view = edit(
+            &mut state,
+            Kind::Providers,
+            None,
+            Some(json!({
+                "id": "amazon-bedrock",
+                "api_key": "bedrock-secret"
+            })),
+            || unreachable!(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            view,
+            json!({
+                "id": "amazon-bedrock",
+                "has_api_key": true
+            })
+        );
+
+        edit(
+            &mut state,
+            Kind::Providers,
+            Some("amazon-bedrock"),
+            Some(json!({ "id": "amazon-bedrock" })),
+            || unreachable!(),
+        )
+        .unwrap();
+        assert_eq!(state.providers[0].api_key, "bedrock-secret");
+
+        assert!(matches!(
+            edit(
+                &mut state,
+                Kind::Providers,
+                Some("amazon-bedrock"),
+                Some(json!({
+                    "id": "amazon-bedrock",
+                    "api_base": "https://bedrock-runtime.us-west-2.amazonaws.com"
+                })),
+                || unreachable!(),
+            ),
+            Err(Error::InvalidResource(_))
+        ));
+    }
 }
