@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/typesafe.json. Run `make provider ID=typesafe` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "typesafe",
     name: "TypeSafe",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://docs.typesafe.ai/models"),
     key_env: Some("TYPESAFE_API_KEY"),
     models: &[

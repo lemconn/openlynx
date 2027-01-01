@@ -65,10 +65,10 @@ export function ProvidersPage({ c }: { c: Copy }) {
 
   const row = selection && "row" in selection ? selection.row : undefined;
   const detail = row && viewResource("providers", row, providers, c);
-  const customProviderForm = selection?.mode === "createProvider"
-    || (selection?.mode === "edit" && Boolean(row?.api_base));
-  const addProviderDialog = selection?.mode === "create" || selection?.mode === "createProvider";
   const selectedProviderCatalog = row ? providers.find(p => p.id === row.id)?.catalog : undefined;
+  const customProviderForm = selection?.mode === "createProvider"
+    || (selection?.mode === "edit" && !selectedProviderCatalog);
+  const addProviderDialog = selection?.mode === "create" || selection?.mode === "createProvider";
 
   const ready = list.data !== undefined && relatedModels.data !== undefined;
   const failed = [list, relatedModels].find(query => query.isError);
@@ -102,9 +102,11 @@ export function ProvidersPage({ c }: { c: Copy }) {
     }, c.saved, false);
   }
 
-  function connectProvider(id: string, api_key: string, closeOnSave = false) {
+  function connectProvider(id: string, input: { api_key: string; api_base?: string }, closeOnSave = false) {
+    const body: Record<string, unknown> = { id, api_key: input.api_key };
+    if (input.api_base) body.api_base = input.api_base;
     return write(
-      () => optimisticCreateResource(client, "providers", { id, api_key }),
+      () => optimisticCreateResource(client, "providers", body),
       closeOnSave ? c.keySaved : undefined,
       closeOnSave,
     );
@@ -131,7 +133,13 @@ export function ProvidersPage({ c }: { c: Copy }) {
       : "default";
 
   const formHandlesError = Boolean(
-    selection && (selection.mode === "addModels" || selection.mode === "create" || selection.mode === "createProvider" || selection.mode === "edit"),
+    selection && (
+      selection.mode === "addModels"
+      || selection.mode === "connect"
+      || selection.mode === "create"
+      || selection.mode === "createProvider"
+      || selection.mode === "edit"
+    ),
   );
 
   return (
@@ -235,8 +243,11 @@ export function ProvidersPage({ c }: { c: Copy }) {
                 <ProviderKeyForm
                   c={c}
                   busy={busy}
+                  endpointMode={selection.provider.catalog?.endpoint_mode}
+                  endpointPlaceholder={selection.provider.catalog?.base_url_placeholder}
+                  error={error}
                   cancelLabel={selection.fromCatalog ? c.backToCatalog : undefined}
-                  onSave={key => void connectProvider(selection.provider.id, key, false)}
+                  onSave={input => void connectProvider(selection.provider.id, input, false)}
                   onCancel={() => open(selection.fromCatalog ? { mode: "create" } : null)}
                 />
               </>

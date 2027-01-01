@@ -21,6 +21,7 @@ import {
   type Resource,
 } from "@/shared/api";
 import {
+  isCustomProvider,
   modelName,
   providerOptions,
   resolveModelRowSpec,
@@ -143,9 +144,11 @@ export function ModelsPage({ c }: { c: Copy }) {
     }, c.saved, false);
   }
 
-  function connectProvider(id: string, api_key: string, closeOnSave = false) {
+  function connectProvider(id: string, input: { api_key: string; api_base?: string }, closeOnSave = false) {
+    const body: Record<string, unknown> = { id, api_key: input.api_key };
+    if (input.api_base) body.api_base = input.api_base;
     return write(
-      () => optimisticCreateResource(client, "providers", { id, api_key }),
+      () => optimisticCreateResource(client, "providers", body),
       closeOnSave ? c.keySaved : undefined,
       closeOnSave,
     );
@@ -170,7 +173,7 @@ export function ModelsPage({ c }: { c: Copy }) {
       : "default";
 
   const formHandlesError = Boolean(
-    selection && (selection.mode === "addModels" || selection.mode === "createProvider" || selection.mode === "edit"),
+    selection && (selection.mode === "addModels" || selection.mode === "connect" || selection.mode === "createProvider" || selection.mode === "edit"),
   );
 
   return (
@@ -288,8 +291,8 @@ export function ModelsPage({ c }: { c: Copy }) {
                       <td className="secondary-col">
                         <div className="provider-cell">
                           <ProviderTile
-                            provider={isCustom ? "openlynx" : (credential?.api_base ? providerName : ns)}
-                            kind={isCustom || credential?.api_base ? "custom" : "model"}
+                            provider={isCustom ? "openlynx" : (providerInfo && isCustomProvider(providerInfo) ? providerName : ns)}
+                            kind={isCustom || (providerInfo && isCustomProvider(providerInfo)) ? "custom" : "model"}
                             size="sm"
                           />
                           <span className="provider-cell-name">{isCustom ? c.custom : providerName}</span>
@@ -407,7 +410,10 @@ export function ModelsPage({ c }: { c: Copy }) {
               <ProviderKeyForm
                 c={c}
                 busy={busy}
-                onSave={key => void connectProvider(selection.provider.id, key, true)}
+                endpointMode={selection.provider.catalog?.endpoint_mode}
+                endpointPlaceholder={selection.provider.catalog?.base_url_placeholder}
+                error={error}
+                onSave={input => void connectProvider(selection.provider.id, input, true)}
                 onCancel={() => open(null)}
               />
             </>

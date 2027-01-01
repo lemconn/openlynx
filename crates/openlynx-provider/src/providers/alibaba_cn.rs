@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/alibaba-cn.json. Run `make provider ID=alibaba-cn` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "alibaba-cn",
     name: "Alibaba (China)",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://www.alibabacloud.com/help/en/model-studio/models"),
     key_env: Some("DASHSCOPE_API_KEY"),
     models: &[

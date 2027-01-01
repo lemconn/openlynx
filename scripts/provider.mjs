@@ -41,6 +41,21 @@ const DECISION_TIEBREAK = ["systemone", "decisions", "gemini-decisions"];
 const MAX_RESOURCE_ID_BYTES = 2048;
 const FEATURED_PROVIDERS = new Set(["anthropic", "deepseek", "google", "openai"]);
 const NAME_OVERRIDES = { xai: "xAI" };
+const CLOUD_PROVIDER_OVERRIDES = {
+  azure: {
+    name: "Azure AI Foundry",
+    endpointMode: "EndpointMode::Required",
+    baseUrlPlaceholder: "https://<resource>.services.ai.azure.com",
+    doc: "https://learn.microsoft.com/en-us/azure/ai-foundry/",
+    keyEnv: "AZURE_API_KEY",
+    endpoints: [
+      { api: "chat-completions", url: "/openai/v1/chat/completions" },
+      { api: "responses", url: "/openai/v1/responses" },
+      { api: "messages", url: "/anthropic/v1/messages" },
+      { api: "embeddings", url: "/openai/v1/embeddings" },
+    ],
+  },
+};
 
 function usage() {
   console.error(
@@ -187,14 +202,19 @@ function buildProviderData(data) {
   if (!id || typeof id !== "string") {
     throw new Error("Provider JSON is missing string field `id`");
   }
+  const override = CLOUD_PROVIDER_OVERRIDES[id];
   const rawName = typeof data.name === "string" && data.name.trim() ? data.name.trim() : id;
-  const name = NAME_OVERRIDES[id] ?? rawName;
+  const name = override?.name ?? NAME_OVERRIDES[id] ?? rawName;
   const featured = FEATURED_PROVIDERS.has(id);
-  const doc = typeof data.doc === "string" && data.doc.trim() ? data.doc.trim() : null;
+  const endpointMode = override?.endpointMode ?? "EndpointMode::Fixed";
+  const baseUrlPlaceholder = override?.baseUrlPlaceholder ?? null;
+  const doc =
+    override?.doc ?? (typeof data.doc === "string" && data.doc.trim() ? data.doc.trim() : null);
   const keyEnv =
-    Array.isArray(data.env) && typeof data.env[0] === "string" && data.env[0].trim()
+    override?.keyEnv ??
+    (Array.isArray(data.env) && typeof data.env[0] === "string" && data.env[0].trim()
       ? data.env[0].trim()
-      : null;
+      : null);
 
   const rawModels = Object.values(data.models ?? {});
   const recommendedCounts = new Map();
@@ -263,42 +283,48 @@ function buildProviderData(data) {
     throw new Error(`Provider '${id}' has no supported chat, embedding, or decision models`);
   }
 
-  const chatApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "chat");
-  chatApis.sort(
-    (a, b) =>
-      (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
-      CHAT_TIEBREAK.indexOf(a) - CHAT_TIEBREAK.indexOf(b),
-  );
-  const embeddingApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "embedding");
-  embeddingApis.sort(
-    (a, b) =>
-      (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
-      EMBEDDING_TIEBREAK.indexOf(a) - EMBEDDING_TIEBREAK.indexOf(b),
-  );
-  const decisionApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "decision");
-  decisionApis.sort(
-    (a, b) =>
-      (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
-      DECISION_TIEBREAK.indexOf(a) - DECISION_TIEBREAK.indexOf(b),
-  );
-  const orderedApis = [...chatApis, ...embeddingApis, ...decisionApis];
-  if (orderedApis.length === 0) {
-    throw new Error(`Provider '${id}' has no HTTP base_url endpoints for supported APIs`);
-  }
-
-  const primaryOrigin = new URL(apiBases.get(orderedApis[0])).origin;
   const endpoints = [];
-  for (const apiKey of orderedApis) {
-    const base = apiBases.get(apiKey);
-    const fullUrl = `${base}${API_META[apiKey].suffix}`;
-    if (new URL(fullUrl).origin !== primaryOrigin) {
-      console.warn(`  skipping cross-origin endpoint for ${id}/${apiKey}: ${fullUrl}`);
-      continue;
+  if (override?.endpoints) {
+    endpoints.push(...override.endpoints);
+  } else {
+    const chatApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "chat");
+    chatApis.sort(
+      (a, b) =>
+        (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
+        CHAT_TIEBREAK.indexOf(a) - CHAT_TIEBREAK.indexOf(b),
+    );
+    const embeddingApis = [...apiBases.keys()].filter(
+      (key) => API_META[key].workload === "embedding",
+    );
+    embeddingApis.sort(
+      (a, b) =>
+        (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
+        EMBEDDING_TIEBREAK.indexOf(a) - EMBEDDING_TIEBREAK.indexOf(b),
+    );
+    const decisionApis = [...apiBases.keys()].filter((key) => API_META[key].workload === "decision");
+    decisionApis.sort(
+      (a, b) =>
+        (recommendedCounts.get(b) ?? 0) - (recommendedCounts.get(a) ?? 0) ||
+        DECISION_TIEBREAK.indexOf(a) - DECISION_TIEBREAK.indexOf(b),
+    );
+    const orderedApis = [...chatApis, ...embeddingApis, ...decisionApis];
+    if (orderedApis.length === 0) {
+      throw new Error(`Provider '${id}' has no HTTP base_url endpoints for supported APIs`);
     }
-    endpoints.push({ api: apiKey, url: fullUrl });
-  }
-  if (endpoints.length === 0) {
-    throw new Error(`Provider '${id}' has no valid same-origin endpoints`);
+
+    const primaryOrigin = new URL(apiBases.get(orderedApis[0])).origin;
+    for (const apiKey of orderedApis) {
+      const base = apiBases.get(apiKey);
+      const fullUrl = `${base}${API_META[apiKey].suffix}`;
+      if (new URL(fullUrl).origin !== primaryOrigin) {
+        console.warn(`  skipping cross-origin endpoint for ${id}/${apiKey}: ${fullUrl}`);
+        continue;
+      }
+      endpoints.push({ api: apiKey, url: fullUrl });
+    }
+    if (endpoints.length === 0) {
+      throw new Error(`Provider '${id}' has no valid same-origin endpoints`);
+    }
   }
 
   const validApis = new Set(endpoints.map((e) => e.api));
@@ -310,7 +336,17 @@ function buildProviderData(data) {
     throw new Error(`Provider '${id}' has no models compatible with its primary origin endpoints`);
   }
 
-  return { id, name, featured, doc, keyEnv, endpoints, models: compatibleModels };
+  return {
+    id,
+    name,
+    featured,
+    endpointMode,
+    baseUrlPlaceholder,
+    doc,
+    keyEnv,
+    endpoints,
+    models: compatibleModels,
+  };
 }
 
 function renderProviderRust(p) {
@@ -359,9 +395,12 @@ function renderProviderRust(p) {
 
   const docExpr = p.doc ? `Some(${escapeRustStr(p.doc)})` : "None";
   const keyEnvExpr = p.keyEnv ? `Some(${escapeRustStr(p.keyEnv)})` : "None";
+  const placeholderExpr = p.baseUrlPlaceholder
+    ? `Some(${escapeRustStr(p.baseUrlPlaceholder)})`
+    : "None";
   const imports = p.models.some((m) => m.cost !== null)
-    ? "Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint"
-    : "Api, ModelInfo, ModelType, Provider, ProviderEndpoint";
+    ? "Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint"
+    : "Api, EndpointMode, ModelInfo, ModelType, Provider, ProviderEndpoint";
 
   return (
     `// Generated from models.dev experimental/v2.0/providers/${p.id}.json. Run \`make provider ID=${p.id}\` to refresh.\n` +
@@ -370,6 +409,8 @@ function renderProviderRust(p) {
     `    id: ${escapeRustStr(p.id)},\n` +
     `    name: ${escapeRustStr(p.name)},\n` +
     `    featured: ${p.featured},\n` +
+    `    endpoint_mode: ${p.endpointMode},\n` +
+    `    base_url_placeholder: ${placeholderExpr},\n` +
     `    doc: ${docExpr},\n` +
     `    key_env: ${keyEnvExpr},\n` +
     `    models: &[\n${modelsLines}\n    ],\n` +

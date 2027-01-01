@@ -490,4 +490,99 @@ mod tests {
             Err(Error::Referenced)
         ));
     }
+
+    #[test]
+    fn configurable_builtin_provider_persists_endpoint_and_retains_key_on_same_origin() {
+        let mut state = StoredConfig::default();
+        let view = edit(
+            &mut state,
+            Kind::Providers,
+            None,
+            Some(json!({
+                "id": "azure",
+                "api_base": "https://demo.services.ai.azure.com",
+                "api_key": "az-secret"
+            })),
+            || unreachable!(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            view,
+            json!({
+                "id": "azure",
+                "api_base": "https://demo.services.ai.azure.com",
+                "has_api_key": true
+            })
+        );
+
+        // Same origin update without api_key retains the existing key.
+        edit(
+            &mut state,
+            Kind::Providers,
+            Some("azure"),
+            Some(json!({
+                "id": "azure",
+                "api_base": "https://demo.services.ai.azure.com/openai/v1"
+            })),
+            || unreachable!(),
+        )
+        .unwrap();
+        assert_eq!(state.providers[0].api_key, "az-secret");
+
+        // Different origin without api_key is rejected.
+        assert!(matches!(
+            edit(
+                &mut state,
+                Kind::Providers,
+                Some("azure"),
+                Some(json!({
+                    "id": "azure",
+                    "api_base": "https://other.services.ai.azure.com"
+                })),
+                || unreachable!(),
+            ),
+            Err(Error::InvalidResource(_))
+        ));
+
+        // Classic deployment URL with query string redacts query and preserves on PUT with has_url_query.
+        let classic_base =
+            "https://demo.openai.azure.com/openai/deployments/gpt-4o/chat/completions";
+        let classic_view = edit(
+            &mut state,
+            Kind::Providers,
+            Some("azure"),
+            Some(json!({
+                "id": "azure",
+                "api_base": format!("{classic_base}?api-version=2024-10-21"),
+                "api_key": "az-secret-2"
+            })),
+            || unreachable!(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            classic_view,
+            json!({
+                "id": "azure",
+                "api_base": classic_base,
+                "has_api_key": true,
+                "has_url_query": true
+            })
+        );
+        edit(
+            &mut state,
+            Kind::Providers,
+            Some("azure"),
+            Some(classic_view),
+            || unreachable!(),
+        )
+        .unwrap();
+        assert_eq!(
+            state.providers[0].api_base.as_deref(),
+            Some(
+                "https://demo.openai.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21"
+            )
+        );
+    }
 }

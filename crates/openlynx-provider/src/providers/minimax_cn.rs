@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/minimax-cn.json. Run `make provider ID=minimax-cn` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "minimax-cn",
     name: "MiniMax (minimax.cn)",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://platform.minimax.cn/docs/guides/quickstart-preparation"),
     key_env: Some("MINIMAX_API_KEY"),
     models: &[

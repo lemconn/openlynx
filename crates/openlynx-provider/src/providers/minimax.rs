@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/minimax.json. Run `make provider ID=minimax` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "minimax",
     name: "MiniMax (minimax.io)",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://platform.minimax.io/docs/guides/quickstart"),
     key_env: Some("MINIMAX_API_KEY"),
     models: &[

@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/xai.json. Run `make provider ID=xai` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "xai",
     name: "xAI",
     featured: false,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://docs.x.ai/docs/models"),
     key_env: Some("XAI_API_KEY"),
     models: &[

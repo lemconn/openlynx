@@ -51,6 +51,7 @@ fn runtime_for(origin: String, upstream_model: &str) -> Runtime {
             base_url: format!("{origin}/v1beta"),
             endpoints: Vec::new(),
             api_key: Some("upstream-secret".into()),
+            auth: Default::default(),
             transport: Default::default(),
         },
     );

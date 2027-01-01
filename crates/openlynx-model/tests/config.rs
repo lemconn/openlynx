@@ -15,6 +15,7 @@ fn valid_config() -> Config {
                 native_chat: false,
                 base_url: "https://api.example.test/v1".into(),
                 api_key: Some("provider-secret".into()),
+                auth: Default::default(),
                 transport: Default::default(),
             },
         )]),

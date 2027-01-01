@@ -18,7 +18,7 @@ pub struct EndpointPath {
 pub struct InvalidEndpoint;
 
 impl EndpointPath {
-    pub fn split_url(raw: &str) -> Result<(String, Self), InvalidEndpoint> {
+    fn parse_clean_url(raw: &str) -> Result<Url, InvalidEndpoint> {
         let url = Url::parse(raw).map_err(|_| InvalidEndpoint)?;
         let authority = raw
             .split_once("://")
@@ -33,11 +33,29 @@ impl EndpointPath {
         {
             return Err(InvalidEndpoint);
         }
+        Ok(url)
+    }
+
+    pub fn split_url(raw: &str) -> Result<(String, Self), InvalidEndpoint> {
+        let url = Self::parse_clean_url(raw)?;
         let path = &url[url::Position::BeforePath..];
         Ok((
             url.origin().ascii_serialization(),
             Self::try_from(path.to_owned())?,
         ))
+    }
+
+    /// Validate a base URL and return `(origin, lowercase_host, path, query_with_prefix)`.
+    pub fn split_base_url(raw: &str) -> Result<(String, String, String, String), InvalidEndpoint> {
+        let url = Self::parse_clean_url(raw)?;
+        let origin = url.origin().ascii_serialization();
+        let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+        let path = url.path().to_owned();
+        let query = match raw.split_once('?') {
+            Some((_, q)) => format!("?{q}"),
+            None => String::new(),
+        };
+        Ok((origin, host, path, query))
     }
 
     fn path(&self) -> &str {

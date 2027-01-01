@@ -443,7 +443,19 @@ fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
     for provider in openlynx_provider::PROVIDERS {
         let variable = provider.key_env.expect("built-in provider key_env");
         let id = format!("{}/future-model", provider.id);
-        let config = Config::from_model(id.clone(), None, |name| {
+        let api_base = match provider.endpoint_mode {
+            openlynx_provider::EndpointMode::Fixed => None,
+            openlynx_provider::EndpointMode::Required => {
+                assert!(
+                    Config::from_model(id.clone(), None, |_| Some("vendor-secret".into())).is_err(),
+                    "required endpoint provider {} must reject missing --api-base",
+                    provider.id
+                );
+                Some("https://demo.services.ai.azure.com".into())
+            }
+            openlynx_provider::EndpointMode::Optional => None,
+        };
+        let config = Config::from_model(id.clone(), api_base, |name| {
             assert_eq!(name, variable);
             Some("vendor-secret".into())
         })
@@ -464,6 +476,12 @@ fn builtin_models_use_the_catalog_key_and_resolve_workload_and_apis() {
         );
         assert_eq!(model.backends[0].upstream_model, public);
         assert!(model.backends[0].apis.is_empty());
+        if provider.id == "azure" {
+            assert_eq!(
+                config.llm.providers["azure"].auth,
+                openlynx_model::config::UpstreamAuth::AzureApiKey
+            );
+        }
     }
 
     // Built-in catalog embedding, decision & per-model API filtering
@@ -987,4 +1005,115 @@ fn stdio_mcps_compile_from_yaml_with_env_expansion_and_reject_mixed_transports()
         allowed_tools: vec!["read".into()],
     });
     assert_console_error(&stored, "absolute path");
+}
+
+#[test]
+fn azure_provider_expands_foundry_urls_and_validates_endpoints() {
+    use openlynx_model::{Workload, config::UpstreamAuth};
+
+    let compiled = load(
+        "providers:
+  - {id: azure, api_base: 'https://demo.services.ai.azure.com', api_key: az-secret}
+models:
+  - {id: azure/gpt-5.2}
+  - {id: azure/claude-sonnet-4-6}
+  - {id: azure/text-embedding-3-small}",
+    )
+    .unwrap();
+
+    let azure = &compiled.llm.providers["azure"];
+    assert_eq!(azure.auth, UpstreamAuth::AzureApiKey);
+    assert_eq!(azure.base_url, "https://demo.services.ai.azure.com");
+    assert_eq!(azure.endpoints.len(), 4);
+
+    assert_eq!(compiled.llm.models["gpt-5.2"].workload, Workload::Chat);
+    assert_eq!(
+        compiled.llm.models["gpt-5.2"].backends[0].apis,
+        vec![
+            openlynx_model::config::Api::ChatCompletions,
+            openlynx_model::config::Api::Responses
+        ]
+    );
+    assert_eq!(
+        compiled.llm.models["claude-sonnet-4-6"].workload,
+        Workload::Chat
+    );
+    assert_eq!(
+        compiled.llm.models["claude-sonnet-4-6"].backends[0].apis,
+        vec![openlynx_model::config::Api::Messages]
+    );
+    assert_eq!(
+        compiled.llm.models["text-embedding-3-small"].workload,
+        Workload::Embedding
+    );
+    assert!(
+        compiled.llm.models["text-embedding-3-small"].backends[0]
+            .apis
+            .is_empty()
+    );
+
+    // Other valid Azure URL shapes
+    for (url, expected_count) in [
+        ("https://demo.openai.azure.com", 3),
+        ("https://demo.openai.azure.com/openai/v1", 3),
+        ("https://demo.services.ai.azure.com/openai", 3),
+        ("https://demo.services.ai.azure.com/api/projects/proj1", 3),
+        ("https://demo.services.ai.azure.com/anthropic", 1),
+        ("https://demo.services.ai.azure.com/anthropic/v1", 1),
+        (
+            "https://demo.openai.azure.com/openai/deployments/gpt-4o/chat/completions?api-version=2024-10-21",
+            1,
+        ),
+    ] {
+        let yaml = format!(
+            "providers:\n  - {{id: azure, api_base: '{url}', api_key: az-secret}}\nmodels:\n  - {{id: azure/gpt-4o}}"
+        );
+        let c = load(&yaml).unwrap_or_else(|e| panic!("failed for {url}: {e}"));
+        assert_eq!(
+            c.llm.providers["azure"].endpoints.len(),
+            expected_count,
+            "url: {url}"
+        );
+    }
+
+    // Invalid configurations
+    for bad in [
+        "providers:\n  - {id: azure, api_key: az-secret}\nmodels:\n  - {id: azure/gpt-4o}",
+        "providers:\n  - {id: azure, api_base: 'https://demo.services.ai.azure.com/unknown', api_key: az-secret}\nmodels:\n  - {id: azure/gpt-4o}",
+        "providers:\n  - {id: azure, api_base: 'ftp://demo.services.ai.azure.com', api_key: az-secret}\nmodels:\n  - {id: azure/gpt-4o}",
+        "providers:\n  - {id: azure, api_base: 'https://user@demo.services.ai.azure.com', api_key: az-secret}\nmodels:\n  - {id: azure/gpt-4o}",
+        "providers:\n  - {id: azure, api_base: 'https://demo.services.ai.azure.com', apis: [chat-completions], api_key: az-secret}\nmodels:\n  - {id: azure/gpt-4o}",
+    ] {
+        assert!(load(bad).is_err(), "expected failure for:\n{bad}");
+    }
+
+    // Query secrets never leak in validation errors
+    let err = load(
+        "providers:\n  - {id: azure, api_base: 'https://demo.services.ai.azure.com/bad?secret=leak-marker', api_key: az-secret}\nmodels:\n  - {id: azure/gpt-4o}",
+    )
+    .err()
+    .unwrap();
+    assert!(!err.to_string().contains("leak-marker"), "{err}");
+
+    // validate_retained_key across same vs different origin
+    let saved = Provider {
+        id: "azure".into(),
+        name: None,
+        api_key: "az-secret".into(),
+        api_base: Some("https://demo.services.ai.azure.com".into()),
+        apis: Vec::new(),
+    };
+    assert!(
+        saved
+            .validate_retained_key(
+                "azure",
+                Some("https://demo.services.ai.azure.com/openai/v1")
+            )
+            .is_ok()
+    );
+    assert!(
+        saved
+            .validate_retained_key("azure", Some("https://other.services.ai.azure.com"))
+            .is_err()
+    );
 }

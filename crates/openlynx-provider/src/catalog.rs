@@ -1,6 +1,6 @@
 //! The bundled model suggestions exposed by the local console.
 
-use crate::{Api, ModelCost, ModelInfo, ModelType, PROVIDERS, Provider};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, PROVIDERS, Provider};
 use serde::{Deserialize, Serialize};
 
 /// A complete set of suggestions for the built-in providers.
@@ -15,6 +15,10 @@ struct Entry {
     name: String,
     #[serde(default, skip_serializing_if = "is_false")]
     featured: bool,
+    #[serde(default, skip_serializing_if = "EndpointMode::is_fixed")]
+    endpoint_mode: EndpointMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    base_url_placeholder: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     doc: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -72,6 +76,8 @@ impl Entry {
             id: provider.id.into(),
             name: provider.name.into(),
             featured: provider.featured,
+            endpoint_mode: provider.endpoint_mode,
+            base_url_placeholder: provider.base_url_placeholder.map(Into::into),
             doc: provider.doc.map(Into::into),
             key_env: provider.key_env.map(Into::into),
             apis: provider.endpoints.iter().map(|e| e.api).collect(),

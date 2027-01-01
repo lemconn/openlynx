@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/google.json. Run `make provider ID=google` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "google",
     name: "Google",
     featured: true,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://ai.google.dev/gemini-api/docs/models"),
     key_env: Some("GOOGLE_API_KEY"),
     models: &[

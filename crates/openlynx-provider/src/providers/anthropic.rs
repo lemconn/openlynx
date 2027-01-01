@@ -1,10 +1,12 @@
 // Generated from models.dev experimental/v2.0/providers/anthropic.json. Run `make provider ID=anthropic` to refresh.
-use crate::{Api, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
+use crate::{Api, EndpointMode, ModelCost, ModelInfo, ModelType, Provider, ProviderEndpoint};
 
 pub const PROVIDER: Provider = Provider {
     id: "anthropic",
     name: "Anthropic",
     featured: true,
+    endpoint_mode: EndpointMode::Fixed,
+    base_url_placeholder: None,
     doc: Some("https://docs.anthropic.com/en/docs/about-claude/models"),
     key_env: Some("ANTHROPIC_API_KEY"),
     models: &[

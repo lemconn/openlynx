@@ -1,5 +1,5 @@
 //! Effective identity shared by routing history and passive health.
-use crate::config::{Api, Backend, Provider};
+use crate::config::{Api, Backend, Provider, UpstreamAuth};
 
 // Do not derive Debug: effective identity includes provider credentials.
 #[derive(Eq, PartialEq, Hash)]
@@ -12,6 +12,7 @@ pub(crate) struct BackendKey {
     base_url: String,
     endpoints: Vec<crate::config::EndpointPath>,
     api_key: Option<String>,
+    auth: UpstreamAuth,
     proxy_url: Option<String>,
     http1_only: bool,
     upstream_model: String,
@@ -38,6 +39,7 @@ impl BackendKey {
             base_url: base.into(),
             endpoints: provider.endpoints.clone(),
             api_key: provider.api_key.clone(),
+            auth: provider.auth,
             proxy_url: provider
                 .transport
                 .proxy()
@@ -75,6 +77,9 @@ mod tests {
         assert!(original != BackendKey::new("public", &backend, &provider));
         provider.transport.proxy_url = Some("http://user:password@localhost/".into());
         provider.transport.http1_only = true;
+        assert!(original != BackendKey::new("public", &backend, &provider));
+        provider.transport.http1_only = false;
+        provider.auth = UpstreamAuth::AzureApiKey;
         assert!(original != BackendKey::new("public", &backend, &provider));
     }
 }

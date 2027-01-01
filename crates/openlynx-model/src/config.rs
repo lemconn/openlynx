@@ -116,6 +116,20 @@ impl Api {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum UpstreamAuth {
+    #[default]
+    ProtocolDefault,
+    AzureApiKey,
+}
+
+impl UpstreamAuth {
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::ProtocolDefault)
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Provider {
@@ -130,6 +144,8 @@ pub struct Provider {
     pub endpoints: Vec<EndpointPath>,
     #[serde(default)]
     pub api_key: Option<String>,
+    #[serde(default, skip_serializing_if = "UpstreamAuth::is_default")]
+    pub auth: UpstreamAuth,
     #[serde(default)]
     pub transport: Transport,
 }
@@ -140,6 +156,7 @@ impl std::fmt::Debug for Provider {
             .debug_struct("Provider")
             .field("native_chat", &self.native_chat)
             .field("api", &self.api)
+            .field("auth", &self.auth)
             .field("transport", &self.transport)
             .field("base_url", &"<configured>")
             .field("api_key", &self.api_key.as_ref().map(|_| "[REDACTED]"))

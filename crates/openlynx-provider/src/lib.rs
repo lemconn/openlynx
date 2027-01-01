@@ -123,10 +123,27 @@ pub struct ModelInfo {
     pub cost: Option<ModelCost>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum EndpointMode {
+    #[default]
+    Fixed,
+    Required,
+    Optional,
+}
+
+impl EndpointMode {
+    pub const fn is_fixed(&self) -> bool {
+        matches!(self, Self::Fixed)
+    }
+}
+
 pub struct Provider {
     pub id: &'static str,
     pub name: &'static str,
     pub featured: bool,
+    pub endpoint_mode: EndpointMode,
+    pub base_url_placeholder: Option<&'static str>,
     pub doc: Option<&'static str>,
     pub key_env: Option<&'static str>,
     pub models: &'static [ModelInfo],

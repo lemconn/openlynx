@@ -1,4 +1,4 @@
-import type { ApiId, CatalogModel, CatalogProvider, ModelWorkload, Resource, ResourceKind } from "@/shared/api";
+import type { ApiId, CatalogModel, CatalogProvider, EndpointMode, ModelWorkload, Resource, ResourceKind } from "@/shared/api";
 import type { Copy } from "@/shared/i18n";
 import { detectProtocol, protocolDisplayName, resolveProviderEndpoints } from "@/shared/endpoints";
 
@@ -57,6 +57,8 @@ export interface NormalizedCatalogProvider {
   id: string;
   name: string;
   featured: boolean;
+  endpoint_mode: EndpointMode;
+  base_url_placeholder?: string;
   doc?: string;
   key_env?: string;
   apis: ApiId[];
@@ -71,8 +73,12 @@ export interface ProviderOption {
   addedModels: string[];
 }
 
+export function isCustomProvider(provider: ProviderOption): boolean {
+  return !provider.catalog;
+}
+
 export function providerLabel(provider: ProviderOption) {
-  return provider.credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id
+  return isCustomProvider(provider) && provider.credential?.api_base && !isGeneratedCustomId(provider.id) && provider.name !== provider.id
     ? `${provider.name} (${provider.id})`
     : provider.name;
 }
@@ -87,6 +93,8 @@ export function providerOptions(catalog: CatalogProvider[], credentials: Resourc
         id: item.id,
         name: item.name,
         featured: Boolean(item.featured),
+        endpoint_mode: item.endpoint_mode ?? "fixed",
+        base_url_placeholder: item.base_url_placeholder,
         doc: item.doc,
         key_env: item.key_env,
         apis: item.apis ?? [],

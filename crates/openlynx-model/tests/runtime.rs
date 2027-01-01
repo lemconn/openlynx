@@ -88,6 +88,7 @@ fn runtime(upstream: &Upstream, limit: ConcurrencyLimit, options: Options) -> Ru
                 api: None,
                 base_url: upstream.url.trim_end_matches("/v1").to_owned(),
                 api_key: Some("upstream-secret".into()),
+                auth: Default::default(),
             },
         )]),
         models: BTreeMap::from([
