@@ -44,7 +44,7 @@ export function ProviderKeyForm({
     }}>
       <fieldset className="resource-fields" disabled={busy}>
         {showsEndpoint && (
-          <div className="field-group">
+          <div className="field-group field-endpoint">
             <label htmlFor={endpointId}>
               {needsEndpoint ? c.upstreamEndpoint : c.upstreamEndpointOptional}
             </label>

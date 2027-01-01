@@ -884,6 +884,33 @@ fn expand_builtin_provider_urls(provider_id: &str, raw: &str) -> Result<Vec<Stri
                 bail!("api_base must be a Vertex AI endpoint URL or a complete model endpoint");
             }
         }
+        "amazon-bedrock" => {
+            if path.ends_with("/openai/v1") || path == "/v1" {
+                Ok(vec![
+                    format!("{origin}{path}/chat/completions{query}"),
+                    format!("{origin}{path}/responses{query}"),
+                ])
+            } else if path.ends_with("/openai") {
+                Ok(vec![
+                    format!("{origin}{path}/v1/chat/completions{query}"),
+                    format!("{origin}{path}/v1/responses{query}"),
+                ])
+            } else if path.ends_with("/anthropic/v1") {
+                Ok(vec![format!("{origin}{path}/messages{query}")])
+            } else if path.ends_with("/anthropic") {
+                Ok(vec![format!("{origin}{path}/v1/messages{query}")])
+            } else if path.is_empty() {
+                Ok(vec![
+                    format!("{origin}/openai/v1/chat/completions{query}"),
+                    format!("{origin}/openai/v1/responses{query}"),
+                    format!("{origin}/anthropic/v1/messages{query}"),
+                ])
+            } else {
+                bail!(
+                    "api_base must be an Amazon Bedrock endpoint URL (e.g. bedrock-runtime or bedrock-mantle host) or a complete model endpoint"
+                );
+            }
+        }
         _ => bail!("built-in provider endpoints are fixed"),
     }
 }

@@ -1752,3 +1752,131 @@ test("connect built-in Google Vertex AI in Express Mode and custom project endpo
     });
   });
 });
+
+test("connect built-in Amazon Bedrock with default and custom endpoint and route OpenAI + Anthropic auth headers", async ({ context }) => {
+  await withTempDir("console-bedrock", async directory => {
+    const database = join(directory, "console.db");
+    const recorded: Array<{ url: string | undefined; headers: Record<string, string | string[] | undefined> }> = [];
+    await withUpstream((req, res) => {
+      recorded.push({ url: req.url, headers: { ...req.headers } });
+      if (req.url === "/openai/v1/chat/completions") {
+        replyJson(res, {
+          id: "chatcmpl-br-1",
+          object: "chat.completion",
+          created: 1,
+          model: "openai.gpt-5.4",
+          choices: [{ index: 0, message: { role: "assistant", content: "bedrock-openai-ok" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+        });
+        return;
+      }
+      if (req.url === "/anthropic/v1/messages") {
+        replyJson(res, {
+          id: "msg_br_1",
+          type: "message",
+          role: "assistant",
+          model: "anthropic.claude-sonnet-5",
+          content: [{ type: "text", text: "bedrock-claude-ok" }],
+          stop_reason: "end_turn",
+          usage: { input_tokens: 3, output_tokens: 2 },
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    }, async upstreamOrigin => {
+      await withConsole(directory, "console-bedrock", database, async (port, origin) => {
+        const page = await consolePage(context);
+        const errors: string[] = [];
+        page.on("pageerror", error => { errors.push(String(error)); });
+        try {
+          await page.goto(origin + "/console/models/providers");
+
+          // Verify inline Add Models connect form places Upstream URL on a full-width top row above API Key + Save key.
+          await page.getByRole("button", { name: "Add models" }).click();
+          const dialog = page.getByRole("dialog");
+          await dialog.locator(".picker-providers").getByRole("searchbox").fill("Bedrock");
+          await dialog.getByRole("button", { name: "Amazon Bedrock", exact: true }).click();
+          const inlineConnect = dialog.locator(".picker-connect");
+          const urlBox = await inlineConnect.getByLabel("Upstream URL (optional)").boundingBox();
+          const keyBox = await inlineConnect.getByLabel("API key").boundingBox();
+          const saveBtnBox = await inlineConnect.getByRole("button", { name: "Save key" }).boundingBox();
+          expect(urlBox && keyBox && saveBtnBox).toBeTruthy();
+          expect(urlBox!.y + urlBox!.height).toBeLessThanOrEqual(keyBox!.y);
+          expect(urlBox!.width).toBeGreaterThan(keyBox!.width);
+          expect(Math.abs((keyBox!.y + keyBox!.height) - (saveBtnBox!.y + saveBtnBox!.height))).toBeLessThanOrEqual(2);
+          expect(saveBtnBox!.x).toBeGreaterThanOrEqual(keyBox!.x + keyBox!.width);
+          await dialog.getByRole("button", { name: "Cancel" }).click();
+          await expect(dialog).toHaveCount(0);
+
+          await page.getByRole("searchbox").fill("Bedrock");
+          const card = page.locator("article.provider-card").filter({ hasText: "Amazon Bedrock" });
+          await expect(card).toBeVisible();
+          await card.getByRole("button", { name: "Connect" }).click();
+
+          // Default us-east-1: leave Upstream URL (optional) blank and save API key only.
+          await expect(dialog.getByLabel("Upstream URL (optional)")).toBeVisible();
+          await dialog.getByLabel("API key").fill("bedrock-default-secret");
+          await dialog.getByRole("button", { name: "Save key" }).click();
+          await expect(dialog).toContainText("API Key saved");
+          await dialog.getByRole("button", { name: "Done" }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Edit with blank URL retains the secret.
+          await card.getByRole("button", { name: "Manage" }).click();
+          await dialog.getByRole("button", { name: "Edit" }).click();
+          await expect(dialog.getByLabel("Upstream URL (optional)")).toHaveValue("");
+          await expect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);
+          await dialog.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Switch to custom regional/mock endpoint with a new key.
+          await card.getByRole("button", { name: "Manage" }).click();
+          await dialog.getByRole("button", { name: "Edit" }).click();
+          await dialog.getByLabel("Upstream URL (optional)").fill(upstreamOrigin);
+          await dialog.getByLabel("API key").fill("bedrock-test-secret");
+          await dialog.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Add OpenAI + Claude models from Amazon Bedrock catalog.
+          await card.locator("button.catalog-link").click();
+          const modelSearch = dialog.getByLabel("Search or enter model ID…");
+          await modelSearch.fill("openai.gpt-5.4");
+          await dialog.getByLabel("openai.gpt-5.4", { exact: true }).check();
+          await modelSearch.fill("anthropic.claude-sonnet-5");
+          await dialog.getByLabel("anthropic.claude-sonnet-5", { exact: true }).check();
+          await dialog.getByRole("button", { name: /Add 2 models/i }).click();
+          await expect(dialog).toHaveCount(0);
+
+          const key = (await request(port, "POST", "/console/api/v1/key-secret", { id: "default" })).key;
+
+          const chat = await request(port, "POST", "/v1/chat/completions", {
+            model: "openai.gpt-5.4",
+            messages: [{ role: "user", content: "hi" }],
+          }, { key });
+          expect(chat.choices[0].message.content).toBe("bedrock-openai-ok");
+
+          const messages = await request(port, "POST", "/v1/messages", {
+            model: "anthropic.claude-sonnet-5",
+            max_tokens: 16,
+            messages: [{ role: "user", content: "hi" }],
+          }, { key });
+          expect(messages.content[0].text).toBe("bedrock-claude-ok");
+
+          expect(recorded).toHaveLength(2);
+          expect(recorded[0].url).toBe("/openai/v1/chat/completions");
+          expect(recorded[0].headers["authorization"]).toBe("Bearer bedrock-test-secret");
+
+          expect(recorded[1].url).toBe("/anthropic/v1/messages");
+          expect(recorded[1].headers["x-api-key"]).toBe("bedrock-test-secret");
+          expect(recorded[1].headers["anthropic-version"]).toBe("2023-06-01");
+          expect(recorded[1].headers["authorization"]).toBeUndefined();
+
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+          expect(errors).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      });
+    });
+  });
+});
