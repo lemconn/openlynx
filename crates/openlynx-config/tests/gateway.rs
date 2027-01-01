@@ -1117,3 +1117,172 @@ models:
             .is_err()
     );
 }
+
+#[test]
+fn vertex_provider_defaults_to_express_mode_and_expands_project_urls() {
+    use openlynx_model::{Workload, config::UpstreamAuth};
+
+    // Express Mode default (api_base omitted)
+    let express = load(
+        "providers:
+  - {id: google-vertex, api_key: vertex-secret}
+models:
+  - {id: google-vertex/gemini-3-flash-preview}
+  - {id: google-vertex/gemini-embedding-2}",
+    )
+    .unwrap();
+    let vertex = &express.llm.providers["google-vertex"];
+    assert_eq!(vertex.auth, UpstreamAuth::ProtocolDefault);
+    assert_eq!(vertex.base_url, "https://aiplatform.googleapis.com");
+    assert_eq!(vertex.endpoints.len(), 2);
+    assert_eq!(
+        express.llm.models["gemini-3-flash-preview"].workload,
+        Workload::Chat
+    );
+    assert_eq!(
+        express.llm.models["gemini-embedding-2"].workload,
+        Workload::Embedding
+    );
+
+    // Custom project/region & explicit endpoint shapes
+    for (url, expected_count) in [
+        (
+            "https://us-central1-aiplatform.googleapis.com/v1/projects/my-proj/locations/us-central1",
+            2,
+        ),
+        (
+            "https://us-central1-aiplatform.googleapis.com/v1beta1/projects/my-proj/locations/us-central1/publishers/google",
+            2,
+        ),
+        (
+            "https://aiplatform.googleapis.com/v1/projects/my-proj/locations/global",
+            2,
+        ),
+        ("https://aiplatform.googleapis.com/v1/publishers/google", 2),
+        ("https://aiplatform.googleapis.com", 2),
+        (
+            "https://us-central1-aiplatform.googleapis.com/v1/projects/my-proj/locations/us-central1/publishers/google/models/gemini-3-flash-preview:generateContent",
+            1,
+        ),
+    ] {
+        let yaml = format!(
+            "providers:\n  - {{id: google-vertex, api_base: '{url}', api_key: vertex-secret}}\nmodels:\n  - {{id: google-vertex/gemini-3-flash-preview}}"
+        );
+        let c = load(&yaml).unwrap_or_else(|e| panic!("failed for {url}: {e}"));
+        assert_eq!(
+            c.llm.providers["google-vertex"].endpoints.len(),
+            expected_count,
+            "url: {url}"
+        );
+    }
+
+    // Single-model CLI: Express Mode (None) and custom Project/Location (Some)
+    for api_base in [
+        None,
+        Some(
+            "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1"
+                .to_owned(),
+        ),
+    ] {
+        let compiled = Config::from_model(
+            "google-vertex/gemini-3-flash-preview".into(),
+            api_base,
+            |name| {
+                assert_eq!(name, "GOOGLE_CLOUD_API_KEY");
+                Some("vertex-secret".into())
+            },
+        )
+        .unwrap()
+        .compile(|| Ok("client-key".into()))
+        .unwrap();
+        assert_eq!(
+            compiled.llm.models["gemini-3-flash-preview"].workload,
+            Workload::Chat
+        );
+    }
+
+    // Invalid URLs and apis override
+    for bad in [
+        "providers:\n  - {id: google-vertex, api_base: 'ftp://aiplatform.googleapis.com', api_key: vertex-secret}\nmodels:\n  - {id: google-vertex/gemini-3-flash-preview}",
+        "providers:\n  - {id: google-vertex, api_base: 'https://user@aiplatform.googleapis.com', api_key: vertex-secret}\nmodels:\n  - {id: google-vertex/gemini-3-flash-preview}",
+        "providers:\n  - {id: google-vertex, api_base: 'https://aiplatform.googleapis.com/bad', api_key: vertex-secret}\nmodels:\n  - {id: google-vertex/gemini-3-flash-preview}",
+        "providers:\n  - {id: google-vertex, apis: [generate-content], api_key: vertex-secret}\nmodels:\n  - {id: google-vertex/gemini-3-flash-preview}",
+    ] {
+        assert!(load(bad).is_err(), "expected failure for:\n{bad}");
+    }
+
+    let err = load(
+        "providers:\n  - {id: google-vertex, api_base: 'https://aiplatform.googleapis.com/bad?secret=leak-marker', api_key: vertex-secret}\nmodels:\n  - {id: google-vertex/gemini-3-flash-preview}",
+    )
+    .err()
+    .unwrap();
+    assert!(!err.to_string().contains("leak-marker"), "{err}");
+
+    // validate_retained_key across Express Mode vs custom Project/Location
+    let express_saved = Provider {
+        id: "google-vertex".into(),
+        name: None,
+        api_key: "vertex-secret".into(),
+        api_base: None,
+        apis: Vec::new(),
+    };
+    assert!(
+        express_saved
+            .validate_retained_key("google-vertex", None)
+            .is_ok()
+    );
+    assert!(
+        express_saved
+            .validate_retained_key(
+                "google-vertex",
+                Some("https://us-central1-aiplatform.googleapis.com/v1/projects/p1/locations/us-central1"),
+            )
+            .is_err()
+    );
+
+    let regional_saved = Provider {
+        id: "google-vertex".into(),
+        name: None,
+        api_key: "vertex-secret".into(),
+        api_base: Some(
+            "https://us-central1-aiplatform.googleapis.com/v1/projects/p1/locations/us-central1"
+                .into(),
+        ),
+        apis: Vec::new(),
+    };
+    assert!(
+        regional_saved
+            .validate_retained_key(
+                "google-vertex",
+                Some("https://us-central1-aiplatform.googleapis.com/v1/projects/p2/locations/us-central1"),
+            )
+            .is_ok()
+    );
+    assert!(
+        regional_saved
+            .validate_retained_key("google-vertex", None)
+            .is_err()
+    );
+    assert!(
+        regional_saved
+            .validate_retained_key(
+                "google-vertex",
+                Some("https://europe-west4-aiplatform.googleapis.com/v1/projects/p1/locations/europe-west4"),
+            )
+            .is_err()
+    );
+
+    // Gemini model path validation
+    assert!(openlynx_config::gateway::accepts_catalog_model(
+        "google-vertex",
+        "gemini-3-flash-preview"
+    ));
+    assert!(openlynx_config::gateway::accepts_catalog_model(
+        "google-vertex",
+        "models/gemini-3-flash-preview"
+    ));
+    assert!(!openlynx_config::gateway::accepts_catalog_model(
+        "google-vertex",
+        "team/gemini"
+    ));
+}

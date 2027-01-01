@@ -53,6 +53,8 @@ export function ProviderForm({
   const resolvedEndpoints = customProvider ? resolveProviderEndpoints(base, apis) : [];
   const resolvedEndpoint = customProvider ? resolvedEndpoints[0] : undefined;
   const trimmedBuiltinBase = builtinBase.trim();
+  const sameBuiltinOrigin = (!row?.api_base && !trimmedBuiltinBase)
+    || sameOrigin(row?.api_base, trimmedBuiltinBase);
   const savedQuery = Boolean(
     row?.has_api_key
     && row?.has_url_query
@@ -65,7 +67,7 @@ export function ProviderForm({
     && row.id === effectiveId
     && (customProvider
       ? sameOrigin(row.api_base, resolvedEndpoint)
-      : !builtinConfigurable || sameOrigin(row.api_base, trimmedBuiltinBase)),
+      : !builtinConfigurable || sameBuiltinOrigin),
   );
   const headerPreview = customProvider && resolvedEndpoint
     ? Array.from(new Set(apis.map(item => protocolById(item).header))).join(" · ")
@@ -86,7 +88,9 @@ export function ProviderForm({
   }
 
   function handleBuiltinBaseChange(next: string) {
-    if (row && !sameOrigin(row.api_base, next.trim())) {
+    const trimmed = next.trim();
+    const same = (!row?.api_base && !trimmed) || sameOrigin(row?.api_base, trimmed);
+    if (row && !same) {
       setSecret("");
     }
     setBuiltinBase(next);
@@ -177,7 +181,9 @@ export function ProviderForm({
 
         {builtinConfigurable && (
           <div className="field-group">
-            <label htmlFor={builtinEndpointId}>{c.upstreamEndpoint}</label>
+            <label htmlFor={builtinEndpointId}>
+              {catalogProvider?.endpoint_mode === "optional" ? c.upstreamEndpointOptional : c.upstreamEndpoint}
+            </label>
             <input
               id={builtinEndpointId}
               type="url"
@@ -187,7 +193,9 @@ export function ProviderForm({
               value={builtinBase}
               onChange={e => handleBuiltinBaseChange(e.target.value)}
             />
-            <small>{c.builtinEndpointHint}</small>
+            <small>
+              {catalogProvider?.endpoint_mode === "optional" ? c.builtinEndpointOptionalHint : c.builtinEndpointHint}
+            </small>
           </div>
         )}
 

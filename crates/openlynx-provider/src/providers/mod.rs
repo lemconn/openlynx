@@ -8,6 +8,7 @@ mod azure;
 mod cohere;
 mod deepseek;
 mod google;
+mod google_vertex;
 mod groq;
 mod minimax;
 mod minimax_cn;
@@ -33,6 +34,7 @@ pub const PROVIDERS: &[&Provider] = &[
     &alibaba_cn::PROVIDER,
     &azure::PROVIDER,
     &cohere::PROVIDER,
+    &google_vertex::PROVIDER,
     &groq::PROVIDER,
     &minimax::PROVIDER,
     &minimax_cn::PROVIDER,

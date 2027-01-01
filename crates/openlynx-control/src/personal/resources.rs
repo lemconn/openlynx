@@ -585,4 +585,55 @@ mod tests {
             )
         );
     }
+
+    #[test]
+    fn optional_endpoint_builtin_provider_retains_key_in_express_mode_and_requires_key_on_origin_switch()
+     {
+        let mut state = StoredConfig::default();
+        let view = edit(
+            &mut state,
+            Kind::Providers,
+            None,
+            Some(json!({
+                "id": "google-vertex",
+                "api_key": "vertex-secret"
+            })),
+            || unreachable!(),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(
+            view,
+            json!({
+                "id": "google-vertex",
+                "has_api_key": true
+            })
+        );
+
+        // Updating without api_base retains the key in Express Mode.
+        edit(
+            &mut state,
+            Kind::Providers,
+            Some("google-vertex"),
+            Some(json!({ "id": "google-vertex" })),
+            || unreachable!(),
+        )
+        .unwrap();
+        assert_eq!(state.providers[0].api_key, "vertex-secret");
+
+        // Switching from Express Mode (None) to a regional Project endpoint without api_key is rejected.
+        assert!(matches!(
+            edit(
+                &mut state,
+                Kind::Providers,
+                Some("google-vertex"),
+                Some(json!({
+                    "id": "google-vertex",
+                    "api_base": "https://us-central1-aiplatform.googleapis.com/v1/projects/p/locations/us-central1"
+                })),
+                || unreachable!(),
+            ),
+            Err(Error::InvalidResource(_))
+        ));
+    }
 }

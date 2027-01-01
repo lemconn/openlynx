@@ -151,7 +151,7 @@ export function resolveModelWorkload(row: Resource, providers: ProviderOption[])
   }
   if (row.type === "embedding" || row.type === "chat" || row.type === "decision") return row.type;
   const option = providers.find(p => p.id === provider);
-  const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
+  const lookup = provider === "google" || provider === "google-vertex" ? name.replace(/^models\//, "") : name;
   const catalogModel = option?.catalog?.models.find(m => m.id === lookup);
   if (catalogModel?.type) return catalogModel.type;
   if (option) {
@@ -196,7 +196,7 @@ export function resolveModelRowSpec(row: Resource, providers: ProviderOption[], 
   }
   const { provider, name } = modelName(row.id);
   const providerOption = providers.find(p => p.id === provider);
-  const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
+  const lookup = provider === "google" || provider === "google-vertex" ? name.replace(/^models\//, "") : name;
   const catalogModel = providerOption?.catalog?.models.find(m => m.id === lookup);
   if (catalogModel) {
     const tags: ModelSpecTag[] = [];
@@ -221,7 +221,7 @@ export function viewResource(kind: ResourceKind, row: Resource, providers: Provi
     const custom = provider === "openlynx";
     const providerOption = providers.find(p => p.id === provider);
     const source = custom ? c.custom : providerOption?.name ?? provider;
-    const lookup = provider === "google" ? name.replace(/^models\//, "") : name;
+    const lookup = provider === "google" || provider === "google-vertex" ? name.replace(/^models\//, "") : name;
     const catalogModel = providerOption?.catalog?.models.find(m => m.id === lookup);
     const caps = modelCapabilitiesList(catalogModel, c);
     const workload = resolveModelWorkload(row, providers);

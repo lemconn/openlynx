@@ -1664,3 +1664,91 @@ test("connect built-in Azure AI Foundry with endpoint and route OpenAI + Anthrop
     });
   });
 });
+
+test("connect built-in Google Vertex AI in Express Mode and custom project endpoint", async ({ context }) => {
+  await withTempDir("console-vertex-ai", async directory => {
+    const database = join(directory, "console.db");
+    const recorded: Array<{ url: string | undefined; headers: Record<string, string | string[] | undefined> }> = [];
+    await withUpstream((req, res) => {
+      recorded.push({ url: req.url, headers: { ...req.headers } });
+      if (req.url === "/v1/projects/demo-proj/locations/us-central1/publishers/google/models/gemini-3-flash-preview:generateContent") {
+        replyJson(res, {
+          candidates: [{
+            content: { role: "model", parts: [{ text: "vertex-ok" }] },
+            finishReason: "STOP",
+          }],
+          usageMetadata: { promptTokenCount: 4, candidatesTokenCount: 2, totalTokenCount: 6 },
+        });
+        return;
+      }
+      res.writeHead(404).end();
+    }, async upstreamOrigin => {
+      await withConsole(directory, "console-vertex", database, async (port, origin) => {
+        const page = await consolePage(context);
+        const errors: string[] = [];
+        page.on("pageerror", error => { errors.push(String(error)); });
+        try {
+          await page.goto(origin + "/console/models/providers");
+          await page.getByRole("searchbox").fill("Vertex");
+          const card = page.locator("article.provider-card").filter({ hasText: "Google Vertex AI" });
+          await expect(card).toBeVisible();
+          await card.getByRole("button", { name: "Connect" }).click();
+
+          // Express Mode: leave Upstream URL (optional) blank and save API key only.
+          const dialog = page.getByRole("dialog");
+          await expect(dialog.getByLabel("Upstream URL (optional)")).toBeVisible();
+          await dialog.getByLabel("API key").fill("vertex-express-secret");
+          await dialog.getByRole("button", { name: "Save key" }).click();
+          await expect(dialog).toContainText("API Key saved");
+          await dialog.getByRole("button", { name: "Done" }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Edit in Express Mode without re-entering API key retains the secret.
+          await card.getByRole("button", { name: "Manage" }).click();
+          await dialog.getByRole("button", { name: "Edit" }).click();
+          await expect(dialog.getByLabel("Upstream URL (optional)")).toHaveValue("");
+          await expect(dialog.getByLabel("Name", { exact: true })).toHaveCount(0);
+          await dialog.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Switch to custom project/region endpoint with a new key.
+          await card.getByRole("button", { name: "Manage" }).click();
+          await dialog.getByRole("button", { name: "Edit" }).click();
+          await dialog.getByLabel("Upstream URL (optional)").fill(
+            `${upstreamOrigin}/v1/projects/demo-proj/locations/us-central1`,
+          );
+          await dialog.getByLabel("API key").fill("vertex-test-secret");
+          await dialog.getByRole("button", { name: "Save", exact: true }).click();
+          await expect(dialog).toHaveCount(0);
+
+          // Add gemini-3-flash-preview from catalog and call /v1/chat/completions.
+          await card.locator("button.catalog-link").click();
+          const modelSearch = dialog.getByLabel("Search or enter model ID…");
+          await modelSearch.fill("gemini-3-flash-preview");
+          await dialog.getByLabel("gemini-3-flash-preview", { exact: true }).check();
+          await dialog.getByRole("button", { name: /Add 1 model/i }).click();
+          await expect(dialog).toHaveCount(0);
+
+          const key = (await request(port, "POST", "/console/api/v1/key-secret", { id: "default" })).key;
+          const chat = await request(port, "POST", "/v1/chat/completions", {
+            model: "gemini-3-flash-preview",
+            messages: [{ role: "user", content: "hi" }],
+          }, { key });
+          expect(chat.choices[0].message.content).toBe("vertex-ok");
+
+          expect(recorded).toHaveLength(1);
+          expect(recorded[0].url).toBe(
+            "/v1/projects/demo-proj/locations/us-central1/publishers/google/models/gemini-3-flash-preview:generateContent",
+          );
+          expect(recorded[0].headers["x-goog-api-key"]).toBe("vertex-test-secret");
+          expect(recorded[0].headers["authorization"]).toBeUndefined();
+
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+          expect(errors).toEqual([]);
+        } finally {
+          await page.close();
+        }
+      });
+    });
+  });
+});

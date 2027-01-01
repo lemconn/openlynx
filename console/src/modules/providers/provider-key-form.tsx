@@ -45,18 +45,20 @@ export function ProviderKeyForm({
       <fieldset className="resource-fields" disabled={busy}>
         {showsEndpoint && (
           <div className="field-group">
-            <label htmlFor={endpointId}>{c.upstreamEndpoint}</label>
+            <label htmlFor={endpointId}>
+              {needsEndpoint ? c.upstreamEndpoint : c.upstreamEndpointOptional}
+            </label>
             <input
               id={endpointId}
               type="url"
               required={needsEndpoint}
               placeholder={endpointPlaceholder}
               spellCheck={false}
-              data-initial-focus={onCancel ? "" : undefined}
+              data-initial-focus={onCancel && needsEndpoint ? "" : undefined}
               value={apiBase}
               onChange={event => setApiBase(event.target.value)}
             />
-            <small>{c.builtinEndpointHint}</small>
+            <small>{needsEndpoint ? c.builtinEndpointHint : c.builtinEndpointOptionalHint}</small>
           </div>
         )}
         <div className="field-group">
@@ -68,7 +70,7 @@ export function ProviderKeyForm({
               required
               autoComplete="new-password"
               spellCheck={false}
-              data-initial-focus={onCancel && !showsEndpoint ? "" : undefined}
+              data-initial-focus={onCancel && !needsEndpoint ? "" : undefined}
               value={key}
               onChange={event => setKey(event.target.value)}
             />

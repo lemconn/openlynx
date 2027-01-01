@@ -32,6 +32,7 @@ fn bundled_catalog_matches_built_in_providers_and_serializes_cleanly() {
             }
             EndpointMode::Optional => {
                 assert_eq!(entry["endpoint_mode"].as_str(), Some("optional"));
+                assert!(entry["base_url_placeholder"].as_str().is_some());
             }
         }
         let apis = entry["apis"].as_array().unwrap();
