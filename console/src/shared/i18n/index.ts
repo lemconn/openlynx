@@ -210,6 +210,10 @@ const en = {
   ovGatewayTokens: "Gateway tokens",
   ovAgentTokens: "Local agent tokens",
   ovAgentsSub: "{connected} connected · {detected} installed",
+  quickAccess: "Quick access",
+  openaiBaseUrl: "OpenAI Base URL",
+  manageKeys: "Manage keys",
+  copyUrl: "Copy URL",
   stepConnectOrTest: "Connect an agent or test a request",
   recentGatewayRequests: "Recent gateway requests",
 };
@@ -420,6 +424,10 @@ const zh: Copy = {
   ovGatewayTokens: "网关 Token",
   ovAgentTokens: "本地 Agent Token",
   ovAgentsSub: "已接入 {connected} · 已安装 {detected}",
+  quickAccess: "快速接入",
+  openaiBaseUrl: "OpenAI 基础地址",
+  manageKeys: "管理密钥",
+  copyUrl: "复制地址",
   stepConnectOrTest: "接入 Agent 或发送测试请求",
   recentGatewayRequests: "最近网关请求",
 };

@@ -55,7 +55,7 @@ function CommandPaletteDialog({
     { id: "go-models", group: c.navigate, label: c.models, hint: "G M", icon: <Grid2X2 />, run: () => navigate("/models") },
     { id: "go-providers", group: c.navigate, label: c.providers, icon: <Building2 />, run: () => navigate("/models/providers") },
     { id: "go-mcps", group: c.navigate, label: "MCP", hint: "G P", icon: <Plug />, run: () => navigate("/mcps") },
-    { id: "go-keys", group: c.navigate, label: c.keys, hint: "G K", icon: <KeyRound />, run: () => navigate("/keys") },
+    { id: "go-keys", group: c.navigate, label: c.keys, hint: "G K", icon: <KeyRound />, run: () => navigate("/settings#keys") },
     { id: "go-usage", group: c.navigate, label: c.usageNav, hint: "G U", icon: <BarChart3 />, run: () => navigate("/usage") },
     { id: "go-logs", group: c.navigate, label: c.logs, hint: "G L", icon: <FileText />, run: () => navigate("/logs") },
     { id: "go-settings", group: c.navigate, label: c.settings, hint: "G S", icon: <Settings2 />, run: () => navigate("/settings") },

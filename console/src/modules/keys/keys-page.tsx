@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Copy as CopyIcon, KeyRound, Plus, Search } from "lucide-react";
-import { deleteResource, getKeySecret, listResources, saveResource, type Resource } from "@/shared/api";
+import { deleteResource, listResources, saveResource, type Resource } from "@/shared/api";
+import { copyClientKey } from "./copy-key";
 import { viewResource } from "@/shared/catalog";
 import type { Copy } from "@/shared/i18n";
 import { Dialog, type DialogLayout } from "@/ui/dialog";
@@ -15,23 +16,7 @@ type KeySelection =
   | { mode: "delete"; row: Resource; fromDetail?: boolean }
   | { mode: "copy"; row: Resource; secret: string };
 
-async function copyClientKey(id: string, signal: AbortSignal) {
-  const contents = getKeySecret(id, signal).then(key => new Blob([key], { type: "text/plain" }));
-  try {
-    const clipboard = navigator.clipboard;
-    if (typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined") {
-      await Promise.all([contents, clipboard.write([new ClipboardItem({ "text/plain": contents })])]);
-    } else {
-      const key = await (await contents).text();
-      signal.throwIfAborted();
-      await clipboard.writeText(key);
-    }
-  } catch {
-    return (await contents).text();
-  }
-}
-
-export function KeysPage({ c }: { c: Copy }) {
+export function KeysSection({ c }: { c: Copy }) {
   const [search, setSearch] = useState("");
   const [selection, select] = useState<KeySelection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -117,108 +102,103 @@ export function KeysPage({ c }: { c: Copy }) {
   const formHandlesError = Boolean(selection && (selection.mode === "create" || selection.mode === "edit"));
 
   return (
-    <section className="page-wrap">
-      <header className="page-heading">
-        <div>
-          <h1>{c.keys}</h1>
-          <p>{c.keysIntro}</p>
-        </div>
-        <div className="actions">
-          <button
-            type="button"
-            className="button primary"
-            disabled={list.data === undefined || busy}
-            onClick={() => open({ mode: "create" })}
-          >
-            <Plus />{c.addKey}
-          </button>
-        </div>
-      </header>
-
-      <div className="toolbar">
-        <label className="list-search">
-          <Search />
-          <input
-            type="search"
-            aria-label={c.searchEntries}
-            placeholder={c.searchEntries}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </label>
+    <section id="keys" className="card settings-card" aria-labelledby="keys-heading">
+      <div className="card-head">
+        <h2 id="keys-heading">{c.keys}</h2>
+        <button
+          type="button"
+          className="button primary sm"
+          disabled={list.data === undefined || busy}
+          onClick={() => open({ mode: "create" })}
+        >
+          <Plus />{c.addKey}
+        </button>
       </div>
 
-      {error && !selection && <p role="alert" className="form-error" style={{ marginBottom: 14 }}>{error}</p>}
+      <div className="card-body settings-keys-body">
+        <p className="settings-desc">{c.keysIntro}</p>
 
-      {list.isError ? (
-        <QueryError error={list.error} retry={() => void list.refetch()} c={c} />
-      ) : list.data === undefined ? (
-        <p className="loading" role="status">{c.loading}</p>
-      ) : (
-        <div className="panel">
-          {entries.length ? (
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{c.keyId}</th>
-                    <th className="optional-col">{c.keyAccess}</th>
-                    <th>{c.clientKey}</th>
-                    <th><span className="visually-hidden">{c.details}</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {entries.map(({ row: itemRow, view }) => (
-                    <tr key={itemRow.id} onClick={() => open({ mode: "detail", row: itemRow })}>
-                      <td>
+        {rows.length > 5 && (
+          <label className="list-search settings-keys-search">
+            <Search />
+            <input
+              type="search"
+              aria-label={c.searchEntries}
+              placeholder={c.searchEntries}
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+          </label>
+        )}
+
+        {error && !selection && <p role="alert" className="form-error">{error}</p>}
+
+        {list.isError ? (
+          <QueryError error={list.error} retry={() => void list.refetch()} c={c} />
+        ) : list.data === undefined ? (
+          <p className="loading" role="status">{c.loading}</p>
+        ) : entries.length ? (
+          <div className="table-scroll settings-keys-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>{c.keyId}</th>
+                  <th className="optional-col">{c.keyAccess}</th>
+                  <th>{c.clientKey}</th>
+                  <th><span className="visually-hidden">{c.details}</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {entries.map(({ row: itemRow, view }) => (
+                  <tr key={itemRow.id} onClick={() => open({ mode: "detail", row: itemRow })}>
+                    <td>
+                      <button
+                        type="button"
+                        className="target"
+                        aria-label={view.title}
+                        onClick={e => { e.stopPropagation(); open({ mode: "detail", row: itemRow }); }}
+                      >
+                        <span className="tile" aria-hidden="true"><KeyRound /></span>
+                        <span>
+                          <strong className="mono">{view.title}</strong>
+                          {view.subtitle && <small>{view.subtitle}</small>}
+                        </span>
+                      </button>
+                    </td>
+                    <td className="optional-col">
+                      <span className="chip">{view.columns[0]}</span>
+                    </td>
+                    <td>
+                      <div className="client-key-cell">
+                        <span className="key-mask" aria-label={c.hidden}>••••••••</span>
                         <button
                           type="button"
-                          className="target"
-                          aria-label={view.title}
-                          onClick={e => { e.stopPropagation(); open({ mode: "detail", row: itemRow }); }}
+                          className="button sm"
+                          onClick={e => { e.stopPropagation(); void copyKey(itemRow); }}
                         >
-                          <span className="tile" aria-hidden="true"><KeyRound /></span>
-                          <span>
-                            <strong className="mono">{view.title}</strong>
-                            {view.subtitle && <small>{view.subtitle}</small>}
-                          </span>
+                          {copied === itemRow.id ? <Check /> : <CopyIcon />}
+                          <span aria-live="polite">{copied === itemRow.id ? c.copied : c.copyKey}</span>
                         </button>
-                      </td>
-                      <td className="optional-col">
-                        <span className="chip">{view.columns[0]}</span>
-                      </td>
-                      <td>
-                        <div className="client-key-cell">
-                          <span className="key-mask" aria-label={c.hidden}>••••••••</span>
-                          <button
-                            type="button"
-                            className="button sm"
-                            onClick={e => { e.stopPropagation(); void copyKey(itemRow); }}
-                          >
-                            {copied === itemRow.id ? <Check /> : <CopyIcon />}
-                            <span aria-live="polite">{copied === itemRow.id ? c.copied : c.copyKey}</span>
-                          </button>
-                        </div>
-                      </td>
-                      <td><ChevronRight aria-hidden="true" /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <div className="feedback">
-              <KeyRound />
-              <strong>{term ? c.noResults : c.noResources}</strong>
-              {term && (
-                <button type="button" className="button sm" onClick={() => setSearch("")}>
-                  {c.clearSearch}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
+                      </div>
+                    </td>
+                    <td><ChevronRight aria-hidden="true" /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="feedback">
+            <KeyRound />
+            <strong>{term ? c.noResults : c.noResources}</strong>
+            {term && (
+              <button type="button" className="button sm" onClick={() => setSearch("")}>
+                {c.clearSearch}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
       {selection && (
         <Dialog
