@@ -6,7 +6,7 @@
 
 运行 `openlynx` 或 `openlynx serve` 可以在前台打开 `~/.openlynx/data/openlynx.db`；运行 `openlynx start` 则会在后台启动并守护 SQLite 网关（通过 `openlynx status`、`openlynx restart` 和 `openlynx stop` 管理后台实例，运行态元数据写入 `~/.openlynx/run/openlynx.json`，按大小自动滚动的日志写入 `~/.openlynx/logs/openlynx.log`）。运行 `openlynx upgrade`（支持 `--check` 与 `--version X.Y.Z`）可下载、校验 SHA-256 并就地升级二进制，并在后台网关运行时自动重启切换到新版本。网关和本地 JSON 管理 API 共用 `127.0.0.1:19530`。在交互式终端中，前台启动会输出包含控制台地址、OpenAI 基础地址、数据库路径与生效资源数量的连接摘要，且默认仅在终端输出 `WARN`/`ERROR` 级别系统日志（可通过 `RUST_LOG` 覆盖）；非交互环境继续输出完整 `INFO` 结构化日志。使用 `--database PATH` 指定其他 SQLite 文件，使用 `--listen HOST:PORT` 修改监听地址。新库的模型列表为空，网关自动生成第一个客户端密钥。
 
-在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧顶部标志旁显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**展示保留期内的模型用量、快速上手引导与最近模型请求。**接入**支持将模型（含 Claude Code 可选的 Opus/Sonnet/Haiku 分档指定）与 Streamable HTTP MCP 一键无损同步到已安装的 **Claude Code**、**Codex**、**Antigravity** 和 **OpenCode**（未安装的 Agent 将禁用接入；断开时自动还原），并提供按负载分类的交互式 `cURL` 示例与一键在线测试。在**日志**中可加载更早的记录，点击一行可查看请求协议、上游协议与状态、错误诊断、结果和上游报告的 Token 数。缺失值显示为 `—`。
+在本机浏览器打开 `http://127.0.0.1:19530/console/`。左侧顶部标志旁显示运行中的网关版本，也可通过 `openlynx version`（或 `openlynx --version`）和 `GET /console/api/v1/version` 查看。**概览**展示保留期内的模型用量、一键复制 OpenAI 基础地址与默认客户端密钥的**快速接入**栏、快速上手引导与最近模型请求。**接入**支持将模型（含 Claude Code 可选的 Opus/Sonnet/Haiku 分档指定）与 Streamable HTTP MCP 一键无损同步到已安装的 **Claude Code**、**Codex**、**Antigravity** 和 **OpenCode**（未安装的 Agent 将禁用接入；断开时自动还原），并提供按负载分类的交互式 `cURL` 示例与一键在线测试。在**日志**中可加载更早的记录，点击一行可查看请求协议、上游协议与状态、错误诊断、结果和上游报告的 Token 数。缺失值显示为 `—`。
 
 在 **模型 → 厂商** 页，默认展示已配置厂商及 4 家核心内置厂商（**Anthropic**、**DeepSeek**、**Google**、**OpenAI**）；点击底部的 **更多内置厂商** 或直接在搜索框检索即可接入更多内置厂商（如 **Azure AI Foundry**、**Google Vertex AI**、**Amazon Bedrock**、**xAI**、**Mistral**、**OpenRouter**、**Groq**、**Cohere**、**Together AI**、**阿里云百炼**、**Moonshot AI**、**智谱 AI**、**Z.AI**、**MiniMax**、**SiliconFlow**、**TypeSafe** 等）。点击内置厂商卡片上的 **连接** 保存上游 API 密钥（**Azure AI Foundry** 需填写资源 **上游地址**；**Google Vertex AI** 留空即使用 Express Mode 默认端点；**Amazon Bedrock** 留空即使用默认 `us-east-1` 区域端点，两者也可按需填写自定义区域或项目端点），再选择 **完成** 或 **添加模型**。也可点击右上角 **添加厂商**，在 **内置厂商** 目录中搜索接入，或切到 **从地址添加** 接入自定义上游，填写 **名称（Name）**、**Base URL**、一个或多个 **API** 协议（`chat-completions`、`responses`、`messages`、`generate-content`、`interactions`、`embeddings`、`embed-content`、`systemone`、`decisions` 或 `gemini-decisions`）和 **API Key**，控制台会自动生成内部厂商 ID（`openlynx-…`）。密钥框下方会预览所选协议对应的标准认证请求头，凭证部分以圆点显示。
 
@@ -18,7 +18,7 @@
 
 在 **模型** 或 **厂商** 页都可点击 **添加模型**。选择 **从厂商添加** 后，可勾选内置模型，也可手动输入未收录的上游模型 ID（当厂商同时支持对话与向量协议时，可选择模型**类型**为`对话`或`向量`）。可以跨厂商勾选后一起保存。选择 **从地址添加** 时，填写上游**模型 ID**、可选**别名**、上游 URL 和 API 密钥。
 
-在 **密钥** 页，点击目标行的 **复制密钥**，然后粘贴到客户端。重启网关后仍可复制同一把密钥。
+在 **概览 → 快速接入** 可直接一键复制默认客户端密钥和 OpenAI 基础地址；如需创建、重命名、轮换或删除多把客户端密钥，可在 **设置 → 密钥** 中管理。重启网关后仍可复制同一把密钥。
 
 如需配置 MCP 服务（支持远程 Streamable HTTP 上游与本地 `stdio` 子进程），可在控制台 **MCP** 页管理，或在 YAML 中声明，或在 SQLite 模式使用本地 `/console/api/v1/mcps` 资源接口。客户端凭网关密钥连接 `/mcp/{id}`。**设置**中的日志保留天数对两类请求都生效，缩短保留期会清理过期记录并更新统计。[MCP 使用指南](rust-mcp.zh.md)
 

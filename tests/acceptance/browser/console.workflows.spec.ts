@@ -76,7 +76,7 @@ async function manageClientKeys(page: Page, port: number) {
   const dialog = page.getByRole("dialog");
   const existingId = "editor with spaces ";
   await request(port, "POST", "/console/api/v1/keys", { id: existingId, key: "fixture-preserve-id" }, { expect: 201 });
-  await nav.getByRole("link", { name: "Keys" }).click();
+  await nav.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: existingId.trim(), exact: true }).click();
   await dialog.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("button", { name: "Save", exact: true }).click();
@@ -121,7 +121,7 @@ async function configureLlm(page: Page, port: number, upstream: string) {
   page.on("request", req => {
     if (req.url().endsWith("/key-secret")) reads.push(req.postDataJSON());
   });
-  await nav.getByRole("link", { name: "Keys" }).click();
+  await nav.getByRole("link", { name: "Settings" }).click();
   await page.reload();
   await page.getByRole("button", { name: "default", exact: true }).click();
   await expect(dialog.getByText("Hidden", { exact: true })).toBeVisible();
@@ -241,8 +241,19 @@ async function verifyLaunchNavigation(page: Page, origin: string) {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
   await expect(page.getByRole("navigation", { name: "Navigation" }).getByRole("link")).toHaveText([
-    "Overview", "Connect", "Models", "MCP", "Keys", "Usage", "Logs", "Settings",
+    "Overview", "Connect", "Models", "MCP", "Usage", "Logs", "Settings",
   ]);
+  const quickAccess = page.locator(".ov-access");
+  await expect(quickAccess).toContainText(origin + "/v1");
+  await expect(quickAccess.locator(".tag")).toHaveText("default");
+  await quickAccess.getByRole("button", { name: "Copy URL" }).click();
+  expect(await page.evaluate(() => window.copiedText)).toBe(origin + "/v1");
+  await quickAccess.getByRole("button", { name: "Copy key" }).click();
+  await expect(quickAccess.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  const quickCopiedKey = await page.evaluate(() => window.copiedText);
+  expect(quickCopiedKey).toBeTruthy();
+  expect(await page.locator("body").innerText()).not.toContain(quickCopiedKey);
+  await expect(quickAccess.getByRole("link", { name: "Manage keys" })).toHaveAttribute("href", "/console/settings#keys");
   await expect(page.locator("#sidebar").getByRole("link", { name: "GitHub", exact: true })).toHaveAttribute(
     "href",
     "https://github.com/lemconn/openlynx",
@@ -451,7 +462,7 @@ async function verifyMobileNavigation(page: Page, key: string) {
   const menu = page.getByRole("button", { name: "导航" });
   await menu.click();
   await expect(page.getByRole("navigation", { name: "导航" }).getByRole("link")).toHaveText([
-    "概览", "接入", "模型", "MCP", "密钥", "用量", "日志", "设置",
+    "概览", "接入", "模型", "MCP", "用量", "日志", "设置",
   ]);
   await expect(page.getByRole("link", { name: "日志", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -461,11 +472,12 @@ async function verifyMobileNavigation(page: Page, key: string) {
   await expect(page.getByRole("heading", { name: "概览", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await menu.click();
-  await page.getByRole("link", { name: "密钥", exact: true }).click();
+  await page.getByRole("link", { name: "设置", exact: true }).click();
   const row = keyRow(page, "default");
   await row.getByRole("button", { name: "复制密钥" }).click();
   await expect(row.getByRole("button", { name: "已复制" })).toBeVisible();
   expect(await page.evaluate(() => window.copiedText)).toBe(key);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
 async function manageStdioMcp(page: Page, port: number, directory: string, key: string) {
@@ -563,6 +575,7 @@ async function exerciseConsole(page: Page, port: number, origin: string, upstrea
 
 async function verifyRetention(page: Page, port: number, origin: string, key: string) {
   await page.goto(origin + "/console/keys");
+  await expect(page).toHaveURL(origin + "/console/settings#keys");
   expect(await copyKey(page, "default")).toBe(key);
   await page.getByRole("link", { name: "Logs", exact: true }).click();
   await expect(page.getByRole("button", { name: "aged-ui-request" })).toBeVisible();
@@ -910,7 +923,9 @@ async function verifyConsoleLogin(profile: BrowserContext, port: number, origin:
 
   const keys = await consolePage(profile);
   const deepLink = origin + "/console/keys?from=bookmark";
+  const redirectedLink = origin + "/console/settings?from=bookmark#keys";
   await keys.goto(deepLink);
+  await expect(keys).toHaveURL(redirectedLink);
   await keys.evaluate(() => { window.denyCopy = true; });
   await keys.getByRole("button", { name: "Copy key", exact: true }).click();
   const secret = keys.getByRole("dialog").getByLabel("Client key", { exact: true });
@@ -945,7 +960,7 @@ async function verifyConsoleLogin(profile: BrowserContext, port: number, origin:
   await submitLogin(keys, first);
   const defaultKey = keys.getByRole("button", { name: "default", exact: true });
   await expect(defaultKey).toBeVisible();
-  await expect(keys).toHaveURL(deepLink);
+  await expect(keys).toHaveURL(redirectedLink);
   expect(await keys.locator("body").innerText()).not.toContain(fixtureKey);
 
   await settings.reload();
@@ -976,7 +991,7 @@ async function verifyConsoleLogin(profile: BrowserContext, port: number, origin:
   await submitLogin(settings, second);
   await expect.poll(() => pending.length).toBe(1);
   // A new session must wait for its own response before showing cached key metadata.
-  await expect(keys.getByRole("status")).toHaveText("Loading…");
+  await expect(keys.locator("#keys").getByRole("status")).toHaveText("Loading…");
   await expect(defaultKey).toHaveCount(0);
   await pending[0].continue();
   await expect(defaultKey).toBeVisible();

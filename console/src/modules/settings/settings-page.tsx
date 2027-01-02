@@ -1,5 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { KeysSection } from "@/modules/keys/keys-page";
 import { clearPassword, ConsoleApiError, getSettings, savePassword, saveSettings } from "@/shared/api";
 import { OpenLynxMark } from "@/ui/brand-logo";
 import type { Copy } from "@/shared/i18n";
@@ -143,6 +145,7 @@ export function Settings({
 }) {
   const client = useQueryClient();
   const notify = useToast();
+  const location = useLocation();
   const query = useQuery({ queryKey: ["console", "settings"], queryFn: ({ signal }) => getSettings(signal) });
   const [draft, setDraft] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -151,6 +154,12 @@ export function Settings({
   const days = draft ?? String(query.data?.log_retention_days ?? "");
   const numericDays = Math.min(90, Math.max(1, Number(days) || 1));
   const origin = import.meta.env.DEV ? import.meta.env.DEV_GATEWAY_ORIGIN : window.location.origin;
+
+  useEffect(() => {
+    if (location.hash === "#keys") {
+      document.getElementById("keys")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [location.hash]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -186,6 +195,8 @@ export function Settings({
       </header>
 
       <div className="settings-stack">
+        <KeysSection c={c} />
+
         <section className="card settings-card">
           <div className="card-head">
             <h2>{c.retentionTitle}</h2>
@@ -227,7 +238,7 @@ export function Settings({
                     <button className="button primary" type="submit" disabled={Number(days) === query.data.log_retention_days}>
                       {c.saveChanges}
                     </button>
-                    <span role="status" className="toolbar-status">{saved && c.saved}</span>
+                    {saved && <span role="status" className="toolbar-status">{c.saved}</span>}
                   </div>
                 </fieldset>
                 {error && <p role="alert" className="form-error">{error}</p>}

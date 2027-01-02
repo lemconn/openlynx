@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  BarChart3, Cable, FileText, Grid2X2, House, KeyRound, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plug, Settings2, Sun,
+  BarChart3, Cable, FileText, Grid2X2, House, LogOut, Menu, Moon, PanelLeftClose, PanelLeftOpen, Plug, Settings2, Sun,
 } from "lucide-react";
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { resolveInitialLocale, type Locale } from "@/shared/i18n";
 import { getVersion, listResources, signOut, type Session } from "@/shared/api";
 import { OpenLynxWordmark } from "@/ui/brand-logo";
 import { CommandPalette } from "./command-palette";
 import { Connect } from "@/modules/connect/connect-page";
 import { copy, type Copy } from "@/shared/i18n";
-import { KeysPage } from "@/modules/keys/keys-page";
 import { McpsPage } from "@/modules/mcps/mcps-page";
 import { ModelsPage } from "@/modules/models/models-page";
 import { Overview } from "@/modules/overview/overview-page";
@@ -109,10 +108,6 @@ function Workspace({
     queryKey: ["console", "list", "mcps"],
     queryFn: ({ signal }) => listResources("mcps", signal),
   });
-  const keysQuery = useQuery({
-    queryKey: ["console", "list", "keys"],
-    queryFn: ({ signal }) => listResources("keys", signal),
-  });
   const version = useQuery({
     queryKey: ["console", "version"],
     queryFn: ({ signal }) => getVersion(signal),
@@ -124,7 +119,6 @@ function Workspace({
     "/models": c.models,
     "/models/providers": c.providers,
     "/mcps": "MCP",
-    "/keys": c.keys,
     "/usage": c.usageNav,
     "/logs": c.logs,
     "/settings": c.settings,
@@ -184,7 +178,7 @@ function Workspace({
       const key = event.key.toLowerCase();
       if (gPending.current) {
         gPending.current = false;
-        const map: Record<string, string> = { o: "/", c: "/connect", m: "/models", p: "/mcps", k: "/keys", u: "/usage", l: "/logs", s: "/settings" };
+        const map: Record<string, string> = { o: "/", c: "/connect", m: "/models", p: "/mcps", k: "/settings#keys", u: "/usage", l: "/logs", s: "/settings" };
         if (map[key]) navigate(map[key]);
       } else if (key === "g") {
         gPending.current = true;
@@ -249,14 +243,6 @@ function Workspace({
           </NavLink>
           {mcpsQuery.data !== undefined && (
             <span className="nav-count num" aria-hidden="true">{mcpsQuery.data.length}</span>
-          )}
-        </div>
-        <div className="nav-row">
-          <NavLink to="/keys" onClick={() => setMenuOpen(false)} title={`${c.keys} (G K)`}>
-            <KeyRound /><span className="nav-text">{c.keys}</span>
-          </NavLink>
-          {keysQuery.data !== undefined && (
-            <span className="nav-count num" aria-hidden="true">{keysQuery.data.length}</span>
           )}
         </div>
 
@@ -362,7 +348,7 @@ function Workspace({
             <Route path="models" element={<ModelsPage c={c} />} />
             <Route path="models/providers" element={<ProvidersPage c={c} />} />
             <Route path="mcps" element={<McpsPage c={c} />} />
-            <Route path="keys" element={<KeysPage c={c} />} />
+            <Route path="keys" element={<LegacyKeysRedirect />} />
             <Route path="usage" element={<UsagePage c={c} locale={locale} />} />
             <Route path="logs" element={<Logs c={c} locale={locale} />} />
             <Route
@@ -390,5 +376,15 @@ function Workspace({
         toggleSidebar={() => setRailCollapsed(prev => !prev)}
       />
     </div>
+  );
+}
+
+function LegacyKeysRedirect() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={{ pathname: "/settings", search: location.search, hash: "#keys" }}
+      replace
+    />
   );
 }
